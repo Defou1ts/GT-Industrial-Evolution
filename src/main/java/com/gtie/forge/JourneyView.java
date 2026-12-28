@@ -70,11 +70,11 @@ final class JourneyView {
         return choose(floor.side) && span.resumeFloor(floor, pin);
     }
 
-    boolean resume(CampusJoint joint, CampusJointPin pin) {
+    boolean resume(CampusJoint joint, CampusJointPin pin, CampusPowerPin power) {
         journey = joint.span.journey;
         foundry = journey.destination == CampusJourney.WEST ? CampusJourney.WEST : CampusJourney.NORTH;
         eye = false;
-        return choose(joint.span.side) && span.resume(joint, pin);
+        return choose(joint.span.side) && span.resume(joint, pin, power);
     }
 
     private boolean start(CampusService rise, int destination, int preferred) {

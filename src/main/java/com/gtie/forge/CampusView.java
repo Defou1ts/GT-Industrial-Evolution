@@ -192,6 +192,16 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return hasDeck() && sync.lastRoute != null && sync.passage != null;
     }
 
+    private boolean hasPower() {
+        return hasDeck() && sync.lastPower != null && sync.passage != null;
+    }
+
+    private boolean resumePower() {
+        card = null;
+        traceHelp = traceHelp != null || model.resume(sync.lastPower) ? null : sync.lastPower.trace;
+        return true;
+    }
+
     private boolean toggleZoom() {
         traceHelp = null;
         zoom = !zoom;
@@ -263,12 +273,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Scada.button(() -> label(zoom ? "all" : "detail"), () -> true, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(114, 18)
-                .setEnabledIf(w -> map() && sync.plan() != null && !hasTrace()));
+                .setEnabledIf(w -> map() && sync.plan() != null && !hasTrace() && !hasPower()));
         panel.child(
             Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(39, 18)
-                .setEnabledIf(w -> hasTrace()));
+                .setEnabledIf(w -> hasTrace() && !hasPower()));
         panel.child(
             Scada
                 .button(
@@ -279,7 +289,33 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     () -> resume(null))
                 .pos(228, 131)
                 .size(73, 18)
-                .setEnabledIf(w -> hasTrace()));
+                .setEnabledIf(w -> hasTrace() && !hasPower()));
+        panel.child(
+            Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
+                .pos(187, 131)
+                .size(34, 18)
+                .setEnabledIf(w -> hasPower()));
+        panel.child(
+            Scada
+                .button(
+                    () -> !hasTrace() || traceHelp != null ? label("map") : sync.lastRoute.name(),
+                    () -> hasTrace() && platform.saved() != null && !sync.passage.busy(),
+                    () -> false,
+                    () -> resume(null))
+                .pos(223, 131)
+                .size(35, 18)
+                .setEnabledIf(w -> hasPower() && hasTrace()));
+        panel.child(
+            Scada
+                .button(
+                    () -> !hasPower() || traceHelp != null ? label("map")
+                        : "MV " + CampusPlan.label(sync.lastPower.sector),
+                    () -> hasPower() && platform.saved() != null && !sync.passage.busy(),
+                    () -> false,
+                    this::resumePower)
+                .pos(260, 131)
+                .size(41, 18)
+                .setEnabledIf(w -> hasPower()));
         for (int dy : new int[] { -1, 1 }) {
             for (boolean compact : new boolean[] { false, true }) {
                 panel.child(
@@ -574,7 +610,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Mark.UNSEEN,
             99,
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
-        if (traceHelp != null && hasTrace()) {
+        if (traceHelp != null && (hasTrace() || hasPower())) {
             CampusTrace trace = traceHelp;
             GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
             Scada.text(label("scanEnds"), 189, 3, Scada.WARN);

@@ -84,10 +84,14 @@ final class SpanView {
         return select(next);
     }
 
-    boolean resume(CampusJoint next, CampusJointPin pin) {
-        if (!next.linked()) return joint.resume(next, pin) && select(next.span);
-        next.returnPad = pin.wall.pavingIndex(next.approach);
-        if (next.returnPad < 0 || !joint.resume(next, pin)) return false;
+    boolean resume(CampusJoint next, CampusJointPin pin, CampusPowerPin power) {
+        if (power != null) {
+            if (!joint.resumePower(next, power)) return false;
+        } else {
+            if (!next.linked()) return joint.resume(next, pin) && select(next.span);
+            next.returnPad = pin.wall.pavingIndex(next.approach);
+            if (next.returnPad < 0 || !joint.resume(next, pin)) return false;
+        }
         select(next.approach);
         cursor = next.returnPad;
         scope = span.pads.get(cursor).sector;

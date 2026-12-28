@@ -412,6 +412,7 @@ public final class ArchitectOverlay {
         final int start;
         final Object receiver, source;
         int joint = -1;
+        int seam = -1, firstSeam;
         Phase phase;
 
         final CampusFloorBill floor;
@@ -429,6 +430,7 @@ public final class ArchitectOverlay {
             this.plan = plan;
             this.start = start;
             if (floor == null && plan.missing == 0) joint = 0;
+            firstSeam = floor == null ? plan.nextSeam(-1, initial) : -1;
             receiver = host(plan.input);
             source = plan.supply == null ? null : host(plan.supply.output);
         }
@@ -482,15 +484,19 @@ public final class ArchitectOverlay {
             boolean isolate = pressed && !cycle && !alt && course != null;
             if (isolate) course.isolate(next);
             held = h;
+            boolean inspect = pressed && alt && !cycle && firstSeam >= 0 && joint < 0;
+            if (inspect) seam = plan.nextSeam(seam, phase);
             if (cycle && floor == null) {
+                seam = -1;
                 if (joint >= 0) joint = plan.nextJoint(joint);
                 else {
                     phase = plan.advance(phase);
                     if (phase == Phase.ALL) joint = plan.nextJoint(-1);
                 }
+                firstSeam = plan.nextSeam(-1, phase);
             }
             // Filtering never narrows the safety check or extends the projection lifetime.
-            if ((ticks++ % 5 == 0 || cycle || turn || isolate) && !stopped) {
+            if ((ticks++ % 5 == 0 || cycle || turn || isolate || inspect) && !stopped) {
                 stopped = receiver == null || receiver != host(plan.input) || sourceChanged();
                 for (int i = 0; !stopped && i < plan.path.size(); i++)
                     stopped = !stable(plan.path.get(i), plan.mask(i));
@@ -563,11 +569,26 @@ public final class ArchitectOverlay {
                 routeLine("Ctrl+H   " + I18n.format("gtie.cable.unverified") + "   Shift+H", center, y + 14, LOW);
                 return;
             }
+            if (seam >= 0) {
+                routeLine(plan.name + "   " + I18n.format(phase.key) + "   Alt+H", center, y - 28, Scada.TEXT);
+                for (int i = seam - 1; i <= seam; i++) {
+                    String status = I18n.format(plan.mask(i) < 0 ? "gtie.model.mvMissing" : "gtie.model.mvInstalled");
+                    routeLine(
+                        plan.sectorName(i) + "   " + point(plan.path.get(i)) + "   " + status,
+                        center,
+                        i == seam ? y : y - 14,
+                        i == seam ? Scada.INCOMING : Scada.TEXT);
+                }
+                routeLine(I18n.format("gtie.cable.unverified") + "   Shift+H", center, y + 14, LOW);
+                return;
+            }
             int index = next < 0 ? plan.next(start, phase, i -> true) : next;
             Pos p = plan.path.get(index);
             String item = I18n.format(GalleryRoute.Kind.valueOf(plan.material.name()).material);
             routeLine(plan.name + "   " + item + " × " + plan.missing(phase), center, y - 28, Scada.TEXT);
-            routeLine("Ctrl+H   " + I18n.format(phase.key), center, y + 14, Scada.INCOMING);
+            String boundary = firstSeam < 0 ? ""
+                : "   Alt+H  " + plan.sectorName(firstSeam - 1) + " > " + plan.sectorName(firstSeam);
+            routeLine("Ctrl+H   " + I18n.format(phase.key) + boundary, center, y + 14, Scada.INCOMING);
             routeLine(
                 (index + 1) + "/" + plan.path.size() + "   " + p.x + " / " + p.y + " / " + p.z,
                 center,
@@ -596,6 +617,11 @@ public final class ArchitectOverlay {
             if (joint >= 0) {
                 mark(mesh, origin, plan.endpoint(joint, false), Scada.TEXT);
                 mark(mesh, origin, plan.endpoint(joint, true), Scada.INCOMING);
+                return;
+            }
+            if (seam >= 0) {
+                mark(mesh, origin, plan.path.get(seam - 1), Scada.TEXT);
+                mark(mesh, origin, plan.path.get(seam), Scada.INCOMING);
                 return;
             }
             for (int i = 0; i < plan.path.size(); i++) {

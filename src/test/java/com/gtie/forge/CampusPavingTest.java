@@ -222,6 +222,11 @@ public final class CampusPavingTest {
 
     private static Request packet(int action, int partner, Branch branch, int sector, int point, int delta, int layer,
         int mask) {
+        return packet(action, partner, branch, sector, point, delta, layer, mask, 0, 0);
+    }
+
+    private static Request packet(int action, int partner, Branch branch, int sector, int point, int delta, int layer,
+        int mask, int pad, int phase) {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
             && action != CampusPassageSync.HALLS
@@ -231,6 +236,11 @@ public final class CampusPavingTest {
         boolean link = action >= CampusPassageSync.LINK;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
+            if (action == CampusPassageSync.PIN_POWER_A || action == CampusPassageSync.PIN_POWER_B) {
+                buf.writeByte(sector);
+                buf.writeByte(phase);
+                buf.writeShort(pad);
+            }
             if (action >= CampusPassageSync.POWER) {
                 buf.writeShort(0);
                 buf.writeShort(0);
@@ -577,8 +587,56 @@ public final class CampusPavingTest {
         });
         assertTrue(visited.size() <= 256);
         assertSame(CampusFeed.State.CLEAR, price.quotes[1].state);
+        int pin = CampusPassageSync.PIN_POWER_B;
+        int pad = span.rim.start;
+        while (pad < span.pads.size() && !span.includes(pad, -1)) pad++;
+        assertTrue(pad < span.pads.size());
+        CampusProjection.Phase supply = CampusProjection.Phase.SUPPLY;
+        int phase = supply.ordinal();
+        for (int delta : new int[] { -1, 1 })
+            assertNull(packet(pin, address, Branch.HALL_FOUR, 49, 5, delta, 1, 15, pad, phase));
+        assertNull(packet(pin, address, Branch.HALL_FOUR, 81, 5, 0, 1, 15, pad, phase));
+        assertNull(packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, 65535, phase));
+        assertNull(packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, pad, 255));
+        Request save = packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, pad, phase);
+        assertNotNull(save);
+        link.returnPad = save.wallPoint;
+        save.reviewPower(link, price, read);
+        assertNotNull(save.savedPower);
+        assertNull(save.approvedPower);
+        assertNull(save.trace);
+        assertNotNull(save.quotes);
+        NBTTagCompound owner = new NBTTagCompound();
+        assertFalse(save.savedPower.remember(plan, owner));
+        assertTrue(START.store(owner, plan));
+        assertNull(CampusPowerPin.read(plan, owner));
+        assertTrue(save.savedPower.remember(plan, owner));
+        CampusPowerPin saved = CampusPowerPin.read(plan, owner);
+        assertNotNull(saved);
+        assertSame(supply, saved.phase);
+        assertEquals(49, saved.sector);
+        assertNull(CampusPowerPin.read(START, owner));
+        assertNull(CampusTrace.read(plan, owner));
+        assertNull(CampusJointPin.readLink(plan, owner));
+        CampusJoint result = saved.reopen(j.street);
+        assertNotNull(result);
+        assertEquals(pad, result.returnPad);
+        assertEquals(run.east.cells, CampusPowerStage.reopen(result, saved.trace).east.cells);
+        assertNull(result.report);
+        int[] bad = saved.encode();
+        bad[bad.length - 1] = -1;
+        assertNull(CampusPowerPin.decode(plan, bad));
+        bad = saved.encode();
+        bad[bad.length - 2] = CampusPlan.COUNT;
+        assertNull(CampusPowerPin.decode(plan, bad));
+        Request wrong = packet(pin, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15, pad, phase);
+        wrong.reviewPower(link, price, read);
+        assertNull(wrong.savedPower);
         PacketBuffer data = new PacketBuffer(Unpooled.buffer());
         try {
+            saved.write(data);
+            assertEquals(100, data.readableBytes());
+            assertNotNull(CampusPowerPin.decode(plan, CampusJointPin.readWords(data, CampusPowerPin.WORDS)));
             CampusPowerStage.writeBills(data, price.quotes);
             link.report.write(data);
             assertEquals(
@@ -587,6 +645,15 @@ public final class CampusPavingTest {
                     .remaining());
             assertEquals(5, run.sheet().total.installed[0]);
             assertEquals(57, run.sheet().total.needed[0]);
+            CampusRunSheet sheet = run.sheet();
+            assertEquals(3, sheet.sectors[49].needed[phase]);
+            assertEquals(19, sheet.sectors[50].needed[phase]);
+            assertEquals(sheet.first(49, supply), sheet.next(-1, supply));
+            assertEquals(sheet.first(50, supply), sheet.next(49, supply));
+            assertEquals(sheet.first(49, supply), sheet.next(50, supply));
+            assertTrue(run.focusGap(49, supply));
+            assertFalse(run.focusGap(49, CampusProjection.Phase.RISER));
+            assertEquals(sheet.first(49, supply), run.step());
             Request guide = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
             guide.reviewPower(link, price, read);
             assertNotNull(guide.trace);
@@ -595,6 +662,15 @@ public final class CampusPavingTest {
             CampusProjection view = CampusProjection.read(run, true, data, run.sector());
             assertNotNull(view);
             assertEquals(run.sectorNeed(), view.missing(CampusProjection.Phase.ALL));
+            int seam = view.nextSeam(-1, supply);
+            assertTrue(seam > 0);
+            assertEquals("E6", view.sectorName(seam - 1));
+            assertEquals("F6", view.sectorName(seam));
+            assertEquals(-1, view.nextSeam(seam, supply));
+            assertEquals(-1, view.nextSeam(-1, CampusProjection.Phase.RISER));
+            assertTrue(view.nextSeam(seam, CampusProjection.Phase.ALL) > seam);
+            assertFalse(view.gap(seam, supply));
+            assertEquals(3, view.missing(supply));
             data.clear();
             CampusPowerStage.writeBills(data, price.quotes);
             link.report.write(data);
@@ -609,6 +685,10 @@ public final class CampusPavingTest {
             stale.reviewPower(link, price, p -> p.equals(run.east.cells.get(4)) ? changed : read.applyAsInt(p));
             assertNull(stale.approvedPower);
             assertNull(stale.trace);
+            Request staleSave = packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, pad, phase);
+            staleSave.reviewPower(link, price, p -> p.equals(run.east.cells.get(4)) ? changed : read.applyAsInt(p));
+            assertNull(staleSave.savedPower);
+            assertNull(staleSave.quotes);
         }
         CampusSpan.Pad wall = span.pads.get(span.rim.start);
         span.bill = inspect(span, p -> p.equals(wall.pos) ? wall.target.ordinal() : read.applyAsInt(p), load);
@@ -617,6 +697,9 @@ public final class CampusPavingTest {
         Request stale = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
         stale.reviewPower(link, price, read);
         assertNull(stale.approvedPower);
+        Request changedWall = packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, pad, phase);
+        changedWall.reviewPower(link, price, read);
+        assertNull(changedWall.savedPower);
     }
 
     private static CampusJourney four(int height) {

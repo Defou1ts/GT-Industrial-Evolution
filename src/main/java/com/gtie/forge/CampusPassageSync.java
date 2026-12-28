@@ -50,6 +50,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int LOWER_STOP = 57;
     static final int POWER = 58, SHOW_POWER_A = 59, SHOW_POWER_B = 60;
     private static final int POWER_REPLY = 61, POWER_GUIDE = 62;
+    static final int PIN_POWER_A = 63, PIN_POWER_B = 64;
+    private static final int POWER_SAVED = 65;
+    private boolean savingPower;
     private CampusFeed checkingPower, checkedPower;
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
@@ -109,6 +112,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int powerChoice = -1;
         private CampusJoint pendingPower;
         byte[] approvedPower;
+        int powerSector = -1;
+        Phase powerPhase;
+        CampusPowerPin savedPower;
         PlatformDraft.Finish finish;
         CampusSpan.Bill spanBill;
         boolean paving;
@@ -233,7 +239,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 jointReport = link.report;
             } else {
                 approvedPower = CampusProjection.confirm(previous.quotes[powerChoice], fresh[powerChoice]);
-                if (approvedPower != null) trace = CampusTrace.of(run, powerChoice == 1);
+                if (powerPhase != null) {
+                    savedPower = CampusPowerPin
+                        .accepted(link, run, powerChoice == 1, approvedPower, powerSector, powerPhase);
+                    approvedPower = null;
+                    if (savedPower != null) {
+                        jointReport = link.report;
+                        quotes = fresh;
+                    }
+                } else if (approvedPower != null) trace = CampusTrace.of(run, powerChoice == 1);
             }
         }
 
@@ -247,6 +261,18 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id == PIN_POWER_A || id == PIN_POWER_B) {
+            if (in.readableBytes() != 39) return null;
+            int sector = in.readUnsignedByte(), phase = in.readUnsignedByte(), pad = in.readUnsignedShort();
+            if (sector >= CampusPlan.COUNT || phase >= Phase.values().length
+                || pad >= CampusSpan.LIMIT + CampusPaving.MAX_FLOORS + 4 * CampusRim.MAX) return null;
+            Request r = decode(id == PIN_POWER_A ? SHOW_POWER_A : SHOW_POWER_B, in);
+            if (r == null) return null;
+            r.powerSector = sector;
+            r.powerPhase = Phase.values()[phase];
+            r.wallPoint = pad;
+            return r;
+        }
         if (id >= POWER && id <= SHOW_POWER_B) {
             if (in.readableBytes() != 35) return null;
             CampusPowerStage power = CampusPowerStage.read(in);
@@ -660,14 +686,22 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             request.reservations = sites;
             reviewed = request;
         }
-        if (request.span && (request.prior == 0 || request.point >= 0)
+        if (request.savedPower != null && !request.savedPower.remember(
+            campus.deckPlan(request.ticket),
+            display.getPlayer()
+                .getEntityData())) {
+            request.savedPower = null;
+            request.jointReport = null;
+            request.quotes = null;
+        }
+        if (request.span && (request.prior == 0 || request.point >= 0 || request.savedPower != null)
             && (request.jointReport != null || request.spanBill != null && request.spanBill.state == State.CLEAR)) {
             request.reservations = sites;
             reviewed = request;
         }
         sites = null;
         if (request.power != null && request.spanBill == null) {
-            boolean show = request.powerChoice >= 0;
+            boolean show = request.powerChoice >= 0 && request.powerPhase == null;
             if (show && request.approvedPower != null) {
                 CampusPlan plan = campus.deckPlan(request.ticket);
                 if (plan == null || request.trace == null
@@ -678,11 +712,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                     request.approvedPower = null;
             }
             pending.set(null);
-            syncToClient(show ? POWER_GUIDE : POWER_REPLY, out -> {
+            syncToClient(show ? POWER_GUIDE : request.powerPhase != null ? POWER_SAVED : POWER_REPLY, out -> {
                 out.writeInt(request.serial);
                 if (show) {
                     if (request.approvedPower != null) out.writeBytes(request.approvedPower);
                 } else if (request.jointReport != null) {
+                    if (request.savedPower != null) request.savedPower.write(out);
                     CampusPowerStage.writeBills(out, request.quotes);
                     request.jointReport.write(out);
                 }
@@ -936,23 +971,33 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && run.service.layout.plan == campus.plan();
     }
 
-    boolean requestPower(CampusJoint joint, CampusFeed run, boolean local, Phase phase, BooleanSupplier view) {
+    CampusPowerPin lastPower() {
+        return campus.lastPower;
+    }
+
+    boolean requestPower(CampusJoint joint, CampusFeed run, int scope, Phase phase, boolean save,
+        BooleanSupplier view) {
         if (!CampusPowerStage.eligible(joint) || busy()
             || !isValid()
             || !campus.ready()
             || joint.span.journey.street.layout.plan != campus.plan()
             || CampusPowerStage.of(run) == null
-            || run.service.layout != joint.span.journey.street.layout) return false;
-        if (view != null && (!canPower(joint, run) || local && run.sectorNeed() <= 0)) return false;
-        if (view != null && phase != Phase.ALL
-            && (local ? run.sheet().sectors[run.sector()] : run.sheet().total).needed[phase.ordinal()] <= 0)
+            || run.service.layout != joint.span.journey.street.layout
+            || phase == null
+            || scope < -1
+            || scope >= CampusPlan.COUNT
+            || save && (view != null || scope < 0 || joint.returnPad < 0)) return false;
+        if ((save || view != null)
+            && (!canPower(joint, run) || (scope >= 0 || phase != Phase.ALL) && !run.focusGap(scope, phase)))
             return false;
-        sector = local ? run.sector() : -1;
+        sector = scope;
         startPhase = phase;
+        savingPower = save;
         checkingPower = run;
         checkedPower = null;
         if (requestJoint(joint, -1, view, false)) return true;
         checkingPower = null;
+        savingPower = false;
         return false;
     }
 
@@ -982,7 +1027,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || !campus.ready()
             || joint.span.journey.street.layout.plan != campus.plan()) return false;
         if (joint.linked() && start >= 0 && view == null && joint.returnPad < 0) return false;
-        boolean reviewedPoint = !resume && (start >= 0 || view != null);
+        boolean reviewedPoint = !resume && (start >= 0 || view != null || savingPower);
         if (reviewedPoint && checkingPower == null
             && (!canLocate(joint) || start < 0
                 || !joint.report.actions()
@@ -1115,8 +1160,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         else if (paving) action = point >= 0 ? PIN_PAVING : showSpan ? SHOW_PAVING : PAVING;
         else if (partner >= 0) action = showSpan ? SHOW_PAIR : PAIR;
         CampusPowerStage power = CampusPowerStage.of(checkingPower);
-        if (power != null) action = prior == 0 ? POWER : checkingPower.focusEast ? SHOW_POWER_B : SHOW_POWER_A;
+        if (power != null) action = prior == 0 ? POWER
+            : savingPower ? checkingPower.focusEast ? PIN_POWER_B : PIN_POWER_A
+                : checkingPower.focusEast ? SHOW_POWER_B : SHOW_POWER_A;
         syncToServer(action, out -> {
+            if (savingPower) {
+                out.writeByte(sector);
+                out.writeByte(startPhase.ordinal());
+                out.writeShort(checkingJoint.returnPad);
+            }
             if (power != null) power.write(out);
             if (partner >= 0) {
                 out.writeByte(partner);
@@ -1153,19 +1205,24 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusFeed run = checkingPower;
             BooleanSupplier view = currentView;
             int expected = serial;
-            if (joint == null || id != LOWER_STOP && id != (view == null ? POWER_REPLY : POWER_GUIDE)
+            if (joint == null
+                || id != LOWER_STOP && id != (savingPower ? POWER_SAVED : view == null ? POWER_REPLY : POWER_GUIDE)
                 || in.readableBytes() < 4
                 || in.readInt() != expected) return;
             if (id == LOWER_STOP) {
                 joint.report = null;
                 joint.readLowerStop(in);
             } else if (view == null) {
-                joint.report = CampusPowerStage.readBills(in, joint, run);
+                CampusPowerPin saved = savingPower
+                    ? CampusPowerPin.decode(campus.plan(), CampusJointPin.readWords(in, CampusPowerPin.WORDS))
+                    : null;
+                joint.report = savingPower && saved == null ? null : CampusPowerStage.readBills(in, joint, run);
                 if (joint.report != null) {
+                    if (saved != null) campus.lastPower = saved;
                     checkedJoint = joint;
                     checkedPower = run;
                     measuredId = expected;
-                }
+                } else run.bills = null;
             } else {
                 int selected = sector;
                 CampusProjection guide = CampusProjection.read(run, run.focusEast, in, selected);
@@ -1185,6 +1242,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 run.bills = null;
             }
             checkingPower = null;
+            savingPower = false;
             currentView = null;
             checkingJoint = null;
             return;

@@ -322,6 +322,14 @@ final class CampusFeed {
         return service.layout.plan.sector(here().x, here().z);
     }
 
+    boolean focusGap(int sector, Phase phase) {
+        CampusRunSheet sheet = sheet();
+        int index = sheet == null ? -1 : sheet.first(sector, phase);
+        if (index < 0) return false;
+        step = index;
+        return true;
+    }
+
     int sectorNeed() {
         CampusRunSheet sheet = sheet();
         return sheet == null ? -1 : sheet.sectors[sector()].needed[Phase.ALL.ordinal()];

@@ -33,6 +33,7 @@ final class CampusProjection {
     }
 
     private final Phase[] sections;
+    private final byte[] sectors;
     private final int[] needed = new int[Phase.values().length];
     final List<Pos> path, spare;
     final Pos input;
@@ -109,11 +110,13 @@ final class CampusProjection {
         repairs = joints.size();
         this.pieces = pieces;
         sections = new Phase[path.size()];
+        sectors = new byte[path.size()];
         int count = 0;
         for (int i = 0; i < sections.length; i++) {
             Pos p = path.get(i);
             // Only the visible gaps change. The full mask array and reserve still invalidate stale guides.
-            if (sector >= 0 && plan.sector(p.x, p.z) != sector) continue;
+            sectors[i] = (byte) plan.sector(p.x, p.z);
+            if (sector >= 0 && sectors[i] != sector) continue;
             Phase phase = branch.phase(i);
             sections[i] = phase;
             if (pieces[i] == 0) {
@@ -136,6 +139,26 @@ final class CampusProjection {
         return index == path.size() ? input : path.get(index);
     }
 
+    // One ordered pair per crossing, even if the branch returns at a different elevation.
+    // The outside endpoint is context only. It never enters sections or the material count.
+    int nextSeam(int current, Phase phase) {
+        for (int i = Math.max(1, current + 1); i < sectors.length; i++) {
+            if (sectors[i - 1] < 0 || sectors[i] < 0 || sectors[i - 1] == sectors[i]) continue;
+            if (!includes(i - 1, phase) && !includes(i, phase)) continue;
+            Pos a = path.get(i - 1), b = path.get(i);
+            if (a.y == b.y && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) == 1) return i;
+        }
+        return -1;
+    }
+
+    String sectorName(int i) {
+        return CampusPlan.label(sectors[i]);
+    }
+
+    private boolean includes(int index, Phase phase) {
+        return sections[index] != null && (phase == Phase.ALL || sections[index] == phase);
+    }
+
     int missing(Phase phase) {
         return phase == Phase.ALL ? missing : needed[phase.ordinal()];
     }
@@ -147,7 +170,7 @@ final class CampusProjection {
     }
 
     boolean gap(int index, Phase phase) {
-        return sections[index] != null && pieces[index] == 0 && (phase == Phase.ALL || sections[index] == phase);
+        return pieces[index] == 0 && includes(index, phase);
     }
 
     int mask(int i) {

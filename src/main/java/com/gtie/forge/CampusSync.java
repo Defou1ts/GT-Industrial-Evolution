@@ -17,7 +17,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class CampusSync extends SyncHandler<CampusSync> {
 
     private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6, WITH_ROUTE = 7;
-    private static final int WITH_BUILD = 8, WITH_JOINT = 16, WITH_LINK = 32;
+    private static final int WITH_BUILD = 8, WITH_JOINT = 16, WITH_LINK = 32, WITH_POWER = 64;
     private final SurveyUI.Display display;
     CampusPassageSync passage;
     private final AtomicReference<Request> pending = new AtomicReference<>();
@@ -30,6 +30,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
     private volatile CampusPlan plan;
     volatile CampusTrace lastRoute;
     volatile CampusBuild lastBuild;
+    volatile CampusPowerPin lastPower;
     volatile CampusJointPin lastJoint, lastLink;
     private volatile int state;
 
@@ -139,13 +140,19 @@ final class CampusSync extends SyncHandler<CampusSync> {
                 CampusJointPin pin = CampusJointPin.read(plan, player.getEntityData());
                 int reply = trace == null ? READY : build == null ? WITH_ROUTE : WITH_BUILD;
                 CampusJointPin link = CampusJointPin.readLink(plan, player.getEntityData());
-                syncToClient(reply | (pin == null ? 0 : WITH_JOINT) | (link == null ? 0 : WITH_LINK), out -> {
-                    if (link != null) link.write(out);
-                    if (pin != null) pin.write(out);
-                    if (trace != null) trace.write(out);
-                    if (build != null) build.write(out);
-                    write(out, plan, ticket);
-                });
+                CampusPowerPin power = CampusPowerPin.read(plan, player.getEntityData());
+                syncToClient(
+                    reply | (power == null ? 0 : WITH_POWER)
+                        | (pin == null ? 0 : WITH_JOINT)
+                        | (link == null ? 0 : WITH_LINK),
+                    out -> {
+                        if (power != null) power.write(out);
+                        if (link != null) link.write(out);
+                        if (pin != null) pin.write(out);
+                        if (trace != null) trace.write(out);
+                        if (build != null) build.write(out);
+                        write(out, plan, ticket);
+                    });
                 return;
             }
             if (!served || plan == null
@@ -204,15 +211,18 @@ final class CampusSync extends SyncHandler<CampusSync> {
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
         boolean linked = (id & WITH_LINK) != 0, pinned = (id & WITH_JOINT) != 0;
-        if (linked || pinned) {
-            id &= ~(WITH_JOINT | WITH_LINK);
+        boolean powered = (id & WITH_POWER) != 0;
+        if (linked || pinned || powered) {
+            id &= ~(WITH_JOINT | WITH_LINK | WITH_POWER);
             if (id != READY && id != WITH_ROUTE && id != WITH_BUILD) return;
         }
         boolean routePresent = id == WITH_ROUTE || id == WITH_BUILD;
-        int prefix = (linked ? CampusJointPin.LINK_WORDS * 4 : 0) + (pinned ? CampusJointPin.WORDS * 4 : 0)
+        int prefix = (powered ? CampusPowerPin.WORDS * 4 : 0) + (linked ? CampusJointPin.LINK_WORDS * 4 : 0)
+            + (pinned ? CampusJointPin.WORDS * 4 : 0)
             + (routePresent ? CampusTrace.WORDS * 4 : 0)
             + (id == WITH_BUILD ? CampusBuild.BYTES : 0);
         if (state == OPEN && (id == READY || routePresent) && in.readableBytes() >= 9 + prefix) {
+            int[] power = powered ? CampusJointPin.readWords(in, CampusPowerPin.WORDS) : null;
             int[] link = linked ? CampusJointPin.readWords(in, CampusJointPin.LINK_WORDS) : null;
             int[] pin = pinned ? CampusJointPin.readWords(in) : null;
             int[] route = routePresent ? CampusTrace.readWords(in) : null;
@@ -223,6 +233,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
             }
             ticket = in.readLong();
             plan = read(in);
+            lastPower = CampusPowerPin.decode(plan, power);
             lastJoint = CampusJointPin.decode(plan, pin);
             lastLink = CampusJointPin.decodeLink(plan, link);
             lastRoute = CampusTrace.decode(plan, route);

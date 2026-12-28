@@ -1,11 +1,13 @@
 package com.gtie.forge;
 
+import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.client.resources.I18n;
 
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.CampusRunSheet.Tally;
 
@@ -20,7 +22,11 @@ final class JointPowerView {
     private CampusJoint joint;
     private CampusTrace hint;
     private CampusFeed run;
-    private boolean local, unavailable;
+    private boolean unavailable;
+    private int sector = -1;
+    private CampusPowerPin compared;
+    private CampusFeed comparedRun;
+    private boolean comparedEast, sameAddress;
     private Phase phase = Phase.ALL;
 
     private static String model(String key) {
@@ -32,6 +38,7 @@ final class JointPowerView {
         hint = joint == null ? null : joint.span.journey.supplyHint;
         if (hint == null && joint != null) hint = saved;
         run = null;
+        comparedRun = null;
         unavailable = false;
     }
 
@@ -53,11 +60,11 @@ final class JointPowerView {
     }
 
     private boolean clear() {
-        return quoted() && run.sheet() != null;
+        return quoted() && run.sheet() != null && table() != null;
     }
 
     private Tally table() {
-        return local ? run.sheet().sectors[run.sector()] : run.sheet().total;
+        return sector < 0 ? run.sheet().total : run.sheet().sectors[sector];
     }
 
     private boolean request() {
@@ -76,44 +83,83 @@ final class JointPowerView {
     private boolean price(CampusFeed next) {
         unavailable = next == null;
         if (next == null || !host.passage()
-            .requestPower(joint, next, false, Phase.ALL, null)) return false;
+            .requestPower(joint, next, -1, Phase.ALL, false, null)) return false;
+        if (run != next) {
+            sector = -1;
+            phase = Phase.ALL;
+        }
         run = next;
-        phase = Phase.ALL;
-        local = false;
         return true;
     }
 
+    boolean restore(CampusPowerPin saved) {
+        if (!request()) return false;
+        sector = saved.sector;
+        phase = saved.phase;
+        return true;
+    }
+
+    private boolean ready() {
+        return clear() && host.passage()
+            .canPower(joint, run) && (sector < 0 && phase == Phase.ALL || table().needed[phase.ordinal()] > 0);
+    }
+
+    private boolean saved() {
+        CampusPowerPin pin = host.passage()
+            .lastPower();
+        if (pin == null || run == null || pin.sector != sector || pin.phase != phase) return false;
+        if (pin != compared || run != comparedRun || comparedEast != run.focusEast) {
+            compared = pin;
+            comparedRun = run;
+            comparedEast = run.focusEast;
+            CampusTrace address = CampusTrace.of(run, comparedEast);
+            sameAddress = address != null && Arrays.equals(address.encode(), pin.trace.encode())
+                && pin.wall.pavingIndex(joint.approach) == joint.returnPad;
+        }
+        return sameAddress;
+    }
+
     private boolean project() {
-        if (!clear()) return false;
+        if (!ready()) return false;
         CampusFeed selected = run;
         Phase start = phase;
         boolean second = run.focusEast;
-        int scope = local ? run.sector() : -1;
+        int scope = sector;
         return host.passage()
             .requestPower(
                 joint,
                 selected,
-                local,
+                scope,
                 start,
+                false,
                 () -> host.open() && open()
                     && run == selected
                     && phase == start
                     && selected.focusEast == second
-                    && (local ? selected.sector() : -1) == scope);
+                    && sector == scope);
     }
 
-    private boolean sector() {
-        if (!clear() || run.sheet().total.needed[0] == 0) return false;
-        if (local && !run.nextSector()) return false;
-        local = true;
-        phase = Phase.ALL;
+    private int nextSector() {
+        if (!clear()) return -1;
+        int i = run.sheet()
+            .next(sector, phase);
+        if (i < 0) return -1;
+        Pos p = run.selected().cells.get(i);
+        int next = run.service.layout.plan.sector(p.x, p.z);
+        return next == sector ? -1 : next;
+    }
+
+    private boolean advance() {
+        int next = nextSector();
+        if (next < 0 || !run.focusGap(next, phase)) return false;
+        sector = next;
         return true;
     }
 
     private boolean switchRun() {
         if (!quoted()) return false;
         run.focusFirst(!run.focusEast);
-        local = false;
+        sector = -1;
         phase = Phase.ALL;
         return true;
     }
@@ -160,26 +206,33 @@ final class JointPowerView {
             193,
             96,
             () -> model("sectionShow"),
-            () -> clear() && host.passage()
-                .canPower(joint, run) && (!local || run.sectorNeed() > 0),
+            this::ready,
             this::project,
             this::open,
             () -> true);
-        host.viewButton(panel, 6, 174, 96, () -> model("floorAll"), () -> local || phase != Phase.ALL, () -> {
-            local = false;
+        host.viewButton(panel, 6, 174, 96, () -> model("floorAll"), () -> sector >= 0 || phase != Phase.ALL, () -> {
+            sector = -1;
             phase = Phase.ALL;
             return true;
         }, this::clear);
+        host.viewButton(panel, 104, 174, 98, () -> {
+            int next = nextSector();
+            return next < 0 ? model("nextSector") : CampusPlan.label(next) + " >";
+        }, () -> nextSector() >= 0, this::advance, this::clear);
         host.viewButton(
             panel,
             104,
-            174,
+            193,
             98,
-            () -> model("nextSector"),
-            () -> run.sheet().total.needed[0] > 0 && (!local || run.sheet()
-                .next(run.sector()) != run.step()),
-            this::sector,
-            this::clear);
+            () -> JointView.label(
+                saved() ? "saved"
+                    : host.passage()
+                        .lastPower() == null ? "pin" : "replace"),
+            () -> ready() && !saved() && joint.returnPad >= 0,
+            () -> ready() && !saved()
+                && host.passage()
+                    .requestPower(joint, run, sector, phase, true, null),
+            () -> clear() && sector >= 0);
         for (Phase p : Phase.values()) {
             host.viewButton(
                 panel,
@@ -204,7 +257,7 @@ final class JointPowerView {
     void draw() {
         String route = (run.shaft.east ? "F6 " : "D6 ") + (run.focusEast ? "B" : "A");
         Scada.text(
-            route + "   Cu 1×   " + (local ? CampusPlan.label(run.sector()) : model("floorAll")),
+            route + "   Cu 1×   " + (sector >= 0 ? CampusPlan.label(sector) + "   128 V · 1 A" : model("floorAll")),
             3,
             3,
             Scada.TEXT);
@@ -239,6 +292,10 @@ final class JointPowerView {
         GuiDraw.drawRect(2, 129, 192, 1, Scada.RULE);
         Scada.text(Scada.fit(model("mvRepairs") + " " + run.sheet().bill.repairs, 93), 204, 94, Scada.WARN);
         Scada.text(Scada.fit(model("lossMV") + " " + run.loss() + " EU", 94), 204, 104, Scada.INCOMING);
-        Scada.text(Scada.fit("128 V  ·  1 A   " + model("mvNoSource"), 192), 3, 179, Scada.WARN);
+        Scada.text(
+            Scada.fit((sector < 0 ? "128 V  ·  1 A   " : "") + model("mvNoSource"), sector < 0 ? 192 : 94),
+            3,
+            179,
+            Scada.WARN);
     }
 }

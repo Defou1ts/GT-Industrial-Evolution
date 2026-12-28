@@ -63,7 +63,7 @@ final class CampusJointPin {
         return 4 + 2 * partner + (whole ? 0 : 1);
     }
 
-    private int[] encode() {
+    int[] encode() {
         if (wall != null) {
             int[] words = Arrays.copyOf(wall.encode(), LINK_WORDS);
             words[WORDS] = phase;
@@ -169,7 +169,7 @@ final class CampusJointPin {
     }
 
     // The return address remains meaningful even after the last block of its course is installed.
-    private static CampusJointPin pad(CampusSpan span, int index) {
+    static CampusJointPin pad(CampusSpan span, int index) {
         if (span.paving == null || index < 0
             || index >= span.pads.size()
             || span.bill == null

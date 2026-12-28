@@ -113,6 +113,19 @@ final class JointView {
         if (!idle()) return false;
         CampusPassageSync sync = host.passage();
         if (!(pin == null ? sync.requestJoint(next, -1, null) : sync.resumeJoint(next, pin))) return false;
+        power.bind(next, sync.lastRoute());
+        return select(next, pin);
+    }
+
+    boolean resumePower(CampusJoint next, CampusPowerPin saved) {
+        if (!idle()) return false;
+        power.bind(next, saved.trace);
+        if (power.restore(saved)) return select(next, null);
+        power.bind(null, null);
+        return false;
+    }
+
+    private boolean select(CampusJoint next, CampusJointPin pin) {
         restoring = next.linked() && pin != null;
         summary = next.linked() && !restoring;
         resumed = pin;
@@ -121,7 +134,6 @@ final class JointView {
         scene = null;
         renderer = null;
         joint = next;
-        power.bind(next, sync.lastRoute());
         refused = null;
         cursor = -1;
         return true;

@@ -459,6 +459,16 @@ final class SurveySmoke {
         powered.writeBytes(shellPacket, 4, shellPacket.writerIndex() - 4);
         CampusPassageSync.Request supplyStage = CampusPassageSync.decode(CampusPassageSync.POWER, powered);
         require(supplyStage != null && supplyStage.power != null && supplyStage.mask == 15, "MV workshop phase");
+        PacketBuffer bookmark = new PacketBuffer(Unpooled.buffer());
+        bookmark.writeByte(49);
+        bookmark.writeByte(CampusProjection.Phase.SUPPLY.ordinal());
+        bookmark.writeShort(517);
+        powered.setInt(18, 2);
+        powered.setInt(powered.writerIndex() - 4, 1);
+        bookmark.writeBytes(powered, 0, powered.writerIndex());
+        CampusPassageSync.Request supplyPin = CampusPassageSync.decode(CampusPassageSync.PIN_POWER_B, bookmark);
+        require(supplyPin != null && supplyPin.powerSector == 49 && supplyPin.matches(supplyStage), "MV workshop save");
+        bookmark.release();
         powered.release();
         shellPacket.release();
         two.release();
@@ -508,6 +518,10 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, supplyPin, supplyStage);
+        require(
+            supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,
+            "MV save denied");
         CampusPassageSync.verify(visitor, doors, plan, sites, supplyStage, null);
         require(
             supplyStage.jointReport == null && supplyStage.quotes == null
@@ -618,6 +632,10 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery permission");
+        CampusPassageSync.verify(player, doors, plan, sites, supplyPin, supplyStage);
+        require(
+            supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,
+            "MV save denied");
         CampusPassageSync.verify(player, doors, plan, sites, supplyStage, null);
         require(
             supplyStage.jointReport == null && supplyStage.quotes == null
@@ -699,6 +717,10 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery revision");
+        CampusPassageSync.verify(player, doors, plan, sites, supplyPin, supplyStage);
+        require(
+            supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,
+            "MV save denied");
         CampusPassageSync.verify(player, doors, plan, sites, supplyStage, null);
         require(
             supplyStage.jointReport == null && supplyStage.quotes == null

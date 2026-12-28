@@ -70,10 +70,14 @@ final class GalleryView {
     }
 
     boolean resume(CampusJoint joint, CampusJointPin pin) {
+        return resume(joint, pin, null);
+    }
+
+    boolean resume(CampusJoint joint, CampusJointPin pin, CampusPowerPin power) {
         CampusJourney.Path path = joint.span.journey.paths[joint.span.side];
         open(path.walk, false);
         ascent = path.rise;
-        return journey.resume(joint, pin);
+        return journey.resume(joint, pin, power);
     }
 
     boolean fromStreet(CampusAvenue avenue) {

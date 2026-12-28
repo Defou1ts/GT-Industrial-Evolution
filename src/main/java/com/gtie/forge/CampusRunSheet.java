@@ -15,7 +15,6 @@ final class CampusRunSheet {
     final Bill bill;
     final Tally[] sectors = new Tally[CampusPlan.COUNT];
     final Tally total = new Tally();
-    private final int[] first = new int[CampusPlan.COUNT];
 
     // Only allocate rows for sectors crossed by the checked branch.
     static final class Tally {
@@ -23,16 +22,25 @@ final class CampusRunSheet {
         final int[] needed = new int[Phase.values().length];
         final int[] installed = new int[needed.length];
 
-        void add(Phase phase, boolean gap) {
+        private final int[] first = new int[needed.length];
+
+        Tally() {
+            Arrays.fill(first, -1);
+        }
+
+        void add(Phase phase, boolean gap, int index) {
             int[] count = gap ? needed : installed;
             count[Phase.ALL.ordinal()]++;
             count[phase.ordinal()]++;
+            if (gap) {
+                if (first[0] < 0) first[0] = index;
+                if (first[phase.ordinal()] < 0) first[phase.ordinal()] = index;
+            }
         }
     }
 
     private CampusRunSheet(Bill bill) {
         this.bill = bill;
-        Arrays.fill(first, -1);
     }
 
     // One bit per missing piece after the two bill headers. No masks or coordinates in the price response.
@@ -59,19 +67,29 @@ final class CampusRunSheet {
             int sector = plan.sector(p.x, p.z);
             if (sector < 0) return null;
             if (sheet.sectors[sector] == null) sheet.sectors[sector] = new Tally();
-            if (gap && sheet.first[sector] < 0) sheet.first[sector] = i;
             Phase phase = branch.phase(i);
-            sheet.sectors[sector].add(phase, gap);
-            sheet.total.add(phase, gap);
+            sheet.sectors[sector].add(phase, gap, i);
+            sheet.total.add(phase, gap, i);
         }
         return bits == 0 && sheet.total.installed[Phase.ALL.ordinal()] == bill.installed ? sheet : null;
     }
 
     // Order sectors by their first gap. A route may revisit a sector at another height.
     int next(int sector) {
-        int after = sector < 0 ? -1 : first[sector];
+        return next(sector, Phase.ALL);
+    }
+
+    int first(int sector, Phase phase) {
+        Tally row = sector < 0 ? total : sectors[sector];
+        return row == null ? -1 : row.first[phase.ordinal()];
+    }
+
+    int next(int sector, Phase phase) {
+        int after = sector < 0 ? -1 : first(sector, phase);
         int start = Integer.MAX_VALUE, next = Integer.MAX_VALUE;
-        for (int i : first) {
+        for (Tally row : sectors) {
+            if (row == null) continue;
+            int i = row.first[phase.ordinal()];
             if (i < 0) continue;
             start = Math.min(start, i);
             if (i > after) next = Math.min(next, i);
