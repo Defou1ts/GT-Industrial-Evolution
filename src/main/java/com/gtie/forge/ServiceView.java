@@ -510,7 +510,7 @@ final class ServiceView {
                     feed,
                     storeyOpen() ? CampusStorey.crossing(feed.floorBill().part)
                         : hasOtherPair() ? followingPair : shellOpen() ? CampusFloorBill.FRONT : CampusFloorBill.WHOLE),
-            roomOffer);
+            () -> roomOffer.getAsBoolean() && nextStage() < 0);
         sectionButtons(panel);
         host.viewButton(
             panel,
@@ -1111,7 +1111,7 @@ final class ServiceView {
         host.viewButton(
             panel,
             206,
-            154,
+            134,
             96,
             () -> "> " + stageName(table, nextStage()),
             this::idle,
