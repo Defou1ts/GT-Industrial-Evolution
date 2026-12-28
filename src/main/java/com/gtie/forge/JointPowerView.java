@@ -18,6 +18,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class JointPowerView {
 
+    private final JointMeView me = new JointMeView();
     private CampusModelView host;
     private CampusJoint joint;
     private CampusTrace hint;
@@ -34,6 +35,7 @@ final class JointPowerView {
     }
 
     void bind(CampusJoint next, CampusTrace saved) {
+        me.close();
         joint = CampusPowerStage.eligible(next) ? next : null;
         hint = joint == null ? null : joint.span.journey.supplyHint;
         if (hint == null && joint != null) hint = saved;
@@ -55,8 +57,12 @@ final class JointPowerView {
             .busy();
     }
 
+    private boolean powerOnly() {
+        return open() && !me.open();
+    }
+
     private boolean quoted() {
-        return open() && idle() && joint.report != null && run.bills != null;
+        return powerOnly() && idle() && joint.report != null && run.bills != null;
     }
 
     private boolean clear() {
@@ -166,6 +172,16 @@ final class JointPowerView {
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier summary, BooleanSupplier back) {
         this.host = host;
+        me.attach(host, panel, this::request);
+        host.viewButton(
+            panel,
+            6,
+            193,
+            96,
+            () -> CampusHallCable.next(run.service, -1) < 0 ? model("meScan") : "+ ME >",
+            () -> CampusHallCable.next(run.service, -1) >= 0,
+            () -> clear() && me.start(joint, run),
+            this::clear);
         host.viewButton(
             panel,
             206,
@@ -188,8 +204,8 @@ final class JointPowerView {
             () -> run.focusEast ? "A >" : "B >",
             this::quoted,
             this::switchRun,
-            this::open);
-        host.viewButton(panel, 206, 94, 96, () -> JointView.label("total") + " >", this::idle, back, this::open);
+            this::powerOnly);
+        host.viewButton(panel, 206, 94, 96, () -> JointView.label("total") + " >", this::idle, back, this::powerOnly);
         host.viewButton(
             panel,
             206,
@@ -198,8 +214,8 @@ final class JointPowerView {
             () -> I18n.format(Phase.SUPPLY.key) + (run.focusEast ^ run.swap ? " Z>X" : " X>Z"),
             this::quoted,
             this::bend,
-            this::open);
-        host.viewButton(panel, 206, 134, 96, () -> model("spanRefresh"), this::idle, this::request, this::open);
+            this::powerOnly);
+        host.viewButton(panel, 206, 134, 96, () -> model("spanRefresh"), this::idle, this::request, this::powerOnly);
         host.viewButton(
             panel,
             206,
@@ -208,7 +224,7 @@ final class JointPowerView {
             () -> model("sectionShow"),
             this::ready,
             this::project,
-            this::open,
+            this::powerOnly,
             () -> true);
         host.viewButton(panel, 6, 174, 96, () -> model("floorAll"), () -> sector >= 0 || phase != Phase.ALL, () -> {
             sector = -1;
@@ -255,9 +271,15 @@ final class JointPowerView {
     }
 
     void draw() {
+        if (me.open()) {
+            me.draw();
+            return;
+        }
         String route = (run.shaft.east ? "F6 " : "D6 ") + (run.focusEast ? "B" : "A");
         Scada.text(
-            route + "   Cu 1×   " + (sector >= 0 ? CampusPlan.label(sector) + "   128 V · 1 A" : model("floorAll")),
+            Scada.fit(
+                route + "   Cu 1×   " + (sector >= 0 ? CampusPlan.label(sector) : model("floorAll")) + "   128 V · 1 A",
+                191),
             3,
             3,
             Scada.TEXT);
@@ -279,7 +301,7 @@ final class JointPowerView {
         amount("Cu 1×", missing, 28);
         GuiDraw.drawRect(204, 40, 88, 1, Scada.RULE);
         amount(model("feedCost"), walk + missing, 44);
-        Scada.text(Scada.fit(model("mvBranch"), 85), 3, 19, Scada.INCOMING);
+        Scada.text(Scada.fit(model("mvNoSource"), 88), 3, 19, Scada.WARN);
         Scada.alignRight(model("mvInstalled"), 142, 19, Scada.MUTED);
         Scada.alignRight(model("mvMissing"), 193, 19, Scada.ACTION);
         Tally counts = table();
@@ -292,10 +314,5 @@ final class JointPowerView {
         GuiDraw.drawRect(2, 129, 192, 1, Scada.RULE);
         Scada.text(Scada.fit(model("mvRepairs") + " " + run.sheet().bill.repairs, 93), 204, 94, Scada.WARN);
         Scada.text(Scada.fit(model("lossMV") + " " + run.loss() + " EU", 94), 204, 104, Scada.INCOMING);
-        Scada.text(
-            Scada.fit((sector < 0 ? "128 V  ·  1 A   " : "") + model("mvNoSource"), sector < 0 ? 192 : 94),
-            3,
-            179,
-            Scada.WARN);
     }
 }

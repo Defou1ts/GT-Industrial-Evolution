@@ -231,11 +231,16 @@ public final class CampusPavingTest {
         boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
             && action != CampusPassageSync.HALLS
             && action != CampusPassageSync.LINK
+            && action != CampusPassageSync.HALL_ME
             && action != CampusPassageSync.POWER
             && action != CampusPassageSync.RESUME_LINK;
         boolean link = action >= CampusPassageSync.LINK;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
+            if (action >= CampusPassageSync.HALL_ME) {
+                buf.writeShort(pad);
+                buf.writeByte(sector);
+            }
             if (action == CampusPassageSync.PIN_POWER_A || action == CampusPassageSync.PIN_POWER_B) {
                 buf.writeByte(sector);
                 buf.writeByte(phase);
@@ -532,6 +537,116 @@ public final class CampusPavingTest {
         }
     }
 
+    private static Request glass(int action, int address, int flags) {
+        return packet(action, address, Branch.HALL_FOUR, flags, 5, 0, 1, 15);
+    }
+
+    private static void checkGlass(CampusJoint link, CampusFeed mv, int address, Pos drive, ToIntFunction<Pos> read) {
+        int quote = CampusPassageSync.HALL_ME, guide = CampusPassageSync.SHOW_ME_A;
+        assertNull(glass(quote, address, 32));
+        assertNull(packet(quote, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, 1024, 0));
+        for (int delta : new int[] { -1, 1 }) assertNull(packet(quote, address, Branch.HALL_FOUR, 20, 5, delta, 1, 15));
+        Request price = glass(quote, address, 20);
+        assertNotNull(price);
+        assertEquals(0, CampusHallCable.next(link.span.journey.street, -1));
+        CampusFeed line = price.glass.resolve(link);
+        assertNotNull(line);
+        assertEquals(drive, line.service.position(line.target));
+        assertEquals(5, line.room.number);
+        Set<Pos> visited = new HashSet<>();
+        Pos head = new Pos(0, drive.x, drive.y + 1, drive.z);
+        Pos installed = new Pos(0, START.west + 63, line.service.floor - 4, START.north + 128);
+        Pos deniedAtSeam = new Pos(0, installed.x + 1, installed.y, installed.z);
+        ToIntFunction<Pos> paid = p -> p.equals(installed)
+            ? CampusFeed.GLASS + GalleryCopper.bit(net.minecraftforge.common.util.ForgeDirection.EAST)
+            : p.equals(head) ? CampusFeed.GLASS + GalleryCopper.bit(net.minecraftforge.common.util.ForgeDirection.DOWN)
+                : read.applyAsInt(p);
+        price.reviewPower(link, null, paid);
+        assertNull(price.jointReport);
+        price.reviewMe(null, p -> {
+            assertTrue(visited.add(p));
+            return paid.applyAsInt(p);
+        });
+        assertTrue(visited.size() <= 256);
+        assertSame(link.report, price.jointReport);
+        CampusFeed.Bill a = price.meBills[0];
+        assertEquals("index " + a.index, CampusFeed.State.CLEAR, a.state);
+        assertEquals(2, a.installed);
+        assertEquals(0, a.repairs);
+        assertEquals(head, line.west.cells.get(line.west.cells.size() - 1));
+        PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+        try {
+            CampusPowerStage.writeBills(out, price.meBills);
+            assertTrue(CampusPowerStage.readPair(out, line));
+            assertEquals(line.west.cells.size() - 2, line.sheet().total.needed[0]);
+            Request show = glass(guide, address, 20);
+            show.reviewPower(link, price, paid);
+            show.reviewMe(price, paid);
+            assertNotNull(show.approvedMe);
+            out.writeBytes(show.approvedMe);
+            CampusProjection route = CampusProjection.read(line, false, out);
+            assertNotNull(route);
+            assertSame(CampusFeed.Material.ME, route.material);
+            assertEquals(line.west.cells, route.path);
+            assertEquals(line.west.cells.size() - 2, route.missing);
+            int seam = route.nextSeam(-1, CampusProjection.Phase.ALL);
+            assertTrue(seam > 0);
+            Pos border = route.path.get(seam);
+            assertEquals(installed, route.path.get(seam - 1));
+            assertEquals(deniedAtSeam, border);
+            assertTrue(route.mask(seam - 1) >= 0);
+            int at = line.service.layout.plan.sector(border.x, border.z);
+            assertTrue(line.focusGap(at, CampusProjection.Phase.ALL));
+            out.writeBytes(show.approvedMe);
+            CampusProjection scoped = CampusProjection.read(line, false, out, at);
+            assertEquals(line.sectorNeed(), scoped.missing);
+            assertFalse(scoped.gap(seam - 1, CampusProjection.Phase.ALL));
+            assertTrue(scoped.gap(seam, CampusProjection.Phase.ALL));
+            Request altered = glass(guide, address, 20);
+            altered.reviewPower(link, price, read);
+            altered.reviewMe(price, read);
+            assertNull(altered.approvedMe);
+        } finally {
+            out.release();
+        }
+        for (int changed : new int[] { 21, 16, 28, 4 }) assertFalse(glass(guide, address, changed).matches(price));
+        for (Pos changed : new Pos[] { head, drive, deniedAtSeam, mv.east.cells.get(0), line.west.spare.get(0) }) {
+            Request stale = glass(guide, address, 20);
+            ToIntFunction<Pos> denied = p -> p.equals(changed) ? Cell.UNKNOWN.ordinal() : paid.applyAsInt(p);
+            stale.reviewPower(link, price, denied);
+            stale.reviewMe(price, denied);
+            assertNull(stale.approvedMe);
+        }
+        Pos bottom = new Pos(0, drive.x, drive.y - 1, drive.z);
+        CampusFeed.Bill[] blocked = glass(quote, address, 16).glass
+            .inspect(link, mv, p -> p.equals(bottom) ? Cell.EARTH.ordinal() : read.applyAsInt(p));
+        assertSame(CampusFeed.State.BLOCKED, blocked[0].state);
+        int crossing = 7;
+        Pos occupied = line.west.cells.get(crossing);
+        for (java.util.List<Pos> lane : java.util.Arrays.asList(mv.east.cells, mv.east.spare)) {
+            lane.add(occupied);
+            CampusFeed.Bill clash = price.glass.inspect(link, mv, paid)[0];
+            assertEquals(CampusFeed.State.RESERVED, clash.state);
+            assertEquals(crossing, clash.index);
+            lane.remove(lane.size() - 1);
+        }
+        Set<Integer> rooms = new HashSet<>();
+        for (int n = 0; n < 4; n++) {
+            CampusFeed other = glass(quote, address, 28 + n).glass.resolve(link);
+            assertTrue(rooms.add(other.room.number));
+            assertTrue(other.shaftSamples() <= 256);
+            for (CampusFeed.Branch path : new CampusFeed.Branch[] { other.west, other.east }) {
+                Pos prev = null;
+                for (Pos p : path.cells) {
+                    if (prev != null)
+                        assertEquals(1, Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) + Math.abs(p.z - prev.z));
+                    prev = p;
+                }
+                assertEquals(head, prev);
+            }
+        }
+    }
+
     @Test
     public void fourHallSupplyRechecksTheSelectedBranchAndTheSameWalkingBill() {
         int load = MachineFaces.encode(
@@ -539,7 +654,9 @@ public final class CampusPavingTest {
             net.minecraftforge.common.util.ForgeDirection.NORTH,
             net.minecraftforge.common.util.ForgeDirection.EAST) + MachineFaces.MV_OFFSET;
         Pos buffer = new Pos(0, GT.x, GT.y, GT.z - 5);
-        ToIntFunction<Pos> ports = p -> p.equals(GT) ? load : p.equals(buffer) ? GalleryRoute.FEED + 2 : 0;
+        Pos drive = new Pos(0, GT.x - 6, GT.y, GT.z - 1);
+        ToIntFunction<Pos> ports = p -> p.equals(GT) ? load
+            : p.equals(buffer) ? GalleryRoute.FEED + 2 : p.equals(drive) ? GalleryRoute.DRIVE + 3 : 0;
         Survey page = Survey
             .begin(new Pos(0, START.west + 70, 80, START.north + 79), new Pos(0, START.west + 77, 84, START.north + 88))
             .sample(ports, 400);
@@ -587,6 +704,7 @@ public final class CampusPavingTest {
         });
         assertTrue(visited.size() <= 256);
         assertSame(CampusFeed.State.CLEAR, price.quotes[1].state);
+        checkGlass(link, run, address, drive, read);
         int pin = CampusPassageSync.PIN_POWER_B;
         int pad = span.rim.start;
         while (pad < span.pads.size() && !span.includes(pad, -1)) pad++;

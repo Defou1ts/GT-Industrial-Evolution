@@ -101,6 +101,13 @@ final class CampusFeed {
     static final Bill RESCAN = new Bill(State.RESCAN, -1, 0, 0);
     final CampusService service;
     final CampusShaft shaft;
+    final CampusHallCable hallCable;
+    final Part room;
+
+    boolean staged() {
+        return shaft != null || hallCable != null;
+    }
+
     final CampusSupply supply;
     final int sourceIndex;
     final boolean swap;
@@ -193,6 +200,17 @@ final class CampusFeed {
     }
 
     private CampusFeed(CampusService s, boolean zFirst, int port, CampusShaft shaft, int index, boolean reverse) {
+        this(s, zFirst, port, shaft, index, reverse, null, null);
+    }
+
+    CampusFeed(CampusService street, CampusHallCable cable, Part room) {
+        this(street, false, cable.port, null, -1, false, cable, room);
+    }
+
+    private CampusFeed(CampusService s, boolean zFirst, int port, CampusShaft shaft, int index, boolean reverse,
+        CampusHallCable cable, Part hall) {
+        hallCable = cable;
+        room = hall;
         sourceIndex = index;
         supply = index < 0 ? null
             : s.supplies()
@@ -255,7 +273,7 @@ final class CampusFeed {
     // Across the central 48 x 48 district the two X distances sum to at most 48.
     // Two Z distances <= 74, plus four end cells. Both bend orders and one port cost <= 253 reads.
     Bill[] verifyAll(ToIntFunction<Pos> sample) {
-        if (shaft != null) {
+        if (staged()) {
             // Both bays share the same downstream run. Sample once, including the spare clearance.
             if (shaftSamples() > 256) return null;
             Map<Pos, Integer> observed = new HashMap<>();
@@ -289,7 +307,7 @@ final class CampusFeed {
     void receiveShaft(PacketBuffer in, boolean resume) {
         sheets = null;
         bills = new Bill[] { RESCAN, RESCAN };
-        if (shaft == null || in.readableBytes() < 8 || in.readableBytes() > 72) return;
+        if (!staged() || in.readableBytes() < 8 || in.readableBytes() > 72) return;
         Bill[] pair = { west.read(in), east.read(in) };
         CampusRunSheet[] detail = new CampusRunSheet[2];
         for (int i = 0; i < 2; i++) {
@@ -389,7 +407,7 @@ final class CampusFeed {
 
     boolean projectable() {
         Bill[] pair = bills;
-        if (shaft == null || exhausted() || reserve || pair == null || pair.length != 2) return false;
+        if (!staged() || exhausted() || reserve || pair == null || pair.length != 2) return false;
         Bill bill = pair[focusEast ? 1 : 0];
         return bill.needsGuide(selected().cells.size());
     }
@@ -458,6 +476,13 @@ final class CampusFeed {
         private final int collision;
 
         Branch(boolean second) {
+            if (hallCable != null) {
+                riserStart = 0;
+                branchStart = 0;
+                hallCable.trace(CampusFeed.this, cells, spare, second);
+                collision = overlap();
+                return;
+            }
             CampusPlan plan = service.layout.plan;
             Machine m = target;
             Part hatch = CampusService.hatch(shaft == null ? second : shaft.east, service.floor);
@@ -506,8 +531,9 @@ final class CampusFeed {
 
         private int bit(int i, int other) {
             if (other < 0) return GalleryCopper
-                .bit(shaft == null || supply != null && supply.up ? ForgeDirection.DOWN : ForgeDirection.UP);
-            if (other == cells.size()) return GalleryCopper.bit(ForgeDirection.UP);
+                .bit(!staged() || supply != null && supply.up ? ForgeDirection.DOWN : ForgeDirection.UP);
+            if (other == cells.size()) return GalleryCopper
+                .bit(hallCable != null && hallCable.upper ? ForgeDirection.DOWN : ForgeDirection.UP);
             Pos a = cells.get(i), b = cells.get(other);
             if (a.y != b.y) return GalleryCopper.bit(a.y < b.y ? ForgeDirection.UP : ForgeDirection.DOWN);
             if (a.x != b.x) return GalleryCopper.bit(a.x < b.x ? ForgeDirection.EAST : ForgeDirection.WEST);
@@ -522,13 +548,14 @@ final class CampusFeed {
         // Joint i sits just before cell i. Zero and size are the two machine contacts.
         Bill review(ToIntFunction<Pos> sample, List<Integer> joints) {
             CampusPlan plan = service.layout.plan;
-            byte[] pieces = shaft == null ? null : new byte[cells.size()];
+            byte[] pieces = staged() ? new byte[cells.size()] : null;
             int installed = 0, previous = -1;
             for (int i = 0; i < cells.size() + spare.size(); i++) {
                 Pos p = point(i);
                 Part cell = new Part(Kind.UTILITY, 4, 0, 0, p.x - plan.west, p.z - plan.north, 1, 1, p.y, 1);
                 if (i == collision || service.layout.reserved(cell)
                     || shaft != null && shaft.occupied(cell)
+                    || hallCable != null && p.y >= service.floor && CampusSupply.obstructed(service.layout, cell)
                     || supply != null && p.y > service.floor + 1 && CampusSupply.obstructed(service.layout, cell))
                     return new Bill(State.RESERVED, i, 0, 0);
                 int code = sample.applyAsInt(p);

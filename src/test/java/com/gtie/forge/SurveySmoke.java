@@ -459,6 +459,17 @@ final class SurveySmoke {
         powered.writeBytes(shellPacket, 4, shellPacket.writerIndex() - 4);
         CampusPassageSync.Request supplyStage = CampusPassageSync.decode(CampusPassageSync.POWER, powered);
         require(supplyStage != null && supplyStage.power != null && supplyStage.mask == 15, "MV workshop phase");
+        PacketBuffer glass = new PacketBuffer(Unpooled.buffer());
+        new CampusHallCable(3, 0, true, false, true).write(glass);
+        glass.writeBytes(powered, 0, powered.writerIndex());
+        CampusPassageSync.Request passive = CampusPassageSync.decode(CampusPassageSync.HALL_ME, glass);
+        require(
+            passive != null && passive.glass.hall == 3
+                && passive.glass.upper
+                && passive.glass.mvEast
+                && passive.power.same(supplyStage.power),
+            "ME workshop phase");
+        glass.release();
         PacketBuffer bookmark = new PacketBuffer(Unpooled.buffer());
         bookmark.writeByte(49);
         bookmark.writeByte(CampusProjection.Phase.SUPPLY.ordinal());

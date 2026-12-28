@@ -71,12 +71,19 @@ final class CampusPowerStage {
     // Keep only the two bounded cable footprints in memory while traversing the existing design.
     static Bill[] inspect(CampusJoint joint, CampusFeed run, ToIntFunction<Pos> read) {
         if (!eligible(joint) || of(run) == null || run.service.layout != joint.span.journey.street.layout) return null;
-        Bill[] pair = run.verifyAll(read);
+        return protect(joint, run, run.verifyAll(read), null);
+    }
+
+    static Bill[] protect(CampusJoint joint, CampusFeed run, Bill[] pair, CampusFeed.Branch power) {
         if (pair == null) return null;
         Set<Pos> footprint = new HashSet<>(), blocked = new HashSet<>();
         for (CampusFeed.Branch b : new CampusFeed.Branch[] { run.west, run.east }) {
             footprint.addAll(b.cells);
             footprint.addAll(b.spare);
+        }
+        if (power != null) {
+            blocked.addAll(power.cells);
+            blocked.addAll(power.spare);
         }
         for (CampusFlight.Point point : joint.checks) if (footprint.contains(point.pos)) blocked.add(point.pos);
         CampusSpan lower = joint.approach;
@@ -88,9 +95,11 @@ final class CampusPowerStage {
             }
         }
         for (int n = 0; n < pair.length; n++) {
-            if (pair[n].state != State.CLEAR) continue;
+            if (power == null && pair[n].state != State.CLEAR) continue;
             CampusFeed.Branch branch = n == 0 ? run.west : run.east;
             for (int i = 0; i < branch.cells.size() + branch.spare.size(); i++) {
+                if (pair[n].index >= 0 && (i > pair[n].index || i == pair[n].index && pair[n].state == State.GAP))
+                    break;
                 if (blocked.contains(branch.point(i))) {
                     pair[n] = new Bill(State.RESERVED, i, 0, 0);
                     break;
@@ -108,13 +117,17 @@ final class CampusPowerStage {
         out.setByte(at, out.writerIndex() - at - 1);
     }
 
-    static CampusJoint.Report readBills(PacketBuffer in, CampusJoint joint, CampusFeed run) {
+    static boolean readPair(PacketBuffer in, CampusFeed run) {
         run.bills = null;
-        if (!in.isReadable()) return null;
+        if (!in.isReadable()) return false;
         int size = in.readUnsignedByte();
-        if (size < 8 || size > 72 || size > in.readableBytes()) return null;
+        if (size < 8 || size > 72 || size > in.readableBytes()) return false;
         run.receiveShaft(new PacketBuffer(in.readSlice(size)), true);
-        if (run.bills[0] == CampusFeed.RESCAN) return null;
+        return run.bills[0] != CampusFeed.RESCAN;
+    }
+
+    static CampusJoint.Report readBills(PacketBuffer in, CampusJoint joint, CampusFeed run) {
+        if (!readPair(in, run)) return null;
         CampusJoint.Report report = joint.read(in);
         if (report != null && report.remaining() >= 0) return report;
         run.bills = null;

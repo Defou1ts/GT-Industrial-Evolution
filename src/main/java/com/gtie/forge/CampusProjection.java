@@ -70,7 +70,7 @@ final class CampusProjection {
     static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in, int sector, boolean building) {
         if (sector < -1 || sector >= CampusPlan.COUNT) return null;
         Bill[] pair = feed.bills;
-        if (feed.shaft == null || feed.exhausted() || pair == null || pair.length != 2) return null;
+        if (!feed.staged() || feed.exhausted() || pair == null || pair.length != 2) return null;
         Branch branch = second ? feed.east : feed.west;
         Bill bill = pair[second ? 1 : 0];
         int size = branch.cells.size();
@@ -98,7 +98,8 @@ final class CampusProjection {
         input = feed.service.position(feed.target);
         supply = feed.supply;
         material = feed.material;
-        name = (feed.shaft.east ? "F6" : "D6") + (second ? " B" : " A")
+        name = (feed.hallCable != null ? "ME " + feed.room.number : feed.shaft.east ? "F6" : "D6")
+            + (second ? " B" : " A")
             + (sector < 0 ? "" : " / " + CampusPlan.label(sector));
         CampusPlan plan = feed.service.layout.plan;
         // Assign a seam to its downstream segment. The receiver contact belongs to the final segment.
