@@ -435,7 +435,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         Scada.text(
             Scada.fit(
                 (p.partner >= 0
-                    ? I18n.format(CampusFork.triple(p.partner) ? "gtie.model.tripleAll" : "gtie.model.pairAll")
+                    ? I18n.format(
+                        CampusFork.connected(p.partner) ? "gtie.model.linkAll"
+                            : CampusFork.triple(p.partner) ? "gtie.model.tripleAll" : "gtie.model.pairAll")
                     : JointView.label(p.through ? p.whole ? "through" : "first" : p.whole ? "full" : "local")) + " · "
                     + I18n.format("gtie.plan." + p.finish.key),
                 110),

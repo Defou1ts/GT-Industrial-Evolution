@@ -2,12 +2,15 @@ package com.gtie.forge;
 
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusSpan.Pad;
 import com.gtie.forge.PlatformDraft.Finish;
+import com.gtie.forge.Survey.Cell;
 
 /** Two or three pinned street approaches on the same storey, ending on a single landing. */
 final class CampusFork {
@@ -22,7 +25,18 @@ final class CampusFork {
         THIRD,
         FIRST_SECOND(THIRD),
         FIRST_THIRD(SECOND),
-        SECOND_THIRD(FIRST);
+        SECOND_THIRD(FIRST),
+        LINK,
+        OVERLAP,
+        ROAD,
+        CROSSING,
+        STREET;
+
+        boolean validFor(int address) {
+            if (this == ALL || this == BEFORE) return true;
+            if (connected(address)) return ordinal() >= LINK.ordinal();
+            return ordinal() <= (triple(address) ? SECOND_THIRD : FIRST).ordinal();
+        }
 
         final Branch deferred;
 
@@ -39,9 +53,13 @@ final class CampusFork {
     // Legacy keys 0..7 identify a single additional door. Bit 6 tags two ordered
     // three-bit keys in the same byte. Keep the order for the staged bill and resume.
     private static final int TRIPLE = 64;
+    // Bit 7 includes the floor crossing. Old street and return addresses retain their meaning.
+    static final int CONNECTION = 128;
     final CampusJourney other, third;
     final int firstEnd, secondEnd;
     private final BitSet common;
+    private final BitSet crossing = new BitSet();
+    private int streetEnd = -1;
 
     private CampusFork(CampusSpan base, CampusJourney addition, BitSet common) {
         CampusFork previous = base.pair;
@@ -58,18 +76,29 @@ final class CampusFork {
     }
 
     static boolean triple(int address) {
-        return address >= TRIPLE && address < 2 * TRIPLE;
+        return address >= 0 && address < 256 && (address & TRIPLE) != 0;
+    }
+
+    static boolean connected(int address) {
+        return address >= CONNECTION && address < 256;
     }
 
     static boolean valid(int first, int address) {
-        if (!triple(address)) return address >= 0 && address < DOORS && address != first;
+        if (first < 0 || first >= DOORS || address < 0 || address > 255) return false;
+        if (connected(address)) {
+            int bank = first / CampusRooms.CAPACITY;
+            if ((address & 7) / CampusRooms.CAPACITY == bank
+                && (!triple(address) || ((address >> 3) & 7) / CampusRooms.CAPACITY == bank)) return false;
+            address -= CONNECTION;
+        }
+        if (!triple(address)) return address < DOORS && address != first;
         int second = (address >> 3) & 7, third = address & 7;
         return first != second && first != third && second != third;
     }
 
     int address() {
         int second = key(other.street.approach.room);
-        return third == null ? second : pack(second, key(third.street.approach.room));
+        return (joined() ? CONNECTION : 0) | (third == null ? second : pack(second, key(third.street.approach.room)));
     }
 
     int thirdNumber() {
@@ -98,7 +127,9 @@ final class CampusFork {
         if (journey == null || !valid(key(journey.street.approach.room), address)) return null;
         CampusSpan base = CampusSpan.design(journey, side, finish, true);
         if (triple(address)) base = extend(base, (address >> 3) & 7);
-        return extend(base, address & 7);
+        CampusSpan street = extend(base, address & 7);
+        if (street != null && connected(address) && !street.pair.connect(street)) return null;
+        return street;
     }
 
     private static CampusSpan extend(CampusSpan base, int key) {
@@ -115,7 +146,7 @@ final class CampusFork {
         if (base == null || addition == null
             || !base.lower
             || !addition.lower
-            || base.pair != null && (base.pair.third != null
+            || base.pair != null && (base.pair.joined() || base.pair.third != null
                 || key(base.pair.other.street.approach.room) == key(addition.journey.street.approach.room))
             || base.finish != addition.finish
             || base.journey.destination != addition.journey.destination
@@ -150,7 +181,42 @@ final class CampusFork {
         return result;
     }
 
+    boolean joined() {
+        return streetEnd >= 0;
+    }
+
+    // Called only on a fresh, unpublished street. Crossing geometry supplies its own
+    // paving even at shared thresholds. The street keeps the landing and all other inlays.
+    private boolean connect(CampusSpan street) {
+        CampusCrossing link = CampusCrossing.street(street);
+        if (link == null) return false;
+        CampusLayout layout = street.journey.street.layout;
+        Set<Pos> deck = new LinkedHashSet<>();
+        CampusFloorBill.Status status = link.generate(layout, (p, cell) -> { if (cell == Cell.PAVING) deck.add(p); });
+        if (status != CampusFloorBill.Status.CLEAR) return false;
+        streetEnd = street.pads.size();
+        for (int i = 0; i < streetEnd; i++) {
+            Pad pad = street.pads.get(i);
+            if (!deck.remove(pad.pos)) continue;
+            if (pad.shared) return false;
+            crossing.set(i);
+            street.pads.set(i, new Pad(layout.plan, pad.pos, pad.step));
+        }
+        if (crossing.isEmpty() || deck.size() + streetEnd > CampusSpan.LIMIT) return false;
+        Part east = CampusService.hatch(true, link.west.y), west = CampusService.hatch(false, link.west.y);
+        for (Pos p : deck) {
+            Pad pad = new Pad(layout.plan, p, -1);
+            int x = p.x - layout.plan.west, z = p.z - layout.plan.north;
+            if (pad.sector < 0 || p.y > 253 || west.meets(x, z, 1, 1) || east.meets(x, z, 1, 1)) return false;
+            crossing.set(street.pads.size());
+            street.pads.add(pad);
+            if (!street.sectors.contains(pad.sector)) street.sectors.add(pad.sector);
+        }
+        return true;
+    }
+
     Branch branch(int index) {
+        if (joined()) return index >= streetEnd ? Branch.LINK : crossing.get(index) ? Branch.OVERLAP : Branch.ROAD;
         if (common.get(index)) return Branch.COMMON;
         if (third != null && index >= secondEnd) return Branch.THIRD;
         return index >= firstEnd ? Branch.SECOND : Branch.FIRST;

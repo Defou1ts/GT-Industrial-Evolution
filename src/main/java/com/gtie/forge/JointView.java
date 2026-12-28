@@ -423,7 +423,7 @@ final class JointView {
                             + (joint.partner < 0
                                 ? label(
                                     joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
-                                : model("hall") + " "
+                                : model(CampusFork.connected(joint.partner) ? "linkShort" : "hall") + " "
                                     + span.journey.street.approach.room.number
                                     + "+"
                                     + joint.approach.pair.other.street.approach.room.number

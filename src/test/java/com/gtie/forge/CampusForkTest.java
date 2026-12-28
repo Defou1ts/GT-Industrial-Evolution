@@ -188,6 +188,172 @@ public final class CampusForkTest {
         }
     }
 
+    @Test
+    public void bothBuildingOrdersUseOneThresholdPaletteForAllDoorPermutations() {
+        CampusJourney j = first(true);
+        CampusJourney[] entries = { j, CampusFork.design(j, 0, Finish.COBBLE, 4).pair.other,
+            CampusFork.design(j, 0, Finish.COBBLE, 5).pair.other };
+        for (int side = 0; side < 2; side++) for (Finish finish : Finish.values()) {
+            CampusSpan base = CampusFork.design(j, side, finish, CampusFork.pack(5, 4));
+            Map<Pos, Cell> expected = new HashMap<>();
+            Set<Pos> street = new HashSet<>(), crossing = new HashSet<>();
+            for (Pad pad : base.pads) {
+                street.add(pad.pos);
+                expected.put(pad.pos, pad.target);
+            }
+            assertEquals(
+                CampusFloorBill.Status.CLEAR,
+                CampusCrossing.street(base)
+                    .generate(j.street.layout, (p, c) -> {
+                        if (c != Cell.AIR) {
+                            crossing.add(p);
+                            expected.put(p, c);
+                        }
+                    }));
+            for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) {
+                if (a == b) continue;
+                int address = CampusFork.CONNECTION | CampusFork.pack(
+                    CampusFork.key(entries[b].street.approach.room),
+                    CampusFork.key(entries[3 - a - b].street.approach.room));
+                CampusSpan span = CampusFork.design(entries[a], side, finish, address);
+                assertNotNull(span);
+                assertEquals(address, span.pair.address());
+                assertEquals(expected.size(), span.pads.size());
+                int landing = 0;
+                for (int i = 0; i < span.pads.size(); i++) {
+                    Pad pad = span.pads.get(i);
+                    assertSame(expected.get(pad.pos), pad.target);
+                    assertSame(
+                        !street.contains(pad.pos) ? Branch.LINK
+                            : crossing.contains(pad.pos) ? Branch.OVERLAP : Branch.ROAD,
+                        span.pair.branch(i));
+                    if (pad.shared) landing++;
+                    for (boolean east : new boolean[] { true, false }) assertFalse(
+                        CampusService.hatch(east, 80)
+                            .meets(pad.pos.x - START.west, pad.pos.z - START.north, 1, 1));
+                }
+                assertEquals(20, landing);
+                for (boolean roadFirst : new boolean[] { true, false }) {
+                    Map<Pos, Cell> paid = new HashMap<>();
+                    for (Branch stage : roadFirst ? new Branch[] { Branch.STREET, Branch.LINK }
+                        : new Branch[] { Branch.CROSSING, Branch.ROAD }) {
+                        span.branch = stage;
+                        for (int sector : span.sectors)
+                            for (int i = 0; i < span.pads.size(); i++) if (span.includes(i, sector)) {
+                                Pad pad = span.pads.get(i);
+                                assertNull(paid.put(pad.pos, pad.target));
+                            }
+                        if (stage == Branch.STREET) assertEquals(street, paid.keySet());
+                        if (stage == Branch.CROSSING) assertEquals(crossing, paid.keySet());
+                    }
+                    assertEquals(expected, paid);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void eyeCanSeeEachCrossingGapFromAReviewedColumnWithoutChangingTheBill() {
+        CampusJourney j = first(true);
+        CampusSpan span = CampusFork.design(j, 0, Finish.COBBLE, CampusFork.CONNECTION | CampusFork.pack(5, 4));
+        span.bill = span.inspect(p -> p.equals(GT) ? FACE : 0);
+        ServiceScene scene = new ServiceScene(j.street);
+        GalleryRenderer renderer = new GalleryRenderer(scene);
+        int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
+        Set<Pos> floor = new HashSet<>();
+        for (Pad pad : span.pads) floor.add(pad.pos);
+        span.branch = Branch.CROSSING;
+        for (int i = 0; i < span.pads.size(); i++) if (span.includes(i, -1)) {
+            scene.crossing(span, i);
+            int generation = scene.generation;
+            scene.crossing(span, i);
+            assertEquals(generation, scene.generation);
+            assertTrue(floor.contains(pos((int) scene.x, 80, (int) scene.z)));
+            renderer.paint(pixels, scene.x, scene.z, scene.heading);
+            boolean marker = false;
+            for (int y = 48; y < 210; y++) for (int x = 0; x < GalleryRenderer.W; x++)
+                if ((pixels[y * GalleryRenderer.W + x] & 0xffffff) == JointScene.PLACEMENT) marker = true;
+            assertTrue("target visible at " + i, marker);
+            assertTrue(span.bill.missing(i));
+        }
+    }
+
+    @Test
+    public void crossingGuideChecksTheRestOfTheStreetAndKeepsItsOwnAnchor() {
+        CampusJourney j = first(true);
+        int plain = CampusFork.pack(5, 4), address = plain | CampusFork.CONNECTION;
+        CampusSpan span = CampusFork.design(j, 0, Finish.BRICK, address);
+        assertNotNull(span);
+        span.branch = Branch.OVERLAP;
+        Set<Pos> reads = new HashSet<>();
+        span.bill = span.inspect(p -> {
+            assertTrue(reads.add(p));
+            return p.equals(GT) ? FACE : 0;
+        });
+        assertEquals(State.CLEAR, span.bill.state);
+        assertEquals(1 + 3 * span.pads.size(), reads.size());
+        assertTrue(reads.size() <= CampusJourney.LIMIT);
+        assertSame(CampusSpan.RESCAN, span.inspect(p -> 0));
+        int threshold = span.next(-1, -1);
+        Pos paid = span.pads.get(threshold).pos;
+        span.bill = span.inspect(p -> p.equals(GT) ? FACE : p.equals(paid) ? Cell.GLASS.ordinal() : 0);
+        assertFalse(span.bill.missing(threshold));
+        span.branch = Branch.ROAD;
+        Pos beam = span.pads.get(span.next(-1, -1))
+            .at(2);
+        span.branch = Branch.LINK;
+        int at = span.next(-1, -1);
+        assertTrue(at >= 0);
+        int sector = span.pads.get(at).sector;
+        CampusSpan.Guide guide = new CampusSpan.Guide(span, sector, at);
+        assertTrue(guide.refresh(p -> p.equals(paid) ? Cell.GLASS : Cell.AIR));
+        for (int i = 0; i < span.pads.size(); i++)
+            assertEquals(span.pads.get(i).sector == sector && span.pair.branch(i) == Branch.LINK, guide.gaps.get(i));
+        assertFalse(guide.refresh(p -> p.equals(paid) ? Cell.GLASS : p.equals(beam) ? Cell.BLOCK : Cell.AIR));
+        CampusSpan.Bill old = span.bill;
+        for (Pos stop : new Pos[] { beam, span.pads.get(at)
+            .at(1), paid }) for (Cell c : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.BLOCK }) {
+                span.bill = span.inspect(
+                    p -> p.equals(GT) ? FACE
+                        : p.equals(stop) ? c.ordinal() : p.equals(paid) ? Cell.GLASS.ordinal() : 0);
+                assertEquals(c == Cell.BLOCK ? State.BLOCKED : State.GAP, span.bill.state);
+                assertFalse(span.approved(old, sector));
+            }
+        for (int partner : new int[] { address, CampusFork.CONNECTION | 5 }) {
+            CampusSpan gallery = CampusSpan.design(j, 0, Finish.BRICK);
+            CampusJoint joint = CampusJoint.design(gallery, true, true, partner);
+            if (joint == null) joint = CampusJoint.design(gallery, false, true, partner);
+            assertNotNull(joint);
+            assertEquals(24, joint.seam);
+            assertTrue(joint.separateStreet);
+            assertSame(Branch.BEFORE, joint.approach.branch);
+            joint.report = joint.inspect(p -> p.equals(GT) ? FACE : 0);
+            int point = joint.report.actions()
+                .nextSetBit(0);
+            CampusPlan plan = j.street.layout.plan;
+            NBTTagCompound owner = new NBTTagCompound();
+            assertTrue(START.store(owner, plan));
+            assertTrue(
+                CampusJointPin.of(joint, point)
+                    .remember(plan, owner));
+            CampusJointPin pin = CampusJointPin.read(plan, owner);
+            assertEquals(partner, pin.partner);
+            assertEquals(point, pin.index(CampusJoint.design(gallery, pin.whole, true, pin.partner)));
+            assertEquals(-1, pin.index(CampusJoint.design(gallery, pin.whole, true, partner - CampusFork.CONNECTION)));
+            Request prior = request(false, partner, 0, 0);
+            for (Branch branch : Branch.values()) {
+                Request show = request(true, partner, branch.ordinal(), 0);
+                if (branch != Branch.ALL && branch != Branch.BEFORE && branch.ordinal() < Branch.LINK.ordinal())
+                    assertNull(show);
+                else {
+                    assertTrue(show.matches(prior));
+                    assertFalse(show.matches(request(false, partner - CampusFork.CONNECTION, 0, 0)));
+                }
+            }
+        }
+        for (int bad : new int[] { 129, 136, 191, 255, 256, 256 + plain, -1 }) assertFalse(CampusFork.valid(0, bad));
+    }
+
     private static void checkStage(CampusSpan span, Branch stage, CampusJourney start, CampusJourney end) {
         int partner = CampusFork.key(end.street.approach.room);
         CampusSpan pair = CampusFork.design(start, span.side, span.finish, partner);
@@ -244,6 +410,10 @@ public final class CampusForkTest {
         Request prior = request(false, key, 0, 0);
         for (Branch b : Branch.values()) {
             Request show = request(true, key, b.ordinal(), 0);
+            if (b.ordinal() > Branch.SECOND_THIRD.ordinal()) {
+                assertNull(show);
+                continue;
+            }
             assertSame(b, show.branch);
             assertTrue(show.matches(prior));
             assertFalse(show.matches(request(false, 5, 0, 0)));

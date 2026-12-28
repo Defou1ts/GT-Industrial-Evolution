@@ -223,8 +223,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (in.readableBytes() != (show ? 29 : 27)) return null;
             int partner = in.readUnsignedByte();
             int branch = show ? in.readUnsignedByte() : 0;
-            if (branch >= CampusFork.Branch.values().length
-                || branch > CampusFork.Branch.BEFORE.ordinal() && !CampusFork.triple(partner)) return null;
+            if (branch >= CampusFork.Branch.values().length || !CampusFork.Branch.values()[branch].validFor(partner))
+                return null;
             Request r = decode(show ? SHOW_STREET : STREET, in);
             if (r == null || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
             r.partner = partner;

@@ -67,6 +67,15 @@ final class GalleryRenderer {
     }
 
     void render(double cx, double cz, int facing) {
+        render(cx, cz, facing, 0, H / 2, 0);
+    }
+
+    // Keep the existing projection and depth buffer, cropping to the street map viewport.
+    void renderCrossing(ServiceScene scene) {
+        render(scene.x, scene.z, scene.heading, 15, 96, 24);
+    }
+
+    private void render(double cx, double cz, int facing, int top, int bottom, int crop) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
         try {
             if (texture == null) texture = new DynamicTexture(W, H);
@@ -85,10 +94,11 @@ final class GalleryRenderer {
             Tessellator mesh = Tessellator.instance;
             mesh.startDrawingQuads();
             mesh.setColorOpaque_I(0xffffff);
-            mesh.addVertexWithUV(0, 0, 0, 0, 0);
-            mesh.addVertexWithUV(W / 2, 0, 0, 1, 0);
-            mesh.addVertexWithUV(W / 2, H / 2, 0, 1, 1);
-            mesh.addVertexWithUV(0, H / 2, 0, 0, 1);
+            double v0 = 2.0 * crop / H, v1 = 2.0 * (crop + bottom - top) / H;
+            mesh.addVertexWithUV(0, top, 0, 0, v0);
+            mesh.addVertexWithUV(W / 2, top, 0, 1, v0);
+            mesh.addVertexWithUV(W / 2, bottom, 0, 1, v1);
+            mesh.addVertexWithUV(0, bottom, 0, 0, v1);
             mesh.draw();
         } finally {
             GL11.glPopAttrib();

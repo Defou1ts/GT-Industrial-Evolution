@@ -366,7 +366,7 @@ public final class ArchitectOverlay {
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
             String heading = guide.second >= 0
-                ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third)
+                ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
                 : I18n.format(guide.tail ? "gtie.joint.upper" : guide.lower ? "gtie.joint.lower" : "gtie.model.span");
             routeLine(
                 heading + "   "

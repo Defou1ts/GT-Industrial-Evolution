@@ -26,6 +26,25 @@ final class CampusCrossing {
         return part >= FIRST && part < FIRST + CampusRooms.CAPACITY;
     }
 
+    // The street already resolved each pinned door on the same authorized layout.
+    // Put the single entrance first, then visit the opposite slots in canonical order.
+    static CampusCrossing street(CampusSpan span) {
+        Part a = span.journey.street.approach.room, b = span.pair.other.street.approach.room;
+        Part c = span.pair.third == null ? null : span.pair.third.street.approach.room;
+        if (!front(a, a.y) || !front(b, a.y) || c != null && !front(c, a.y)) return null;
+        if (c == null) return a.bay.id == b.bay.id ? null : new CampusCrossing(a, b, null);
+        if (a.bay.id == b.bay.id) return a.bay.id == c.bay.id ? null : split(c, a, b);
+        return a.bay.id == c.bay.id ? split(b, a, c) : split(a, b, c);
+    }
+
+    private static boolean front(Part p, int y) {
+        return p.level == 0 && p.y == y && p.height >= 3 && p.bay.frontage() && CampusAvenue.opening(p) >= 0;
+    }
+
+    private static CampusCrossing split(Part one, Part a, Part b) {
+        return a.slot < b.slot ? new CampusCrossing(one, a, b) : new CampusCrossing(one, b, a);
+    }
+
     static CampusCrossing select(CampusFeed feed, int part) {
         if ((!valid(part) && !CampusStorey.grouped(part)) || feed == null || feed.shaft == null) return null;
         CampusApproach approach = feed.service.approach;

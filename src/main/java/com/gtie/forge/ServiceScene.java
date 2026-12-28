@@ -12,6 +12,8 @@ import java.util.List;
 
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusFork.Branch;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.CampusService.Route;
@@ -40,6 +42,48 @@ final class ServiceScene {
     ServiceScene(CampusService service) {
         this.service = service;
         this.route = service.route;
+    }
+
+    // Aim along the longest continuous line of checked pads near this gap.
+    // The facades are design context. Only reviewed floor columns receive a tile.
+    void crossing(CampusSpan span, int index) {
+        if (index == previous) return;
+        previous = index;
+        generation++;
+        boxes.clear();
+        CampusPlan plan = service.layout.plan;
+        Pos at = span.pads.get(index).pos;
+        int[] lines = new int[4];
+        for (CampusSpan.Pad pad : span.pads) {
+            int dx = at.x - pad.pos.x, dz = at.z - pad.pos.z;
+            int distance = Math.abs(dx) + Math.abs(dz);
+            if (dx != 0 && dz != 0 || distance < 1 || distance > 5) continue;
+            lines[direction(dx, dz)] |= 1 << (distance - 1);
+        }
+        int best = 0;
+        for (int d = 0; d < 4; d++) {
+            int length = Integer.numberOfTrailingZeros(~lines[d]);
+            if (length > best) {
+                best = length;
+                heading = d;
+            }
+        }
+        x = at.x - plan.west + .5 - (heading == CampusWalk.EAST ? best : heading == CampusWalk.WEST ? -best : 0);
+        z = at.z - plan.north + .5 - (heading == CampusWalk.SOUTH ? best : heading == CampusWalk.NORTH ? -best : 0);
+        for (Part room : service.layout.parts)
+            if (room.level == 0 && room.bay != null && room.bay.frontage() && room.room()) frontage(room);
+        for (int i = 0; i < span.pads.size(); i++) {
+            CampusSpan.Pad pad = span.pads.get(i);
+            int u = pad.pos.x - plan.west, v = pad.pos.z - plan.north;
+            if (Math.abs(u - x) > RANGE || Math.abs(v - z) > RANGE) continue;
+            Branch group = span.pair.branch(i);
+            int color = i == index ? JointScene.PLACEMENT
+                : !span.bill.missing(i) ? 0x54877d
+                    : group == Branch.LINK ? IVORY : group == Branch.OVERLAP ? 0x5cb6d1 : STEEL;
+            box(DARK, u, v, 1, 1, -1, -.06);
+            box(color, u + .025, v + .025, .95, .95, -.06, 0);
+            if (i == index) box(LIGHT, u + .28, v + .28, .44, .44, 0, .025);
+        }
     }
 
     static boolean onFloor(Route route) {

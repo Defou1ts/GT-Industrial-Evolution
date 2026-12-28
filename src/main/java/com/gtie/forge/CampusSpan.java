@@ -40,6 +40,10 @@ final class CampusSpan {
         Pad pad = pads.get(index);
         if (!pad.in(scope)) return false;
         if (branch == Branch.ALL) return true;
+        if (branch == Branch.CROSSING || branch == Branch.STREET) {
+            return pair != null && pair.joined()
+                && pair.branch(index) != (branch == Branch.CROSSING ? Branch.ROAD : Branch.LINK);
+        }
         // Any two halls need every shared pad. Only the deferred entrance's
         // exclusive leg and the stair's landing are outside the first stage.
         if (branch.deferred != null)
@@ -58,6 +62,15 @@ final class CampusSpan {
         final int step, sector;
         final Cell target;
         final boolean shared, previous;
+
+        // A crossing-only column has no street stride to visit in the walking camera.
+        Pad(CampusPlan plan, Pos p, int step) {
+            this.step = step;
+            pos = p;
+            sector = plan.sector(p.x, p.z);
+            shared = previous = false;
+            target = Cell.PAVING;
+        }
 
         Pad(CampusPlan plan, int x, int y, int z, int step, Finish finish, boolean lower, boolean landing,
             int exclude) {
@@ -255,7 +268,7 @@ final class CampusSpan {
     static final class Guide {
 
         final List<Pad> pads;
-        final boolean lower, tail;
+        final boolean lower, tail, joined;
         private final Bill checked;
         final Branch branch;
         final int first, second, third;
@@ -266,6 +279,7 @@ final class CampusSpan {
         private final int[] neighbors;
 
         Guide(CampusSpan span, int scope, int start) {
+            joined = span.pair != null && span.pair.joined();
             lower = span.lower;
             tail = span.tail;
             pads = span.pads;
