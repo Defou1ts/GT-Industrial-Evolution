@@ -196,10 +196,19 @@ final class JourneyView {
             panel,
             206,
             193,
-            96,
+            50,
             () -> label("street"),
             () -> path() != null && index > 0,
             () -> go(0),
+            this::controls);
+        host.viewButton(
+            panel,
+            258,
+            193,
+            44,
+            () -> label("runBill") + " >",
+            () -> idle() && path() != null && path().anchored(),
+            () -> span.show(journey, selected, true),
             this::controls);
         host.viewButton(panel, 6, 174, 96, () -> label(eye ? "pathMap" : "eyeView"), () -> path() != null, () -> {
             eye = !eye;

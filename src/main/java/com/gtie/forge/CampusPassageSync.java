@@ -36,6 +36,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     static final int JOINT = 25, SHOW_JOINT = 26;
     private static final int JOINT_REPLY = 27;
     static final int PIN_JOINT = 28, RESUME_JOINT = 29;
+    // Parallel requests retain the old wire lengths and cannot be replayed across walks.
+    static final int STREET = 30, SHOW_STREET = 31, THROUGH = 32, SHOW_THROUGH = 33, PIN_THROUGH = 34,
+        RESUME_THROUGH = 35, TAIL = 36, SHOW_TAIL = 37;
+    private static final int[] STREET_ACTIONS = { SPAN, SHOW_SPAN, JOINT, SHOW_JOINT, PIN_JOINT, RESUME_JOINT, SPAN,
+        SHOW_SPAN };
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
@@ -85,7 +90,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int zone = -1, sector = -1;
         int room = -1, part;
         int upper, destination = -1;
-        boolean footing, span, joint, whole, resume;
+        boolean footing, span, joint, whole, resume, street, tail;
         int point = -1;
         CampusJoint.Report jointReport;
         PlatformDraft.Finish finish;
@@ -148,6 +153,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.part == part
                 && previous.upper == upper
                 && previous.finish == finish
+                && previous.tail == tail
+                && previous.street == street
                 && previous.span == span
                 && previous.joint == joint
                 && previous.whole == whole
@@ -198,6 +205,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id >= STREET && id <= SHOW_TAIL) {
+            Request r = decode(STREET_ACTIONS[id - STREET], in);
+            if (r == null) return null;
+            r.tail = id >= TAIL;
+            r.street = !r.tail;
+            return r;
+        }
         if (id == PIN_JOINT || id == RESUME_JOINT) {
             if (in.readableBytes() != 28) return null;
             int point = in.readUnsignedShort();
@@ -389,12 +403,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusJourney journey = CampusJourney
                 .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
             if (r.span) {
-                CampusSpan span = CampusSpan.design(journey, r.flags, r.finish);
+                CampusSpan span = CampusSpan.design(journey, r.flags, r.finish, r.street && !r.joint, r.tail);
                 if (span == null) return CampusPassage.RESCAN;
                 if (r.prior > 0 && (!r.matches(previous) || previous.reservations == null
                     || !previous.reservations.current(player.getEntityData()))) return CampusPassage.RESCAN;
                 if (r.joint) {
-                    CampusJoint joint = CampusJoint.design(span, r.whole);
+                    CampusJoint joint = CampusJoint.design(span, r.whole, r.street);
                     if (joint == null) return CampusPassage.RESCAN;
                     if (r.resume) {
                         CampusJointPin saved = CampusJointPin.read(plan, player.getEntityData());
@@ -828,6 +842,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         else if (this.room >= 0) action = (section == CampusFloorBill.FRONT ? FLOOR_A : SECTION_A) + this.room;
         boolean showSpan = action == SHOW_SPAN;
         int point = action == PIN_JOINT || action == RESUME_JOINT ? startPad : -1;
+        if (measuring != null && measuring.tail) action = showSpan ? SHOW_TAIL : TAIL;
+        if (measuring != null && measuring.lower) action = showSpan ? SHOW_STREET : STREET;
+        if (checkingJoint != null && checkingJoint.through)
+            action = prior > 0 ? currentView == null ? PIN_THROUGH : SHOW_THROUGH
+                : startPad >= 0 ? RESUME_THROUGH : THROUGH;
         syncToServer(action, out -> {
             if (point >= 0) out.writeShort(point);
             if (showSpan) out.writeByte(sector);

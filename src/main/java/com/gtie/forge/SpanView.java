@@ -44,7 +44,11 @@ final class SpanView {
     }
 
     boolean show(CampusJourney journey, int side) {
-        CampusSpan next = CampusSpan.design(journey, side);
+        return show(journey, side, false);
+    }
+
+    boolean show(CampusJourney journey, int side, boolean lower) {
+        CampusSpan next = CampusSpan.design(journey, side, PlatformDraft.Finish.COBBLE, lower);
         if (next == null || !idle()
             || !host.passage()
                 .requestSpan(next, -1, -1, null))
@@ -115,8 +119,29 @@ final class SpanView {
             joint.close();
             cursor = -1;
             return true;
+        }, source -> {
+            CampusSpan tail = CampusSpan.design(source.journey, source.side, source.finish, false, true);
+            if (tail == null || !idle()
+                || !host.passage()
+                    .requestSpan(tail, -1, -1, null))
+                return false;
+            joint.close();
+            return select(tail);
         });
         host.viewButton(panel, 87, 2, 49, () -> label("outside"), () -> true, this::close, this::controls);
+        host.viewButton(
+            panel,
+            206,
+            94,
+            96,
+            () -> JointView.label(span.lower ? "upper" : "lower") + " >",
+            this::idle,
+            () -> {
+                CampusSpan next = CampusSpan.design(span.journey, span.side, span.finish, !span.lower);
+                return next != null && host.passage()
+                    .requestSpan(next, -1, -1, null) && select(next);
+            },
+            this::controls);
         host.viewButton(
             panel,
             206,
@@ -126,7 +151,8 @@ final class SpanView {
             this::idle,
             () -> {
                 if (!idle()) return false;
-                CampusSpan changed = CampusSpan.design(span.journey, span.side, span.finish.next());
+                CampusSpan changed = CampusSpan
+                    .design(span.journey, span.side, span.finish.next(), span.lower, span.tail);
                 if (changed == null || !host.passage()
                     .requestSpan(changed, -1, -1, null)) return false;
                 span = changed;
@@ -182,9 +208,11 @@ final class SpanView {
             104,
             193,
             98,
-            () -> JointView.label("joint") + " >",
+            () -> JointView.label(span.tail ? "first" : span.lower ? "through" : "joint") + " >",
             this::idle,
-            () -> joint.show(span, false),
+            () -> span.lower || span.tail
+                ? joint.show(CampusSpan.design(span.journey, span.side, span.finish), span.lower, true)
+                : joint.show(span, false),
             this::controls);
         host.viewButton(panel, 6, 193, 96, () -> label("eyeView"), () -> idle() && focus() >= 0, () -> {
             if (!jump.test(span.pads.get(focus()).step)) return false;
@@ -209,7 +237,7 @@ final class SpanView {
             Pos p = span.pads.get(i).pos;
             double dx = x - x(p) - scale * .5, dz = y - z(p) - scale * .5;
             double dist = dx * dx + dz * dz;
-            if (dist < best) {
+            if (dist < best && !span.pads.get(i).previous) {
                 hit = i;
                 best = dist;
             }
@@ -247,7 +275,12 @@ final class SpanView {
         Bill bill = span.bill;
         CampusJourney journey = span.journey;
         String to = label(journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry");
-        String title = (span.side == 0 ? "D6" : "F6") + " > " + to + "   Y " + span.pads.get(0).pos.y;
+        String side = span.side == 0 ? "D6" : "F6";
+        String title = (span.tail ? "2/2 " : "")
+            + (span.lower ? label("street") + " " + journey.street.approach.room.number + " > " + side
+                : side + " > " + to)
+            + "   Y "
+            + span.pads.get(0).pos.y;
         Scada.text(Scada.fit(title, 188), 4, 4, Scada.TEXT);
         String name = scope < 0 ? label("floorAll") : CampusPlan.label(scope);
         Scada.text(name, 248 - Scada.width(name) / 2, 4, Scada.TEXT);
@@ -270,7 +303,7 @@ final class SpanView {
                 }
             }
         }
-        int total = 0, missing = 0;
+        int total = 0, missing = 0, shared = 0, kept = 0;
         materials[0] = span.finish.cell;
         boolean mixed = false;
         int[] amounts = new int[materials.length];
@@ -280,6 +313,10 @@ final class SpanView {
             boolean in = pad.in(scope);
             if (in) {
                 total++;
+                if (clear && span.lower && pad.shared) {
+                    shared++;
+                    if (!bill.missing(i)) kept++;
+                }
                 if (clear && span.mixed(i)) mixed = true;
                 if (clear && bill.missing(i)) {
                     missing++;
@@ -316,8 +353,15 @@ final class SpanView {
             Scada.text(Scada.fit(point, 188), 4, 115, clear ? Scada.TEXT : Scada.BLOCKED);
             if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 128, color(pad.target));
         }
+        if (shared > 0)
+            Scada.text(Scada.fit(JointView.label("credited") + " " + kept + "/" + shared, 188), 4, 155, Scada.INCOMING);
         Scada.text(
-            Scada.fit(joint.message() != null ? joint.message() : label(mixed ? "spanMixed" : "spanOnly"), 188),
+            Scada.fit(
+                joint.message() != null ? joint.message()
+                    : mixed ? label("spanMixed")
+                        : span.tail ? JointView.label("secondScope")
+                            : span.lower ? JointView.label("lowerOnly") : label("spanOnly"),
+                188),
             4,
             142,
             mixed || joint.message() != null ? Scada.WARN : Scada.MUTED);

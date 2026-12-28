@@ -11,6 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusJoint.Report;
+import com.gtie.forge.JointBatch.Axis;
 import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
@@ -73,8 +74,13 @@ final class JointView {
     }
 
     boolean show(CampusSpan span, boolean whole) {
+        return show(span, whole, false);
+    }
+
+    boolean show(CampusSpan span, boolean whole, boolean through) {
         if (!idle()) return false;
-        CampusJoint next = CampusJoint.design(span, whole);
+        CampusJoint next = CampusJoint.design(span, whole, through);
+        if (next == null && whole && through) next = CampusJoint.design(span, false, true);
         if (next == null) {
             refused = span != null && whole && CampusJoint.design(span, false) != null ? "limit" : "unavailable";
             return false;
@@ -98,7 +104,7 @@ final class JointView {
     }
 
     private boolean change(int side, Finish finish) {
-        return show(CampusSpan.design(joint.span.journey, side, finish), joint.whole);
+        return show(CampusSpan.design(joint.span.journey, side, finish), joint.whole, joint.through);
     }
 
     String message() {
@@ -113,9 +119,14 @@ final class JointView {
         return open() && joint.report != null && joint.report.faults.isEmpty() && !joint.report.gaps.isEmpty();
     }
 
-    private boolean group(boolean layer) {
+    static String batchName(JointBatch batch) {
+        if (batch.axis == Axis.PHASE) return label(batch.key == 0 ? "lower" : batch.key == 1 ? "flight" : "upper");
+        return batch.axis == Axis.LAYER ? "Y " + batch.key : CampusPlan.label(batch.key);
+    }
+
+    private boolean group(Axis axis) {
         int at = focus();
-        JointBatch next = JointBatch.select(joint, at, layer, batch);
+        JointBatch next = JointBatch.select(joint, at, axis, batch);
         if (next == null) return false;
         batch = next;
         cursor = batch.gaps.get(at) ? at : batch.gaps.nextSetBit(0);
@@ -198,7 +209,8 @@ final class JointView {
                     () -> joint == selected && batch == selection && host.open() && focus() == start);
     }
 
-    void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back) {
+    void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back,
+        java.util.function.Predicate<CampusSpan> continueWalk) {
         this.host = host;
         host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::open);
         host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
@@ -218,7 +230,7 @@ final class JointView {
             96,
             () -> model("spanRefresh"),
             this::idle,
-            () -> show(joint.span, joint.whole),
+            () -> show(joint.span, joint.whole, joint.through),
             this::open);
         host.viewButton(
             panel,
@@ -234,9 +246,10 @@ final class JointView {
             206,
             174,
             96,
-            () -> label(joint.whole ? "local" : "full") + " >",
+            () -> label(joint.through ? joint.whole ? "full" : "second" : joint.whole ? "local" : "full") + " >",
             this::idle,
-            () -> show(joint.span, !joint.whole),
+            () -> joint.through && !joint.whole ? continueWalk.test(joint.span)
+                : show(joint.span, joint.through || !joint.whole),
             this::open);
         host.viewButton(
             panel,
@@ -268,14 +281,24 @@ final class JointView {
             batch = null;
             return true;
         }, this::canGroup);
+        host.viewButton(
+            panel,
+            6,
+            154,
+            196,
+            () -> label("phase") + (batch != null && batch.axis == Axis.PHASE ? "   " + batchName(batch) : "") + " >",
+            this::idle,
+            () -> group(Axis.PHASE),
+            this::canGroup);
         for (boolean layer : new boolean[] { true, false }) host.viewButton(
             panel,
             layer ? 42 : 93,
             193,
             layer ? 49 : 43,
-            () -> (batch != null && batch.layer == layer ? batch.name() : label(layer ? "layer" : "sector")) + " >",
+            () -> (batch != null && batch.axis == (layer ? Axis.LAYER : Axis.SECTOR) ? batchName(batch)
+                : label(layer ? "layer" : "sector")) + " >",
             this::idle,
-            () -> group(layer),
+            () -> group(layer ? Axis.LAYER : Axis.SECTOR),
             this::canGroup);
         for (int n = 0; n < FILTERS.length; n++) {
             Issue type = FILTERS[n];
@@ -388,7 +411,7 @@ final class JointView {
         Scada.text(
             Scada.fit(
                 side + "  "
-                    + label(joint.whole ? "full" : "local")
+                    + label(joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
                     + "   "
                     + joint.flight.bottom.y
                     + " > "
@@ -399,7 +422,8 @@ final class JointView {
             Scada.TEXT);
         Scada.text(
             Scada.fit(
-                batch != null && joint.report != null ? label("batch") + " " + batch.name()
+                batch != null && joint.report != null
+                    ? batch.axis == Axis.PHASE ? batchName(batch) : label("batch") + " " + batchName(batch)
                     : model(span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"),
                 90),
             204,
@@ -445,7 +469,7 @@ final class JointView {
                 refused != null ? message()
                     : batch != null ? label("subset")
                         : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
-                            : label("scope"),
+                            : label(joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
                 188),
             4,
             142,

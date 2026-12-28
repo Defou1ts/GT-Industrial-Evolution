@@ -378,6 +378,15 @@ final class SurveySmoke {
         trip.readerIndex(0);
         CampusPassageSync.Request joint = CampusPassageSync.decode(CampusPassageSync.JOINT, trip);
         require(joint != null && joint.joint, "joint request");
+        trip.readerIndex(0);
+        CampusPassageSync.Request lower = CampusPassageSync.decode(CampusPassageSync.STREET, trip);
+        trip.setByte(0, 8);
+        trip.readerIndex(0);
+        CampusPassageSync.Request through = CampusPassageSync.decode(CampusPassageSync.THROUGH, trip);
+        trip.setByte(0, CampusJourney.NORTH);
+        require(
+            lower != null && lower.street && through != null && through.whole && through.street,
+            "street and through requests");
         PacketBuffer point = new PacketBuffer(Unpooled.buffer());
         point.writeShort(33);
         point.writeBytes(trip, 0, 26);
@@ -401,6 +410,9 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, span, null);
         require(span.spanBill == null, "span visitor");
+        CampusPassageSync.verify(visitor, interior, plan, sites, lower, null);
+        CampusPassageSync.verify(visitor, interior, plan, sites, through, null);
+        require(lower.spanBill == null && through.jointReport == null, "street and through visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, pin, joint);
@@ -423,6 +435,11 @@ final class SurveySmoke {
             "journey unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill != null && span.spanBill.state == CampusPassage.State.GAP, "span unwatched");
+        CampusPassageSync.verify(player, interior, plan, sites, lower, null);
+        CampusPassageSync.verify(player, interior, plan, sites, through, null);
+        require(
+            lower.spanBill != null && lower.spanBill.state == CampusPassage.State.GAP && through.jointReport == null,
+            "street and through unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -443,6 +460,9 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey permission");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill == null, "span permission");
+        CampusPassageSync.verify(player, interior, plan, sites, lower, null);
+        CampusPassageSync.verify(player, interior, plan, sites, through, null);
+        require(lower.spanBill == null && through.jointReport == null, "street and through permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint permission");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -494,6 +514,9 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey revision");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill == null, "span revision");
+        CampusPassageSync.verify(player, interior, plan, sites, lower, null);
+        CampusPassageSync.verify(player, interior, plan, sites, through, null);
+        require(lower.spanBill == null && through.jointReport == null, "street and through revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint revision");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -503,6 +526,7 @@ final class SurveySmoke {
                 && !CampusTrace.record(player.getEntityData())
                     .hasKey(CampusJointPin.KEY),
             "joint pin revision");
+        System.out.println("GTIE PASS: AX-09ar street and through visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09ao no joint pin or price for visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-07m joint visitor, revocation, unwatched, stale revision");
         System.out.println("GTIE PASS: AX-07l upper deck visitor, revocation, unwatched gap and revision");

@@ -224,7 +224,7 @@ public final class ArchitectOverlay {
             this.guide = guide;
             targets = (BitSet) guide.remaining.clone();
             if (batch != null) targets.and(batch.gaps);
-            scope = batch == null ? "" : batch.name() + "   ";
+            scope = batch == null ? "" : JointView.batchName(batch) + "   ";
             cursor = start;
         }
 
@@ -366,7 +366,8 @@ public final class ArchitectOverlay {
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
             routeLine(
-                I18n.format("gtie.model.span") + "   "
+                I18n.format(guide.tail ? "gtie.joint.second" : guide.lower ? "gtie.joint.lower" : "gtie.model.span")
+                    + "   "
                     + sector
                     + "   "
                     + I18n.format("gtie.model.feedCost")

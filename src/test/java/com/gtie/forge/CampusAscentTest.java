@@ -656,6 +656,228 @@ public final class CampusAscentTest {
         }
     }
 
+    @Test
+    public void streetBillStopsAtTheLowerLandingAndKeepsBothHatchesOpen() {
+        CampusJourney journey = crossing().journey;
+        for (int side = 0; side < 2; side++) {
+            CampusSpan street = CampusSpan.design(journey, side, PlatformDraft.Finish.BRICK, true);
+            CampusJourney.Path path = journey.paths[side];
+            CampusPlan plan = journey.street.layout.plan;
+            Set<Pos> expected = new HashSet<>();
+            for (int n = 0; n <= path.rise.route.bottom; n++) {
+                Part pad = path.step(n).part;
+                for (int x = pad.x; x <= pad.x + 1; x++) for (int z = pad.z; z <= pad.z + 1; z++)
+                    expected.add(new Pos(plan.dimension, plan.west + x, 80, plan.north + z));
+            }
+            assertTrue(street.lower && street.sectors.size() > 2);
+            assertEquals(expected.size(), street.pads.size());
+            int shared = 0;
+            for (CampusSpan.Pad pad : street.pads) {
+                assertTrue(expected.remove(pad.pos));
+                assertTrue(path.contains(pad.step, pad.pos, true));
+                for (boolean east : new boolean[] { true, false }) assertFalse(
+                    CampusService.hatch(east, 80)
+                        .meets(pad.pos.x - plan.west, pad.pos.z - plan.north, 1, 1));
+                if (pad.shared) {
+                    shared++;
+                    assertSame(Cell.BRICK, pad.target);
+                }
+            }
+            assertEquals(20, shared);
+            Set<Pos> seen = new HashSet<>();
+            CampusSpan.Pad door = street.pads.get(0), landing = street.pads.get(street.pads.size() - 1);
+            street.bill = street.inspect(p -> {
+                assertTrue(seen.add(p));
+                return p.equals(landing.pos) ? Cell.GLASS.ordinal() : 0;
+            });
+            assertEquals(3 * street.pads.size(), seen.size());
+            assertTrue(seen.size() <= CampusJourney.LIMIT);
+            assertTrue(street.mixed(street.pads.size() - 1));
+            assertTrue(street.approved(street.bill, door.sector));
+            CampusSpan.Guide guide = new CampusSpan.Guide(street, door.sector, 0);
+            assertTrue(guide.refresh(p -> p.equals(landing.pos) ? Cell.GLASS : Cell.AIR));
+            assertTrue(guide.gaps.get(0));
+            assertTrue(guide.gaps.cardinality() < street.pads.size() - 1);
+            assertFalse(
+                guide.refresh(
+                    p -> p.equals(landing.pos) ? Cell.GLASS : p.equals(landing.at(2)) ? Cell.BLOCK : Cell.AIR));
+            for (Cell c : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED, Cell.BLOCK }) {
+                CampusSpan.Bill altered = street.inspect(p -> p.equals(landing.at(1)) ? c.ordinal() : 0);
+                assertEquals(c == Cell.BLOCK ? State.BLOCKED : State.GAP, altered.state);
+                assertEquals(1, altered.height);
+                assertFalse(street.approved(altered, door.sector));
+            }
+        }
+    }
+
+    @Test
+    public void doorToDoorReconcilesTwentyLowerAndFourUpperTilesAndTheirHeadroom() {
+        for (int side = 0; side < 2; side++) {
+            CampusJourney journey = CampusJourney
+                .select(select(4, Entry.D6, DOOR), 2, side == 0 ? CampusJourney.NORTH : CampusJourney.GREENHOUSE);
+            CampusSpan upper = CampusSpan.design(journey, side);
+            CampusSpan street = CampusSpan.design(journey, side, upper.finish, true);
+            assertNull(CampusJoint.design(street, true));
+            CampusJoint top = CampusJoint.design(upper, true);
+            int merged = top.checks.size() + 3 * (street.pads.size() - 20);
+            CampusJoint all = CampusJoint.design(upper, true, true);
+            if (side == 1) {
+                assertEquals(1100, merged);
+                assertNull(all);
+                top = CampusJoint.design(upper, false);
+                all = CampusJoint.design(upper, false, true);
+                CampusSpan tail = CampusSpan.design(journey, side, upper.finish, false, true);
+                assertNull(CampusJoint.design(tail, true));
+                Set<Pos> first = new HashSet<>();
+                for (CampusFlight.Point point : all.checks) first.add(point.pos);
+                tail.bill = tail.inspect(p -> 0);
+                CampusSpan.Guide second = new CampusSpan.Guide(tail, -1, tail.next(-1, -1));
+                assertTrue(second.refresh(p -> Cell.AIR));
+                assertTrue(second.gaps.cardinality() > 0);
+                assertEquals(merged, all.checks.size() + 3 * second.gaps.cardinality());
+                for (int i = 0; i < tail.pads.size(); i++) {
+                    CampusSpan.Pad pad = tail.pads.get(i);
+                    assertEquals(first.contains(pad.pos), pad.previous);
+                    assertEquals(!pad.previous, second.gaps.get(i));
+                    assertEquals(!pad.previous, tail.sectors.contains(pad.sector));
+                }
+                assertFalse(tail.approved(tail.bill, upper.sectors.get(0)));
+                Pos seam = tail.pads.get(0)
+                    .at(1);
+                assertFalse(second.refresh(p -> p.equals(seam) ? Cell.BLOCK : Cell.AIR));
+                assertEquals(State.GAP, tail.inspect(p -> p.equals(seam) ? Cell.UNKNOWN.ordinal() : 0).state);
+            }
+            assertTrue(all != null && all.through);
+            assertEquals(24, all.seam);
+            assertEquals(top.checks.size() + 3 * (street.pads.size() - 20), all.checks.size());
+            assertTrue(all.checks.size() < CampusJourney.LIMIT);
+            Map<Pos, Cell> base = jointBase(all);
+            Set<Pos> seen = new HashSet<>();
+            all.report = all.inspect(p -> {
+                assertTrue(seen.add(p));
+                return base.getOrDefault(p, Cell.AIR)
+                    .ordinal();
+            });
+            assertTrue(all.report.faults.isEmpty());
+            assertEquals(8, all.report.seamDone);
+            assertEquals(8, all.report.installed);
+            assertEquals(street.pads.get(0).pos, all.checks.get(all.report.gaps.nextSetBit(0)).pos);
+            assertEquals(
+                top.inspect(
+                    p -> base.getOrDefault(p, Cell.AIR)
+                        .ordinal()).gaps.cardinality()
+                    + street.pads.size()
+                    - 20,
+                all.report.gaps.cardinality());
+            assertPhases(all, street);
+            CampusJointPin pin = CampusJointPin.of(all, 0);
+            CampusPlan plan = journey.street.layout.plan;
+            NBTTagCompound owner = new NBTTagCompound();
+            assertTrue(ORIGIN.store(owner, plan));
+            assertTrue(pin.remember(plan, owner));
+            CampusJointPin restored = CampusJointPin.read(plan, owner);
+            assertTrue(restored.through);
+            assertEquals(0, restored.index(CampusJoint.design(upper, all.whole, true)));
+            assertEquals(-1, restored.index(top));
+            CampusJoint.Guide guide = new CampusJoint.Guide(all);
+            assertTrue(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+            Pos beam = street.pads.get(0)
+                .at(2);
+            base.put(beam, Cell.BLOCK);
+            assertFalse(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+            CampusJoint.Report changed = all.inspect(
+                p -> base.getOrDefault(p, Cell.AIR)
+                    .ordinal());
+            assertFalse(changed.same(all.report));
+            assertEquals(1, changed.faults.cardinality());
+            assertEquals(-1, changed.need(upper.finish.cell));
+            base.put(beam, Cell.PRIVATE);
+            assertNull(
+                all.inspect(
+                    p -> base.getOrDefault(p, Cell.AIR)
+                        .ordinal()));
+        }
+    }
+
+    private static void assertPhases(CampusJoint route, CampusSpan street) {
+        BitSet covered = new BitSet();
+        JointBatch selection = null;
+        int[] costs = new int[Cell.values().length];
+        int installed = 0, cursor = 0;
+        for (int phase = 0; phase < 3; phase++) {
+            selection = JointBatch.select(route, cursor, JointBatch.Axis.PHASE, selection);
+            assertEquals(phase, selection.key);
+            assertFalse(covered.intersects(selection.gaps));
+            covered.or(selection.gaps);
+            if (phase == 0) {
+                assertEquals(street.pads.size(), selection.gaps.cardinality() + selection.installed);
+                assertEquals(6, selection.installed);
+            }
+            for (Cell type : Cell.values()) costs[type.ordinal()] += selection.need(type);
+            installed += selection.installed;
+            cursor = selection.gaps.nextSetBit(0);
+            assertTrue(JointBatch.select(route, cursor, false, selection).gaps.get(cursor));
+        }
+        assertEquals(0, JointBatch.select(route, cursor, JointBatch.Axis.PHASE, selection).key);
+        assertEquals(route.report.gaps, covered);
+        assertEquals(route.report.installed, installed);
+        for (Cell type : Cell.values()) assertEquals(route.report.need(type), costs[type.ordinal()]);
+    }
+
+    @Test
+    public void streetAndThroughReviewsCannotBeSwappedWithTheirUpperCounterparts() {
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        try {
+            in.writeByte(-1);
+            in.writeByte(0);
+            in.writeLong(8);
+            in.writeInt(7);
+            in.writeInt(1);
+            in.writeByte(30);
+            in.writeByte(0);
+            in.writeShort(2);
+            in.writeByte(0);
+            in.writeInt(0);
+            in.readerIndex(1);
+            CampusPassageSync.Request lower = CampusPassageSync.decode(CampusPassageSync.STREET, in);
+            assertTrue(lower.street && lower.span && !lower.joint);
+            in.readerIndex(1);
+            CampusPassageSync.Request tail = CampusPassageSync.decode(CampusPassageSync.TAIL, in);
+            assertTrue(tail.tail && !tail.street && tail.span && !tail.joint);
+            in.readerIndex(1);
+            assertFalse(CampusPassageSync.decode(CampusPassageSync.THROUGH, in).whole);
+            in.setByte(1, 8);
+            in.readerIndex(1);
+            CampusPassageSync.Request all = CampusPassageSync.decode(CampusPassageSync.THROUGH, in);
+            assertTrue(all.street && all.whole && all.joint);
+            in.setInt(10, 8);
+            in.setInt(23, 7);
+            in.readerIndex(1);
+            assertTrue(
+                CampusPassageSync.decode(CampusPassageSync.SHOW_THROUGH, in)
+                    .matches(all));
+            in.readerIndex(1);
+            assertFalse(
+                CampusPassageSync.decode(CampusPassageSync.SHOW_JOINT, in)
+                    .matches(all));
+            in.setByte(1, 0);
+            in.readerIndex(0);
+            CampusPassageSync.Request second = CampusPassageSync.decode(CampusPassageSync.SHOW_TAIL, in);
+            assertTrue(second.matches(tail));
+            assertFalse(second.matches(lower));
+            in.readerIndex(0);
+            assertTrue(
+                CampusPassageSync.decode(CampusPassageSync.SHOW_STREET, in)
+                    .matches(lower));
+            in.readerIndex(0);
+            assertFalse(
+                CampusPassageSync.decode(CampusPassageSync.SHOW_SPAN, in)
+                    .matches(lower));
+        } finally {
+            in.release();
+        }
+    }
+
     private static Map<Pos, Cell> jointBase(CampusJoint joint) {
         Map<Pos, Cell> cells = new HashMap<>();
         for (CampusFlight.Point p : joint.flight.requirements()) {

@@ -3,9 +3,11 @@ package com.gtie.forge;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
@@ -20,7 +22,7 @@ import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.CampusSpan.Pad;
 import com.gtie.forge.Survey.Cell;
 
-/** A switchback and either its first gallery sector or the entire upper walk, sampled in one grant. */
+/** One switchback with optional street and either the first gallery sector or the full upper walk. */
 final class CampusJoint {
 
     private static final Cell[] TYPES = Cell.values();
@@ -29,18 +31,27 @@ final class CampusJoint {
     final CampusFlight flight;
     final List<Point> checks;
     final int seam;
+    final boolean through;
+    private final Set<Pos> shared;
     volatile Report report;
 
-    private CampusJoint(CampusSpan span, boolean whole, CampusFlight flight, List<Point> checks, int seam) {
+    private CampusJoint(CampusSpan span, boolean whole, CampusFlight flight, List<Point> checks, Set<Pos> shared,
+        boolean through) {
         this.span = span;
         this.whole = whole;
         this.flight = flight;
         this.checks = checks;
-        this.seam = seam;
+        this.shared = shared;
+        this.through = through;
+        seam = shared.size();
     }
 
     static CampusJoint design(CampusSpan span, boolean whole) {
-        if (span == null) return null;
+        return design(span, whole, false);
+    }
+
+    static CampusJoint design(CampusSpan span, boolean whole, boolean through) {
+        if (span == null || span.lower || span.tail) return null;
         CampusLayout layout = span.journey.street.layout;
         CampusPlan plan = layout.plan;
         CampusFlight flight = CampusFlight.template(plan, new CampusFlight.Choice(span.side == 1, span.finish));
@@ -61,7 +72,7 @@ final class CampusJoint {
         Map<Pos, Point> unique = new LinkedHashMap<>();
         for (Point p : flight.requirements()) if (!add(unique, p)) return null;
         for (Point p : flight.points) if (!add(unique, p)) return null;
-        int seam = 0;
+        Set<Pos> shared = new HashSet<>();
         for (Pad pad : span.pads) {
             if (!whole && pad.sector != span.pads.get(0).sector) continue;
             Point existing = unique.get(pad.pos);
@@ -69,14 +80,38 @@ final class CampusJoint {
                 // The two anchor tiles are prerequisites. The other two are flight placements.
                 if (existing.target != pad.target
                     || existing.conflict != Issue.ANCHOR && existing.conflict != Issue.FLOOR) return null;
-                seam++;
+                shared.add(pad.pos);
             } else unique.put(pad.pos, new Point(pad.pos, pad.target, Issue.CLEAR));
             for (int dy = 1; dy <= 2; dy++)
                 if (!add(unique, new Point(pad.at(dy), Cell.AIR, Issue.HEIGHT))) return null;
             if (unique.size() >= CampusJourney.LIMIT) return null;
         }
-        if (seam != 4) return null;
-        return new CampusJoint(span, whole, flight, new ArrayList<>(unique.values()), seam);
+        if (shared.size() != 4) return null;
+        if (through) {
+            CampusSpan street = CampusSpan.design(span.journey, span.side, span.finish, true);
+            if (street == null) return null;
+            // Keep the door first. Shared landing tiles retain the stricter flight and ring rules.
+            Map<Pos, Point> route = new LinkedHashMap<>();
+            for (Pad pad : street.pads) {
+                Point existing = unique.get(pad.pos);
+                if (pad.shared) {
+                    if (existing == null || existing.target != pad.target
+                        || existing.conflict != Issue.ANCHOR && existing.conflict != Issue.FLOOR) return null;
+                    shared.add(pad.pos);
+                    route.put(pad.pos, existing);
+                } else {
+                    if (existing != null) return null;
+                    route.put(pad.pos, new Point(pad.pos, pad.target, Issue.CLEAR));
+                }
+                for (int dy = 1; dy <= 2; dy++) route.put(pad.at(dy), new Point(pad.at(dy), Cell.AIR, Issue.HEIGHT));
+            }
+            for (Point p : unique.values()) {
+                if (!add(route, p) || route.size() >= CampusJourney.LIMIT) return null;
+            }
+            if (shared.size() != 24) return null;
+            unique = route;
+        }
+        return new CampusJoint(span, whole, flight, new ArrayList<>(unique.values()), shared, through);
     }
 
     private static boolean add(Map<Pos, Point> unique, Point p) {
@@ -85,14 +120,10 @@ final class CampusJoint {
     }
 
     boolean common(Point p) {
-        Pos start = span.pads.get(0).pos;
-        return p.pos.y == start.y && p.pos.x >= start.x
-            && p.pos.x <= start.x + 1
-            && p.pos.z >= start.z
-            && p.pos.z <= start.z + 1;
+        return shared.contains(p.pos);
     }
 
-    // The ring bill owns the ten anchors outside this walk. No price is inferred for missing footings.
+    // The ring bill owns anchors outside this walk. No price is inferred for missing footings.
     boolean priced(Point p) {
         return p.target != null && p.target != Cell.AIR && (p.conflict != Issue.ANCHOR || common(p));
     }

@@ -20,7 +20,7 @@ import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
-/** One upper walk, from the stair turn to the threshold. Each column belongs to its first stride. */
+/** One two-wide approach or gallery, ending at a landing or doorway. Each column belongs to its first stride. */
 final class CampusSpan {
 
     static final int LIMIT = (CampusJourney.LIMIT - 1) / 3;
@@ -28,6 +28,7 @@ final class CampusSpan {
     final List<Pad> pads = new ArrayList<>();
     final List<Integer> sectors = new ArrayList<>();
     final int side;
+    final boolean lower, tail;
     final Finish finish;
     final CampusJourney journey;
     volatile Bill bill;
@@ -37,12 +38,20 @@ final class CampusSpan {
         final Pos pos;
         final int step, sector;
         final Cell target;
-        final boolean shared;
+        final boolean shared, previous;
 
-        Pad(CampusPlan plan, int x, int y, int z, int step, Finish finish) {
+        Pad(CampusPlan plan, int x, int y, int z, int step, Finish finish, boolean lower, boolean landing,
+            int exclude) {
             this.step = step;
             pos = new Pos(plan.dimension, plan.west + x, y, plan.north + z);
             sector = plan.sector(pos.x, pos.z);
+            previous = sector == exclude;
+            if (lower) {
+                shared = landing;
+                // Preserve the stair and ring palette. Guide lights mark the centre gate.
+                target = !shared && x == 72 && z >= 94 ? (z % 8 == 0 ? Cell.GLOW : Cell.CYAN) : finish.cell;
+                return;
+            }
             // Keep the CampusDeck bands and both CampusFlight approaches free of inlays.
             shared = ((x >= 57 && x <= 58 || x >= 85 && x <= 86) && z >= 60 && z <= 84)
                 || x >= 57 && x <= 86 && z >= 57 && z <= 58;
@@ -60,7 +69,7 @@ final class CampusSpan {
         }
 
         boolean in(int scope) {
-            return scope == -1 || sector == scope;
+            return !previous && (scope == -1 || sector == scope);
         }
     }
 
@@ -69,33 +78,59 @@ final class CampusSpan {
     }
 
     static CampusSpan design(CampusJourney journey, int side, Finish finish) {
+        return design(journey, side, finish, false);
+    }
+
+    static CampusSpan design(CampusJourney journey, int side, Finish finish, boolean lower) {
+        return design(journey, side, finish, lower, false);
+    }
+
+    static CampusSpan design(CampusJourney journey, int side, Finish finish, boolean lower, boolean tail) {
+        if (lower && tail) return null;
         if (journey == null || finish == null || side < 0 || side > 1) return null;
         Path path = journey.paths[side];
         if (path == null || !path.anchored()) return null;
-        CampusSpan span = new CampusSpan(journey, side, finish);
+        CampusSpan span = new CampusSpan(journey, side, finish, lower, tail);
         CampusLayout layout = journey.street.layout;
+        CampusService.Route rise = path.rise.route;
+        int end = lower ? rise.bottom : path.end;
+        int y = lower ? path.rise.floor : path.walk.y;
+        if (lower && (rise.cover < 0 || end <= rise.cover || end >= path.joint)) return null;
+        // In part two, recheck the entire upper walk but never bill its first sector twice.
+        Part start = path.step(path.joint).part;
+        int exclude = tail ? layout.plan.sector(layout.plan.west + start.x, layout.plan.north + start.z) : -1;
         Set<Pos> used = new HashSet<>();
-        for (int i = path.joint; i <= path.end; i++) {
+        for (int i = lower ? 0 : path.joint; i <= end; i++) {
             Part p = path.step(i).part;
             if (p.width != 2 || p.depth != 2
-                || p.y != path.walk.y
+                || p.y != y
                 || p.y > 253
                 || path.step(i).blocked
                 || layout.protectedArea(p)
                 || p.meets(57, 85, 2, 2)
                 || p.meets(85, 85, 2, 2)) return null;
             for (int z = p.z; z <= p.z + 1; z++) for (int x = p.x; x <= p.x + 1; x++) {
-                Pad pad = new Pad(layout.plan, x, p.y, z, i, finish);
+                // A turn can touch the first stair pad before its own stride.
+                boolean landing = false;
+                if (lower) for (int n = rise.cover; n <= end; n++) {
+                    if (path.step(n).part.meets(x, z, 1, 1)) {
+                        landing = true;
+                        break;
+                    }
+                }
+                Pad pad = new Pad(layout.plan, x, y, z, i, finish, lower, landing, exclude);
                 if (!used.add(pad.pos)) continue;
                 if (pad.sector < 0 || span.pads.size() >= LIMIT) return null;
                 span.pads.add(pad);
-                if (!span.sectors.contains(pad.sector)) span.sectors.add(pad.sector);
+                if (!pad.previous && !span.sectors.contains(pad.sector)) span.sectors.add(pad.sector);
             }
         }
-        return span.pads.isEmpty() ? null : span;
+        return span.sectors.isEmpty() ? null : span;
     }
 
-    private CampusSpan(CampusJourney journey, int side, Finish finish) {
+    private CampusSpan(CampusJourney journey, int side, Finish finish, boolean lower, boolean tail) {
+        this.lower = lower;
+        this.tail = tail;
         this.finish = finish;
         this.journey = journey;
         this.side = side;
@@ -202,6 +237,7 @@ final class CampusSpan {
     static final class Guide {
 
         final List<Pad> pads;
+        final boolean lower, tail;
         private final Bill checked;
         final int scope;
         final BitSet gaps = new BitSet();
@@ -210,6 +246,8 @@ final class CampusSpan {
         private final int[] neighbors;
 
         Guide(CampusSpan span, int scope, int start) {
+            lower = span.lower;
+            tail = span.tail;
             pads = span.pads;
             checked = span.bill;
             this.scope = scope;
