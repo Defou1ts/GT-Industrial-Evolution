@@ -166,7 +166,6 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     private boolean toggleZoom() {
         traceHelp = null;
-        card = null;
         zoom = !zoom;
         return true;
     }
@@ -286,7 +285,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .button(
                     () -> compact ? JointView.label("scan") : saveLabel(),
                     () -> sync.ready() && PlatformBook.valid(project()),
-                    () -> true,
+                    () -> card == null,
                     () -> sync.attach(project(), floors.levels()))
                 .pos(187, 194)
                 .size(compact ? 56 : 114, 18)
@@ -419,11 +418,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         }
     }
 
-    private void drawPin(CampusJointPin p) {
-        int x = GRID_X + (p.x & 15) * INSET, z = GRID_Y + (p.z & 15) * INSET;
-        for (int offset : new int[] { -1, 9 }) {
-            GuiDraw.drawRect(x - 1, z + offset, 11, 1, Scada.ACTION);
-            GuiDraw.drawRect(x + offset, z - 1, 1, 11, Scada.ACTION);
+    private void drawPin(CampusJointPin p, int here) {
+        if (zoom) {
+            int x = GRID_X + (p.x & 15) * INSET, z = GRID_Y + (p.z & 15) * INSET;
+            for (int offset : new int[] { -1, 9 }) {
+                GuiDraw.drawRect(x - 1, z + offset, 11, 1, Scada.ACTION);
+                GuiDraw.drawRect(x + offset, z - 1, 1, 11, Scada.ACTION);
+            }
         }
         GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
         String side = p.side == 0 ? "D6" : "F6";
@@ -438,6 +439,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             189,
             15,
             Scada.TEXT);
+        Scada.alignRight(CampusPlan.label(selected), 299, 29, Scada.ACTION);
+        Scada.alignRight(label("you") + " " + CampusPlan.label(here), 299, 40, Scada.TEXT);
         Scada.text("X " + p.x, 189, 29, Scada.TEXT);
         Scada.text("Y " + p.y, 189, 40, Scada.TEXT);
         Scada.text("Z " + p.z, 189, 51, Scada.TEXT);
@@ -528,7 +531,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
             if (trace.face != 0) endpoint("routeOut", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 64);
         }
-        if (hasJoint() && card == sync.lastJoint && zoom) drawPin(card);
+        if (hasJoint() && card == sync.lastJoint) drawPin(card, here);
         center("Y " + y, hasBuild() ? 220 : 244, 138, Scada.TEXT);
         if (!hasDeck() && (plan.revision != 0 || !sync.ready()))
             center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);
