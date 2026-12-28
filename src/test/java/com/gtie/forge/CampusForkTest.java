@@ -32,9 +32,9 @@ import io.netty.buffer.Unpooled;
 
 public final class CampusForkTest {
 
-    private static final CampusPlan START = CampusPlan.start(new Pos(0, -1, 80, -17));
-    private static final Pos GT = pos(76, 81, 88);
-    private static final int FACE = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
+    static final CampusPlan START = CampusPlan.start(new Pos(0, -1, 80, -17));
+    static final Pos GT = pos(76, 81, 88);
+    static final int FACE = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
     private static final Survey PAGE = Survey.begin(pos(70, 80, 79), pos(77, 84, 88))
         .sample(p -> p.equals(GT) ? FACE : 0, 400);
 
@@ -42,7 +42,7 @@ public final class CampusForkTest {
         return new Pos(0, START.west + x, y, START.north + z);
     }
 
-    private static CampusJourney first(boolean both) {
+    static CampusJourney first(boolean both) {
         CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 4)
             .edit(1, "Gallery", 84, 4);
         CampusRooms.Bay left = CampusRooms.layout(levels, 30)
@@ -343,7 +343,8 @@ public final class CampusForkTest {
             Request prior = request(false, partner, 0, 0);
             for (Branch branch : Branch.values()) {
                 Request show = request(true, partner, branch.ordinal(), 0);
-                if (branch != Branch.ALL && branch != Branch.BEFORE && branch.ordinal() < Branch.LINK.ordinal())
+                if (branch.ordinal() > Branch.STREET.ordinal()
+                    || branch != Branch.ALL && branch != Branch.BEFORE && branch.ordinal() < Branch.LINK.ordinal())
                     assertNull(show);
                 else {
                     assertTrue(show.matches(prior));

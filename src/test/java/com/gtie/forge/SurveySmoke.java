@@ -418,6 +418,9 @@ final class SurveySmoke {
         require(
             connected != null && connectedRoute != null && connectedRoute.partner == connected.partner,
             "connected entrances");
+        two.readerIndex(0);
+        CampusPassageSync.Request paving = CampusPassageSync.decode(CampusPassageSync.PAVING, two);
+        require(paving != null && paving.paving && paving.partner == connected.partner, "paving entrances");
         two.release();
         require(fork != null && linked != null && linked.joint && linked.partner == 5, "paired walks");
         PacketBuffer point = new PacketBuffer(Unpooled.buffer());
@@ -455,6 +458,8 @@ final class SurveySmoke {
         CampusPassageSync.verify(visitor, doors, plan, sites, connected, null);
         CampusPassageSync.verify(visitor, doors, plan, sites, connectedRoute, null);
         require(connected.spanBill == null && connectedRoute.jointReport == null, "connected halls visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, paving, null);
+        require(paving.spanBill == null && paving.pavingScan == null, "paving visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, pin, joint);
@@ -498,6 +503,9 @@ final class SurveySmoke {
             connected.spanBill != null && connected.spanBill.state == CampusPassage.State.GAP
                 && connectedRoute.jointReport == null,
             "connected halls unwatched");
+        for (int step = 0; step < 4; step++)
+            if (CampusPassageSync.verify(player, doors, plan, sites, paving, null) != null) break;
+        require(paving.spanBill != null && paving.spanBill.state == CampusPassage.State.GAP, "paving unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -530,6 +538,8 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, connected, null);
         CampusPassageSync.verify(player, doors, plan, sites, connectedRoute, null);
         require(connected.spanBill == null && connectedRoute.jointReport == null, "connected halls permission");
+        CampusPassageSync.verify(player, doors, plan, sites, paving, null);
+        require(paving.spanBill == null && paving.pavingScan == null, "paving permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint permission");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -593,6 +603,8 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, connected, null);
         CampusPassageSync.verify(player, doors, plan, sites, connectedRoute, null);
         require(connected.spanBill == null && connectedRoute.jointReport == null, "connected halls revision");
+        CampusPassageSync.verify(player, doors, plan, sites, paving, null);
+        require(paving.spanBill == null && paving.pavingScan == null, "paving revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint revision");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -602,6 +614,7 @@ final class SurveySmoke {
                 && !CampusTrace.record(player.getEntityData())
                     .hasKey(CampusJointPin.KEY),
             "joint pin revision");
+        System.out.println("GTIE PASS: AX-09be ground floors visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09ba linked crossing visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09ax three halls visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09au paired halls visitor, revoked, unwatched, stale");

@@ -14,6 +14,9 @@ final class CampusJointPin {
 
     static final String KEY = "lastJointV1";
     static final int WORDS = 11;
+    // Old stair scopes end at 515. A separate tag stores a paving filter and its door byte.
+    private static final int PAVING = 1 << 16;
+    final CampusFork.Branch paving;
     final int revision, bay, slot, level, door, side, x, y, z, partner;
     final Finish finish;
     final boolean whole, through;
@@ -27,9 +30,10 @@ final class CampusJointPin {
         side = a[5];
         finish = Finish.byCode(a[6]);
         // 0/1 retain the old upper-only addresses. Even scopes from 2 are complete routes.
-        partner = a[7] < 4 ? -1 : (a[7] - 4) / 2;
-        whole = a[7] == 1 || a[7] >= 2 && (a[7] & 1) == 0;
-        through = a[7] >= 2;
+        paving = a[7] < PAVING ? null : CampusFork.Branch.values()[(a[7] - PAVING) >>> 8];
+        partner = paving != null ? a[7] & 255 : a[7] < 4 ? -1 : (a[7] - 4) / 2;
+        whole = paving == null && (a[7] == 1 || a[7] >= 2 && (a[7] & 1) == 0);
+        through = paving == null && a[7] >= 2;
         x = a[8];
         y = a[9];
         z = a[10];
@@ -42,12 +46,13 @@ final class CampusJointPin {
     }
 
     private int[] encode() {
-        return new int[] { revision, bay, slot, level, door, side, finish.code, scope(through, whole, partner), x, y,
-            z };
+        return new int[] { revision, bay, slot, level, door, side, finish.code,
+            paving == null ? scope(through, whole, partner) : pavingScope(paving, partner), x, y, z };
     }
 
     static CampusJointPin decode(CampusPlan plan, int[] a) {
         if (plan == null || a == null || a.length != WORDS || a[7] < 0) return null;
+        if (a[7] >= PAVING && ((a[7] - PAVING) >>> 8) >= CampusFork.Branch.values().length) return null;
         CampusJointPin p = new CampusJointPin(a);
         if (p.revision <= 0 || p.revision != plan.revision
             || p.bay < 30
@@ -71,7 +76,48 @@ final class CampusJointPin {
             int floor = plan.floors.get(i).y;
             if (floor > low && floor < high) return null;
         }
+        if (p.paving != null && (!p.paving.validPaving(p.partner) || p.y != low)) return null;
         return p;
+    }
+
+    private static int pavingScope(CampusFork.Branch branch, int address) {
+        return PAVING | (branch.ordinal() << 8) | address;
+    }
+
+    static CampusJointPin floor(CampusSpan span, int index) {
+        if (span.paving == null || index < 0
+            || index >= span.pads.size()
+            || span.bill == null
+            || !span.bill.missing(index)
+            || !span.includes(index, -1)) return null;
+        CampusJourney j = span.journey;
+        CampusPlan plan = j.street.layout.plan;
+        Part room = j.street.approach.room;
+        Pos at = span.pads.get(index).pos;
+        return decode(
+            plan,
+            new int[] { plan.revision, room.bay.id, room.slot, j.level, j.destination, span.side, span.finish.code,
+                pavingScope(span.branch, span.pair.address()), at.x, at.y, at.z });
+    }
+
+    int pavingIndex(CampusSpan span) {
+        if (paving == null || span == null
+            || span.paving == null
+            || span.pair.address() != partner
+            || span.branch != paving
+            || span.side != side
+            || span.finish != finish) return -1;
+        CampusJourney j = span.journey;
+        Part room = j.street.approach.room;
+        if (j.street.layout.plan.revision != revision || j.destination != door
+            || j.level != level
+            || room.bay.id != bay
+            || room.slot != slot) return -1;
+        for (int i = 0; i < span.pads.size(); i++) {
+            Pos at = span.pads.get(i).pos;
+            if (at.x == x && at.y == y && at.z == z && span.includes(i, -1)) return i;
+        }
+        return -1;
     }
 
     static CampusJointPin of(CampusJoint joint, int index) {
@@ -92,7 +138,8 @@ final class CampusJointPin {
     }
 
     int index(CampusJoint joint) {
-        if (joint == null || joint.whole != whole
+        if (paving != null || joint == null
+            || joint.whole != whole
             || joint.partner != partner
             || joint.through != through
             || joint.span.side != side

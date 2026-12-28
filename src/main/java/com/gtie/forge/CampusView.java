@@ -294,7 +294,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Scada
                 .button(
                     () -> card != null ? label("map")
-                        : JointView.label("shortcut")
+                        : (sync.lastJoint != null && sync.lastJoint.paving != null
+                            ? I18n.format("gtie.model.floorShort")
+                            : JointView.label("shortcut"))
                             + (sync.lastJoint == null ? "" : sync.lastJoint.side == 0 ? " D6" : " F6"),
                     this::hasJoint,
                     () -> false,
@@ -305,7 +307,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         panel.child(
             Scada
                 .button(
-                    () -> JointView.label("resume"),
+                    () -> card != null && card.paving != null ? I18n.format("gtie.model.floorResume")
+                        : JointView.label("resume"),
                     () -> hasJoint() && platform.saved() != null && !sync.passage.busy(),
                     () -> true,
                     this::resumePin)
@@ -432,18 +435,26 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         String direction = p.door == CampusJourney.GREENHOUSE ? ""
             : " " + I18n.format("gtie.model." + (p.door == CampusJourney.WEST ? "west" : "northView"));
         Scada.text(Scada.fit(side + "   " + I18n.format("gtie.model." + door) + direction, 110), 189, 3, Scada.ACTION);
-        Scada.text(
-            Scada.fit(
-                (p.partner >= 0
-                    ? I18n.format(
-                        CampusFork.connected(p.partner) ? "gtie.model.linkAll"
-                            : CampusFork.triple(p.partner) ? "gtie.model.tripleAll" : "gtie.model.pairAll")
-                    : JointView.label(p.through ? p.whole ? "through" : "first" : p.whole ? "full" : "local")) + " · "
-                    + I18n.format("gtie.plan." + p.finish.key),
-                110),
-            189,
-            15,
-            Scada.TEXT);
+        Scada
+            .text(
+                Scada
+                    .fit(
+                        (p.paving
+                            != null
+                                ? I18n.format("gtie.model.pavingAll")
+                                : p.partner >= 0
+                                    ? I18n.format(
+                                        CampusFork.connected(p.partner) ? "gtie.model.linkAll"
+                                            : CampusFork.triple(p.partner) ? "gtie.model.tripleAll"
+                                                : "gtie.model.pairAll")
+                                    : JointView
+                                        .label(p.through ? p.whole ? "through" : "first" : p.whole ? "full" : "local"))
+                            + " · "
+                            + I18n.format("gtie.plan." + p.finish.key),
+                        110),
+                189,
+                15,
+                Scada.TEXT);
         Scada.alignRight(CampusPlan.label(selected), 299, 29, Scada.ACTION);
         Scada.alignRight(label("you") + " " + CampusPlan.label(here), 299, 40, Scada.TEXT);
         Scada.text("X " + p.x, 189, 29, Scada.TEXT);

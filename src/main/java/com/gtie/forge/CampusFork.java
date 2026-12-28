@@ -30,11 +30,24 @@ final class CampusFork {
         OVERLAP,
         ROAD,
         CROSSING,
-        STREET;
+        STREET,
+        PATH_ONLY,
+        SILLS,
+        EXTRA,
+        ROOMS,
+        ROUTE,
+        HALL_ONE,
+        HALL_TWO,
+        HALL_THREE;
+
+        boolean validPaving(int address) {
+            return connected(address) && (this == ALL || this == BEFORE
+                || ordinal() >= PATH_ONLY.ordinal() && (this != HALL_THREE || triple(address)));
+        }
 
         boolean validFor(int address) {
             if (this == ALL || this == BEFORE) return true;
-            if (connected(address)) return ordinal() >= LINK.ordinal();
+            if (connected(address)) return ordinal() >= LINK.ordinal() && ordinal() <= STREET.ordinal();
             return ordinal() <= (triple(address) ? SECOND_THIRD : FIRST).ordinal();
         }
 

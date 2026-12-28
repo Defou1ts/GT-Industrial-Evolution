@@ -53,8 +53,17 @@ final class ServiceScene {
         boxes.clear();
         CampusPlan plan = service.layout.plan;
         Pos at = span.pads.get(index).pos;
+        Part inside = null;
+        if (span.paving != null && index >= span.paving.walk) {
+            for (Part room : service.layout.parts)
+                if (room.level == 0 && room.room() && room.meets(at.x - plan.west, at.z - plan.north, 1, 1)) {
+                    inside = room;
+                    break;
+                }
+        }
         int[] lines = new int[4];
         for (CampusSpan.Pad pad : span.pads) {
+            if (inside != null && !inside.meets(pad.pos.x - plan.west, pad.pos.z - plan.north, 1, 1)) continue;
             int dx = at.x - pad.pos.x, dz = at.z - pad.pos.z;
             int distance = Math.abs(dx) + Math.abs(dz);
             if (dx != 0 && dz != 0 || distance < 1 || distance > 5) continue;
@@ -71,15 +80,18 @@ final class ServiceScene {
         x = at.x - plan.west + .5 - (heading == CampusWalk.EAST ? best : heading == CampusWalk.WEST ? -best : 0);
         z = at.z - plan.north + .5 - (heading == CampusWalk.SOUTH ? best : heading == CampusWalk.NORTH ? -best : 0);
         for (Part room : service.layout.parts)
-            if (room.level == 0 && room.bay != null && room.bay.frontage() && room.room()) frontage(room);
+            if (room.level == 0 && room.bay != null && room.bay.frontage() && room.room() && room != inside)
+                frontage(room);
+        if (inside != null) workshop(inside);
         for (int i = 0; i < span.pads.size(); i++) {
             CampusSpan.Pad pad = span.pads.get(i);
             int u = pad.pos.x - plan.west, v = pad.pos.z - plan.north;
             if (Math.abs(u - x) > RANGE || Math.abs(v - z) > RANGE) continue;
-            Branch group = span.pair.branch(i);
+            Branch group = span.paving != null && i >= span.paving.walk ? Branch.EXTRA : span.pair.branch(i);
             int color = i == index ? JointScene.PLACEMENT
                 : !span.bill.missing(i) ? 0x54877d
-                    : group == Branch.LINK ? IVORY : group == Branch.OVERLAP ? 0x5cb6d1 : STEEL;
+                    : group == Branch.LINK || group == Branch.EXTRA ? IVORY
+                        : group == Branch.OVERLAP ? 0x5cb6d1 : STEEL;
             box(DARK, u, v, 1, 1, -1, -.06);
             box(color, u + .025, v + .025, .95, .95, -.06, 0);
             if (i == index) box(LIGHT, u + .28, v + .28, .44, .44, 0, .025);
@@ -254,6 +266,35 @@ final class ServiceScene {
                         box(LIGHT, i, 83.72, .22, .28, 1.75, 2.38);
                     }
                 }
+            }
+        }
+    }
+
+    // Design context only. Put the facade outside the last floor tile so it cannot hide a target.
+    private void workshop(Part room) {
+        double high = Math.min(5, room.height);
+        int lamp = CampusRenderer.light(room);
+        int wall = CampusRenderer.color(room);
+        int door = CampusAvenue.opening(room);
+        boolean left = room.bay.id == 30;
+        for (int side = 0; side < 4; side++) {
+            boolean along = side < 2;
+            boolean front = !along && (side == 3) == left;
+            double u = room.x + (side == 3 ? room.width : 0), v = room.z + (side == 1 ? room.depth : 0);
+            for (int i = 0; i < (along ? room.width : room.depth); i++) {
+                double a = u + (along ? i : 0), b = v + (along ? 0 : i);
+                if (Math.abs(a - x) > RANGE || Math.abs(b - z) > RANGE) continue;
+                double w = along ? 1 : .04, d = along ? .04 : 1;
+                boolean open = front && (b == door - 1 || b == door);
+                boolean rib = i % 4 == 0 || i == (along ? room.width : room.depth) - 1;
+                if (!open) {
+                    box(rib ? DARK : wall, a, b, w, d, 0, high);
+                    if (!rib && room.roomData()
+                        .glass(i * 4 / (along ? room.width : room.depth)))
+                        box(GalleryScene.GLASS, a - .025, b - .025, w + .05, d + .05, .6, high - .6);
+                    box(STEEL, a - .04, b - .04, w + .08, d + .08, 0, .18);
+                }
+                box(open ? GOLD : lamp, a - .05, b - .05, w + .1, d + .1, high - .38, high - .24);
             }
         }
     }

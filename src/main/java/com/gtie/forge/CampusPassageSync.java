@@ -43,6 +43,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         SHOW_SPAN };
     static final int PAIR = 38, SHOW_PAIR = 39;
     static final int PAIR_ROUTE = 40, SHOW_PAIR_ROUTE = 41, PIN_PAIR_ROUTE = 42, RESUME_PAIR_ROUTE = 43;
+    static final int PAVING = 44, SHOW_PAVING = 45, PIN_PAVING = 46;
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
@@ -99,6 +100,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         CampusJoint.Report jointReport;
         PlatformDraft.Finish finish;
         CampusSpan.Bill spanBill;
+        boolean paving;
+        CampusPaving.Scan pavingScan;
         Result[] journeys;
         CampusFloorBill floor;
         CampusStorey scan;
@@ -161,6 +164,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.street == street
                 && previous.partner == partner
                 && previous.span == span
+                && previous.paving == paving
                 && previous.joint == joint
                 && previous.whole == whole
                 && previous.destination == destination
@@ -218,17 +222,24 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             r.partner = partner;
             return r;
         }
-        if (id == PAIR || id == SHOW_PAIR) {
-            boolean show = id == SHOW_PAIR;
-            if (in.readableBytes() != (show ? 29 : 27)) return null;
+        boolean paving = id >= PAVING && id <= PIN_PAVING;
+        if (paving || id == PAIR || id == SHOW_PAIR) {
+            boolean show = id == SHOW_PAIR || id == SHOW_PAVING || id == PIN_PAVING;
+            if (in.readableBytes() != (id == PIN_PAVING ? 31 : show ? 29 : 27)) return null;
             int partner = in.readUnsignedByte();
             int branch = show ? in.readUnsignedByte() : 0;
-            if (branch >= CampusFork.Branch.values().length || !CampusFork.Branch.values()[branch].validFor(partner))
-                return null;
+            if (branch >= CampusFork.Branch.values().length) return null;
+            CampusFork.Branch stage = CampusFork.Branch.values()[branch];
+            if (paving ? !stage.validPaving(partner) : !stage.validFor(partner)) return null;
+            int point = id == PIN_PAVING ? in.readUnsignedShort() : -1;
+            if (point >= CampusSpan.LIMIT + CampusPaving.MAX_FLOORS) return null;
             Request r = decode(show ? SHOW_STREET : STREET, in);
             if (r == null || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
             r.partner = partner;
-            r.branch = CampusFork.Branch.values()[branch];
+            if (paving && show && r.sector < 0) return null;
+            r.branch = stage;
+            r.paving = paving;
+            r.point = point;
             return r;
         }
         if (id >= STREET && id <= SHOW_TAIL) {
@@ -415,7 +426,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             }
             if (r.choice >= 0 && bills != null) r.trace = CampusTrace.of(feed, r.choice == 1);
             finish(r, CampusPassage.RESCAN, bills);
-        } else finish(r, verify(player, display, plan, sites, r, r.span ? reviewed : blocked[r.flags & 1]));
+        } else {
+            Result result = verify(player, display, plan, sites, r, r.span ? reviewed : blocked[r.flags & 1]);
+            if (result != null) finish(r, result);
+        }
     }
 
     static Result verify(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
@@ -425,6 +439,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         r.jointReport = null;
         Pos excluded = r.obstacle(previous);
         if (!current(player, display, plan, sites, r)) return CampusPassage.RESCAN;
+        if (r.paving) return paving(player, display, plan, sites, r, previous);
         if (r.destination >= 0) {
             CampusJourney journey = CampusJourney
                 .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
@@ -484,6 +499,34 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             (r.flags & 2) != 0,
             excluded);
         return CampusPassage.inspect(service, pos -> sample(player, pos));
+    }
+
+    // Returning null keeps this request pending for another granted tick. verify() checks
+    // the session, plan and reservations on every visit, including the two repeat pages.
+    private static Result paving(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan,
+        SiteReservations sites, Request r, Request previous) {
+        if (r.prior > 0 && (!r.matches(previous) || previous.reservations == null
+            || !previous.reservations.current(player.getEntityData()))) return CampusPassage.RESCAN;
+        if (r.pavingScan == null) {
+            CampusJourney j = CampusJourney
+                .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
+            CampusSpan span = CampusPaving.design(j, r.flags, r.finish, r.partner);
+            if (span == null) return CampusPassage.RESCAN;
+            span.branch = r.branch;
+            r.pavingScan = new CampusPaving.Scan(span);
+        }
+        CampusSpan span = r.pavingScan.span;
+        span.bill = r.pavingScan.advance(pos -> sample(player, pos));
+        if (span.bill == null) return null;
+        r.pavingScan = null;
+        if (r.prior > 0 && !span.approved(previous.spanBill, r.sector)) return CampusPassage.RESCAN;
+        if (r.point >= 0) {
+            CampusJointPin pin = CampusJointPin.floor(span, r.point);
+            if (pin == null || !span.includes(r.point, r.sector) || !pin.remember(plan, player.getEntityData()))
+                return CampusPassage.RESCAN;
+        }
+        r.spanBill = span.bill;
+        return CampusPassage.RESCAN;
     }
 
     private static boolean current(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan,
@@ -797,11 +840,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && measuredId == serial
             && campus.ready()
             && campus.plan() == span.journey.street.layout.plan
+            && (span.paving == null || scope >= 0)
             && span.next(scope, -1) >= 0;
     }
 
     boolean requestSpan(CampusSpan span, int scope, int start, BooleanSupplier view) {
-        boolean guide = view != null;
+        boolean guide = view != null || start >= 0;
+        if (start >= 0 && view == null && (span == null || span.paving == null)) return false;
         if (span == null || !isValid() || busy() || !campus.ready() || span.journey.street.layout.plan != campus.plan())
             return false;
         if (guide && (!canGuide(span, scope) || start < 0
@@ -868,7 +913,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (scope != null) action = SCOPED_A + this.room;
         else if (this.room >= 0) action = (section == CampusFloorBill.FRONT ? FLOOR_A : SECTION_A) + this.room;
         boolean showSpan = action == SHOW_SPAN;
-        int point = action == PIN_JOINT || action == RESUME_JOINT ? startPad : -1;
+        boolean paving = measuring != null && measuring.paving != null;
+        int point = action == PIN_JOINT || action == RESUME_JOINT || paving && showSpan && currentView == null
+            ? startPad
+            : -1;
         if (measuring != null && measuring.tail) action = showSpan ? SHOW_TAIL : TAIL;
         if (measuring != null && measuring.lower) action = showSpan ? SHOW_STREET : STREET;
         int partner = checkingJoint != null ? checkingJoint.partner
@@ -878,7 +926,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             action = prior > 0 ? currentView == null ? PIN_THROUGH : SHOW_THROUGH
                 : startPad >= 0 ? RESUME_THROUGH : THROUGH;
             if (partner >= 0) action += PAIR_ROUTE - THROUGH;
-        } else if (partner >= 0) action = showSpan ? SHOW_PAIR : PAIR;
+        } else if (paving) action = point >= 0 ? PIN_PAVING : showSpan ? SHOW_PAVING : PAVING;
+        else if (partner >= 0) action = showSpan ? SHOW_PAIR : PAIR;
         syncToServer(action, out -> {
             if (partner >= 0) {
                 out.writeByte(partner);
@@ -948,6 +997,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             BooleanSupplier visible = currentView;
             int expected = serial;
             if (visible == null) {
+                if (span.paving != null && startPad >= 0) {
+                    CampusJointPin pin = span.bill.same(prior) ? CampusJointPin.floor(span, startPad) : null;
+                    if (pin == null) span.bill = CampusSpan.RESCAN;
+                    else campus.lastJoint = pin;
+                }
                 if (span.bill.state == State.CLEAR) {
                     measured = span;
                     measuredId = expected;

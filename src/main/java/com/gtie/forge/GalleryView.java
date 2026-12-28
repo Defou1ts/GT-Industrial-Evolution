@@ -51,6 +51,13 @@ final class GalleryView {
         service.resume(run);
     }
 
+    boolean resumeFloor(CampusSpan floor, CampusJointPin pin) {
+        CampusJourney.Path path = floor.journey.paths[floor.side];
+        open(path.walk, false);
+        ascent = path.rise;
+        return journey.resumeFloor(floor, pin);
+    }
+
     boolean resume(CampusJoint joint, CampusJointPin pin) {
         CampusJourney.Path path = joint.span.journey.paths[joint.span.side];
         open(path.walk, false);

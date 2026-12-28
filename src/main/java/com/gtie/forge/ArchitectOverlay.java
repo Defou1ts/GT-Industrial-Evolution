@@ -315,7 +315,9 @@ public final class ArchitectOverlay {
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = key && !held && mc.currentScreen == null;
             held = key;
-            if (ticks++ % 5 == 0 && !stopped) stopped = !guide.refresh(this::surface);
+            int page = ticks++ % 5;
+            if (!stopped && (page == 0 || guide.paving && page == 1))
+                stopped = !guide.refresh(this::surface, page == 1);
             if (cycle && GuiScreen.isCtrlKeyDown()) {
                 attached = !attached;
                 cycle = false;
@@ -365,9 +367,11 @@ public final class ArchitectOverlay {
             CampusSpan.Pad pad = guide.pads.get(cursor);
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
-            String heading = guide.second >= 0
-                ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
-                : I18n.format(guide.tail ? "gtie.joint.upper" : guide.lower ? "gtie.joint.lower" : "gtie.model.span");
+            String heading = guide.paving ? SpanView.pavingName(guide.branch, guide.first, guide.second, guide.third)
+                : guide.second >= 0
+                    ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
+                    : I18n
+                        .format(guide.tail ? "gtie.joint.upper" : guide.lower ? "gtie.joint.lower" : "gtie.model.span");
             routeLine(
                 heading + "   "
                     + sector

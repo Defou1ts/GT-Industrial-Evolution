@@ -34,12 +34,14 @@ final class CampusSpan {
     final CampusJourney journey;
     volatile Bill bill;
     CampusFork pair;
+    CampusPaving paving;
     Branch branch = Branch.ALL;
 
     boolean includes(int index, int scope) {
         Pad pad = pads.get(index);
         if (!pad.in(scope)) return false;
         if (branch == Branch.ALL) return true;
+        if (paving != null) return branch == Branch.BEFORE ? !pad.shared : paving.includes(index, branch);
         if (branch == Branch.CROSSING || branch == Branch.STREET) {
             return pair != null && pair.joined()
                 && pair.branch(index) != (branch == Branch.CROSSING ? Branch.ROAD : Branch.LINK);
@@ -174,7 +176,14 @@ final class CampusSpan {
         final int stop, height;
         private final byte[] floors;
 
-        private Bill(State state, int stop, int height, byte[] floors) {
+        private final int raw;
+
+        Bill(State state, int stop, int height, byte[] floors) {
+            this(state, stop, height, floors, floors == null ? 0 : floors.length);
+        }
+
+        Bill(State state, int stop, int height, byte[] floors, int raw) {
+            this.raw = raw;
             this.state = state;
             this.stop = stop;
             this.height = height;
@@ -188,13 +197,24 @@ final class CampusSpan {
         boolean same(Bill other) {
             return state == State.CLEAR && other != null
                 && other.state == State.CLEAR
+                && raw == other.raw
                 && Arrays.equals(floors, other.floors);
         }
 
         void write(PacketBuffer out) {
             out.writeByte(state.ordinal());
-            if (state == State.CLEAR) out.writeBytes(floors);
-            else if (stop >= 0) out.writeShort(3 * stop + height);
+            if (state == State.CLEAR) {
+                out.writeBytes(floors, 0, raw);
+                // Two bits for each additional tile. Keep existing street replies byte-for-byte.
+                for (int i = raw; i < floors.length; i += 4) {
+                    int packed = 0;
+                    for (int j = 0; j < 4 && i + j < floors.length; j++) {
+                        int c = floors[i + j];
+                        packed |= (c == Cell.AIR.ordinal() ? 0 : c == Cell.PAVING.ordinal() ? 1 : 2) << (2 * j);
+                    }
+                    out.writeByte(packed);
+                }
+            } else if (stop >= 0) out.writeShort(3 * stop + height);
         }
     }
 
@@ -203,29 +223,47 @@ final class CampusSpan {
     Bill read(PacketBuffer in) {
         if (!in.isReadable()) return RESCAN;
         int state = in.readUnsignedByte();
-        if (state == State.CLEAR.ordinal() && in.readableBytes() == pads.size()) {
+        int raw = paving == null ? pads.size() : paving.walk;
+        if (state == State.CLEAR.ordinal() && in.readableBytes() == raw + (pads.size() - raw + 3) / 4) {
             byte[] cells = new byte[pads.size()];
-            in.readBytes(cells);
-            for (byte c : cells)
+            in.readBytes(cells, 0, raw);
+            for (int i = 0; i < raw; i++) {
+                int c = cells[i];
                 if (c < 0 || c >= TYPES.length || TYPES[c] != Cell.AIR && !CampusJourney.walkable(TYPES[c]))
                     return RESCAN;
-            return new Bill(State.CLEAR, -1, 0, cells);
+            }
+            for (int i = raw; i < cells.length; i += 4) {
+                int packed = in.readUnsignedByte();
+                for (int j = 0; j < 4 && i + j < cells.length; j++, packed >>>= 2) {
+                    int code = packed & 3;
+                    if (code == 3) return RESCAN;
+                    cells[i + j] = (byte) (code == 0 ? Cell.AIR : code == 1 ? Cell.PAVING : Cell.EARTH).ordinal();
+                }
+                if (packed != 0) return RESCAN;
+            }
+            return new Bill(State.CLEAR, -1, 0, cells, raw);
         }
         if ((state == State.GAP.ordinal() || state == State.BLOCKED.ordinal()) && in.readableBytes() == 2) {
             int hit = in.readUnsignedShort();
-            if (hit / 3 < pads.size()) return new Bill(State.values()[state], hit / 3, hit % 3, null);
+            if (hit / 3 < pads.size() && (hit / 3 < raw || hit % 3 == 0))
+                return new Bill(State.values()[state], hit / 3, hit % 3, null);
         }
         return RESCAN;
     }
 
-    // One granted tick, at most 341 * 3 cells plus the optional live machine anchor.
-    Bill inspect(ToIntFunction<Pos> sample) {
+    boolean anchored(ToIntFunction<Pos> sample) {
         CampusService rise = journey.paths[side].rise;
         Machine gt = CampusAscent.anchor(rise);
         if (gt != null) {
             int code = sample.applyAsInt(rise.position(gt));
-            if (!MachineFaces.present(code) || (code & ~1) != (gt.code & ~1)) return RESCAN;
+            return MachineFaces.present(code) && (code & ~1) == (gt.code & ~1);
         }
+        return true;
+    }
+
+    // One granted tick, at most 341 * 3 cells plus the optional live machine anchor.
+    Bill inspect(ToIntFunction<Pos> sample) {
+        if (paving != null || !anchored(sample)) return RESCAN;
         byte[] floors = new byte[pads.size()];
         for (int i = 0; i < pads.size(); i++) {
             Pad pad = pads.get(i);
@@ -268,7 +306,7 @@ final class CampusSpan {
     static final class Guide {
 
         final List<Pad> pads;
-        final boolean lower, tail, joined;
+        final boolean lower, tail, joined, paving;
         private final Bill checked;
         final Branch branch;
         final int first, second, third;
@@ -279,6 +317,7 @@ final class CampusSpan {
         private final int[] neighbors;
 
         Guide(CampusSpan span, int scope, int start) {
+            paving = span.paving != null;
             joined = span.pair != null && span.pair.joined();
             lower = span.lower;
             tail = span.tail;
@@ -319,10 +358,14 @@ final class CampusSpan {
         }
 
         boolean refresh(Function<Pos, Cell> read) {
-            for (int i = 0; i < pads.size(); i++) {
+            return refresh(read, false);
+        }
+
+        boolean refresh(Function<Pos, Cell> read, boolean rooms) {
+            for (int i = rooms ? checked.raw : 0; i < (rooms ? pads.size() : checked.raw); i++) {
                 Pad pad = pads.get(i);
                 Cell floor = read.apply(pad.pos);
-                if (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR) return false;
+                if (!rooms && (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR)) return false;
                 if (checked.missing(i) && selected.get(i)) {
                     if (floor == pad.target) gaps.clear(i);
                     else if (floor != Cell.AIR || !gaps.get(i)) return false;
