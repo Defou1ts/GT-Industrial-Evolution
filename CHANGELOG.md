@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Resume a construction phase](docs/demo-ru.md#закладка-этапа) from the atlas with both the gallery target and the selected workshop wall. Locate an obstruction on the lower floor before resuming work upstairs. Update client and server together.
 - [From workshops to the gallery](docs/demo-ru.md#от-залов-до-галереи) checks selected halls and the upper route together. Count the landing once, locate a fault or guide a stage, and return to the same wall position. Update both client and server.
 - [Grouped workshop bills](docs/demo-ru.md#смета-нескольких-залов) combine walls and roofs for any subset of connected halls. Split materials by phase, jump to a hall's first gap and reopen the group at a saved position. Update client and server together.
 - [Workshop walls and roofs](docs/demo-ru.md#стены-и-крыша-зала) join one hall to the street and floor bill. Inspect a course or skylight, save a gap, then recheck and guide its sector at 1:1.
