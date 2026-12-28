@@ -250,7 +250,10 @@ final class JointView {
             206,
             174,
             96,
-            () -> label(joint.through ? joint.whole ? "full" : "second" : joint.whole ? "local" : "full") + " >",
+            () -> label(
+                joint.through ? joint.whole ? "full" : joint.separateStreet ? "upper" : "second"
+                    : joint.whole ? "local" : "full")
+                + " >",
             this::idle,
             () -> joint.through && !joint.whole ? continueWalk.test(joint)
                 : show(joint.span, joint.through || !joint.whole),

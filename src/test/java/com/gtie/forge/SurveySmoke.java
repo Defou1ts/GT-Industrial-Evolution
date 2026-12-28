@@ -391,11 +391,13 @@ final class SurveySmoke {
             lower != null && lower.street && through != null && through.whole && through.street,
             "street and through requests");
         SurveyUI.Selection lanes = new SurveyUI.Selection(player);
-        lanes.first = source.first;
-        lanes.last = new Pos(host.dimension, x + 10, y + 3, z + 18);
+        // Finish on the near edge so the no-tracking test reaches the live read.
+        lanes.first = new Pos(host.dimension, x + 10, y, z - 1);
+        lanes.last = new Pos(host.dimension, x - 1, y + 3, z + 18);
         Survey streets = Survey.begin(lanes.first, lanes.last)
             .sample(pos -> Survey.sample(player, pos), 960);
         SurveyUI.Display doors = new SurveyUI.Display(player, streets, lanes);
+        require(CampusSync.authorized(player, doors), "paired street survey in reach");
         PacketBuffer two = new PacketBuffer(Unpooled.buffer());
         two.writeByte(5);
         two.writeBytes(trip, 0, 26);

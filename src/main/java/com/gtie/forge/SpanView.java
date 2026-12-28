@@ -326,7 +326,7 @@ final class SpanView {
             193,
             98,
             () -> span.pair != null ? label("pairRoute") + " >"
-                : JointView.label(span.tail ? "first" : span.lower ? "through" : "joint") + " >",
+                : JointView.label(span.tail ? third ? "joint" : "first" : span.lower ? "through" : "joint") + " >",
             this::idle,
             () -> span.lower || span.tail ? joint.show(
                 CampusSpan.design(span.journey, span.side, span.finish),

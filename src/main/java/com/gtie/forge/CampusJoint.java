@@ -116,7 +116,6 @@ final class CampusJoint {
             // Keep the door first. Shared landing tiles retain the stricter flight and ring rules.
             Map<Pos, Point> route = new LinkedHashMap<>();
             for (Pad pad : street.pads) {
-                if (separate && !pad.shared) continue;
                 Point existing = unique.get(pad.pos);
                 if (pad.shared) {
                     if (existing == null || existing.target != pad.target
@@ -125,6 +124,15 @@ final class CampusJoint {
                     route.put(pad.pos, existing);
                 } else {
                     if (existing != null) return null;
+                    if (separate) {
+                        // Splitting the bills must not hide a collision with this flight.
+                        for (int dy = 1; dy <= 2; dy++) {
+                            Point above = unique.get(pad.at(dy));
+                            if (above != null && (above.target != Cell.AIR || above.conflict != Issue.HEIGHT))
+                                return null;
+                        }
+                        continue;
+                    }
                     route.put(pad.pos, new Point(pad.pos, pad.target, Issue.CLEAR));
                 }
                 for (int dy = 1; dy <= 2; dy++) route.put(pad.at(dy), new Point(pad.at(dy), Cell.AIR, Issue.HEIGHT));
