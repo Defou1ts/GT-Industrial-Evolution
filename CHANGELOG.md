@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Room and shaft](docs/demo-ru.md#общая-смета-зала) now share a bill for the main deck, entrance, street facade and one utility route. Inspect a sector, follow a course at 1:1 and aim at a support to see the material still needed. Manual progress stays local until the server checks again.
 - [Resume a shaft route](docs/demo-ru.md#продолжить-трассу-по-секторам) from a fresh survey after restart. Jump between unfinished sectors, check installed and missing parts by phase, and project a sector or an individual phase. The entire route and spare still have to pass.
 - [MV buffer to machine](docs/demo-ru.md#от-буфера-mv-до-стояка) compares two overhead bends, checks the spare column and shows nominal copper loss. Swap approaches independently of the hatch run and isolate the supply in the manual guide. Inspect both ends of each open contact, even with every segment in place. Actual power remains unverified. Update both sides together. [Checks](docs/qa.md#d06-mv-supply).
 - [Shaft to machine](docs/demo-ru.md#от-шахты-до-станка) compares two approaches to a hatch, checks a separate empty lane and steps through corners and chunk boundaries. Project nearby missing parts at 1:1 after a fresh server check. Ctrl+H isolates each unfinished phase with its own count. Manual placement only. Update both sides together. [Evidence](docs/qa.md#d06-shaft-routes).
