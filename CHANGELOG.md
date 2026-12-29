@@ -1,6 +1,8 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- Open [the MV route](docs/demo-ru.md#медь-без-мэ) directly from the workshop bill. Jump to a chunk boundary, follow gaps in a cable phase and recheck either the selected sector or the original bill.
+- [Reserve a sector temporarily](docs/demo-ru.md#обход-на-эскизе) on the tray maps. Inspect conflicts, compare both bends across three designs in one table and see which rooms lose their connection.
 - [Inspect wiring by sector](docs/demo-ru.md#проводка-по-секциям) from the workshop ME bill. Follow individual segments across floors and chunks, skip installed cable and open a fresh MV or ME bill for the selected sector. Projection remains a separate action.
 - Compare shared tray lengths, room coverage and two bend orders for three [9×9 drafts](docs/demo-ru.md#лотки-трёх-вариантов). Both maps flag conflicts and show how much still needs surveying.
 - [Resurvey the same corners](docs/demo-ru.md#повторная-съёмка-и-порты) from a workshop ME bill. Return to the chosen sector or the whole run, even without a bookmark. Locate the MV machine, buffer and Drive on the 16×16 inset. Follow MV and ME routes across the 9×9 map and jump to their floor slices. Update both client and server.
