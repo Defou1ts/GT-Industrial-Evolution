@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Review a finish beside its neighbour](docs/demo-ru.md#проверка-отделки-в-разрезе) before applying it. Rotate the cutaway, inspect both entrances and the chunk boundary, look in from either doorway and compare planned ledge materials by sector.
 - [Reuse a finish](docs/demo-ru.md#отделка-нескольких-комнат) across rooms and floors. Find rooms with different settings or the same door upstairs. Preview, confirm and undo each change separately.
 - [Copy a room’s finish](docs/demo-ru.md#копия-отделки) to another existing room, including on a different floor. Compare the view from its door, choose which of six settings to keep and undo back to the source. Pinned rooms can serve as examples.
 - [Find a room by floor and door](docs/demo-ru.md#комнаты-по-этажам) even under a gallery. Pick its footprint, compare interiors upstairs and downstairs, open that room in the editor or preview an exchange with the exact room you chose.
