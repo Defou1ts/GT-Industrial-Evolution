@@ -123,7 +123,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     boolean resume(CampusPowerPin pin) {
-        if (pin == null || pin != sync.lastPower) return false;
+        if (pin == null || pin != sync.lastPower && (sync.lastMe == null || pin != sync.lastMe.address)) return false;
         CampusService street = reopen(pin.trace.bay, pin.trace.slot, pin.trace.floor);
         if (street == null) return false;
         CampusJoint joint = pin.reopen(street);

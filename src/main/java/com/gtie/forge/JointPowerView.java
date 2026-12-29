@@ -1,6 +1,5 @@
 package com.gtie.forge;
 
-import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.client.resources.I18n;
@@ -99,6 +98,16 @@ final class JointPowerView {
     }
 
     boolean restore(CampusPowerPin saved) {
+        CampusMePin glass = host.passage()
+            .lastMe();
+        if (glass != null && saved == glass.address) {
+            CampusFeed power = CampusPowerStage.reopen(joint, saved.trace);
+            if (power == null || !me.restore(joint, power, glass)) return false;
+            run = power;
+            sector = -1;
+            phase = Phase.ALL;
+            return true;
+        }
         if (!request()) return false;
         sector = saved.sector;
         phase = saved.phase;
@@ -118,9 +127,7 @@ final class JointPowerView {
             compared = pin;
             comparedRun = run;
             comparedEast = run.focusEast;
-            CampusTrace address = CampusTrace.of(run, comparedEast);
-            sameAddress = address != null && Arrays.equals(address.encode(), pin.trace.encode())
-                && pin.wall.pavingIndex(joint.approach) == joint.returnPad;
+            sameAddress = pin.matches(joint, run);
         }
         return sameAddress;
     }

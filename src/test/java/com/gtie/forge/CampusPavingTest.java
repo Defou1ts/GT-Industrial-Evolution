@@ -237,8 +237,13 @@ public final class CampusPavingTest {
         boolean link = action >= CampusPassageSync.LINK;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
-            if (action >= CampusPassageSync.HALL_ME) {
+            boolean pinMe = action == CampusPassageSync.PIN_ME_A || action == CampusPassageSync.PIN_ME_B;
+            if (pinMe) {
+                buf.writeByte(phase);
                 buf.writeShort(pad);
+            }
+            if (action >= CampusPassageSync.HALL_ME) {
+                buf.writeShort(pinMe ? 0 : pad);
                 buf.writeByte(sector);
             }
             if (action == CampusPassageSync.PIN_POWER_A || action == CampusPassageSync.PIN_POWER_B) {
@@ -579,6 +584,29 @@ public final class CampusPavingTest {
             CampusPowerStage.writeBills(out, price.meBills);
             assertTrue(CampusPowerStage.readPair(out, line));
             assertEquals(line.west.cells.size() - 2, line.sheet().total.needed[0]);
+            java.util.Set<Integer> order = new java.util.LinkedHashSet<>();
+            CampusPlan map = line.service.layout.plan;
+            for (Pos p : line.west.cells) order.add(map.sector(p.x, p.z));
+            assertEquals(new java.util.ArrayList<>(order), line.sheet().order);
+            assertEquals(1, line.sheet().sectors[map.sector(installed.x, installed.z)].installed[0]);
+            assertEquals(1, line.sheet().sectors[map.sector(head.x, head.z)].installed[0]);
+            CampusRunSheet installedSheet = line.sheet();
+            Request empty = glass(quote, address, 20);
+            empty.reviewPower(link, null, read);
+            empty.reviewMe(null, read);
+            CampusPowerStage.writeBills(out, empty.meBills);
+            assertTrue(CampusPowerStage.readPair(out, line));
+            CampusRunSheet bare = line.sheet();
+            int count = line.west.cells.size();
+            assertEquals(count + ">" + (count - 2), installedSheet.balance(bare, -1));
+            assertEquals((count - 2) + ">" + count, bare.balance(installedSheet, -1));
+            int end = map.sector(head.x, head.z);
+            assertEquals(
+                bare.sectors[end].needed[0] + ">" + installedSheet.sectors[end].needed[0],
+                installedSheet.balance(bare, end));
+            assertEquals(Integer.toString(count), bare.balance(null, -1));
+            CampusPowerStage.writeBills(out, price.meBills);
+            assertTrue(CampusPowerStage.readPair(out, line));
             Request show = glass(guide, address, 20);
             show.reviewPower(link, price, paid);
             show.reviewMe(price, paid);
@@ -644,6 +672,87 @@ public final class CampusPavingTest {
                 }
                 assertEquals(head, prev);
             }
+        }
+    }
+
+    private static void checkGlassPin(CampusJoint link, int address, Pos drive, ToIntFunction<Pos> read,
+        NBTTagCompound owner, int pad) {
+        CampusService street = link.span.journey.street;
+        CampusPlan plan = street.layout.plan;
+        int action = CampusPassageSync.PIN_ME_A;
+        assertNull(CampusMePin.read(plan, owner));
+        for (int delta : new int[] { -1, 1 })
+            assertNull(packet(action, address, Branch.HALL_FOUR, 20, 5, delta, 1, 15, pad, 49));
+        assertNull(packet(action, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, 81));
+        assertNull(packet(action, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, 65535, 49));
+        Request price = glass(CampusPassageSync.HALL_ME, address, 20);
+        price.reviewPower(link, null, read);
+        price.reviewMe(null, read);
+        Request save = packet(action, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, 49);
+        assertTrue(save.matches(price));
+        save.reviewPower(link, price, read);
+        save.reviewMe(price, read);
+        assertNotNull(save.savedMe);
+        assertNull(save.approvedMe);
+        assertNull(save.savedPower);
+        assertSame(link.report, save.jointReport);
+        assertFalse(save.savedMe.remember(plan, new NBTTagCompound()));
+        assertTrue(save.savedMe.remember(plan, owner));
+        CampusMePin pin = CampusMePin.read(plan, owner);
+        assertNotNull(pin);
+        assertEquals(49, pin.address.sector);
+        assertNull(CampusMePin.read(START, owner));
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        try {
+            pin.write(data);
+            assertEquals(116, data.readableBytes());
+            assertNotNull(CampusMePin.decode(plan, CampusJointPin.readWords(data, CampusMePin.WORDS)));
+        } finally {
+            data.release();
+        }
+        assertNull(CampusMePin.decode(plan, new int[28]));
+        for (int offset = 1; offset <= 4; offset++) {
+            int[] bad = pin.encode();
+            bad[bad.length - offset] = -1;
+            assertNull(CampusMePin.decode(plan, bad));
+        }
+        CampusJoint reopened = pin.address.reopen(street);
+        CampusFeed power = CampusPowerStage.reopen(reopened, pin.address.trace);
+        assertNull(reopened.report);
+        assertTrue(power.focusEast);
+        CampusFeed route = pin.reopen(reopened, power);
+        assertNotNull(route);
+        assertEquals(drive, street.position(route.target));
+        assertEquals(5, route.room.number);
+        assertFalse(route.focusEast);
+        assertTrue(pin.matches(reopened, power, route, 49));
+        assertNull(route.sheet());
+        route.focus(true, false);
+        assertFalse(pin.matches(reopened, power, route, 49));
+        CampusService.Machine original = street.ports.remove(0);
+        try {
+            assertNull(pin.reopen(reopened, power));
+            street.ports.add(0, new CampusService.Machine(original.x, original.z, GalleryRoute.DRIVE + 1));
+            assertNull(pin.reopen(reopened, power));
+            street.ports.add(1, original);
+            assertEquals(1, pin.reopen(reopened, power).port);
+        } finally {
+            street.ports.remove(original);
+            if (!street.ports.isEmpty() && street.ports.get(0).code == GalleryRoute.DRIVE + 1) street.ports.remove(0);
+            street.ports.add(0, original);
+        }
+        byte[] paid = price.meBills[0].pieces.clone();
+        for (int i = 0; i < paid.length; i++) {
+            Pos p = route.west.cells.get(i);
+            if (plan.sector(p.x, p.z) == 49) paid[i] = 1;
+        }
+        assertNull(CampusMePin.accepted(link, power, route, false, paid, 49));
+        for (int sector : new int[] { 0, 49 }) {
+            Request denied = packet(action, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, sector);
+            denied.reviewPower(link, price, read);
+            denied.reviewMe(price, p -> sector == 49 && p.equals(drive) ? Cell.UNKNOWN.ordinal() : read.applyAsInt(p));
+            assertNull(denied.savedMe);
+            assertNull(denied.jointReport);
         }
     }
 
@@ -732,6 +841,8 @@ public final class CampusPavingTest {
         CampusPowerPin saved = CampusPowerPin.read(plan, owner);
         assertNotNull(saved);
         assertSame(supply, saved.phase);
+        checkGlassPin(link, address, drive, read, owner, pad);
+        assertSame(supply, CampusPowerPin.read(plan, owner).phase);
         assertEquals(49, saved.sector);
         assertNull(CampusPowerPin.read(START, owner));
         assertNull(CampusTrace.read(plan, owner));

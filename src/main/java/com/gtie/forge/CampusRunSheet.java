@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import net.minecraft.network.PacketBuffer;
 
@@ -13,6 +15,7 @@ import com.gtie.forge.CampusProjection.Phase;
 final class CampusRunSheet {
 
     final Bill bill;
+    final List<Integer> order = new ArrayList<>();
     final Tally[] sectors = new Tally[CampusPlan.COUNT];
     final Tally total = new Tally();
 
@@ -66,12 +69,23 @@ final class CampusRunSheet {
             Pos p = branch.cells.get(i);
             int sector = plan.sector(p.x, p.z);
             if (sector < 0) return null;
-            if (sheet.sectors[sector] == null) sheet.sectors[sector] = new Tally();
+            if (sheet.sectors[sector] == null) {
+                sheet.sectors[sector] = new Tally();
+                sheet.order.add(sector);
+            }
             Phase phase = branch.phase(i);
             sheet.sectors[sector].add(phase, gap, i);
             sheet.total.add(phase, gap, i);
         }
         return bits == 0 && sheet.total.installed[Phase.ALL.ordinal()] == bill.installed ? sheet : null;
+    }
+
+    String balance(CampusRunSheet before, int sector) {
+        Tally now = sector < 0 ? total : sectors[sector];
+        if (now == null) return "?";
+        Tally old = before == null ? null : sector < 0 ? before.total : before.sectors[sector];
+        int count = now.needed[0];
+        return old == null || old.needed[0] == count ? Integer.toString(count) : old.needed[0] + ">" + count;
     }
 
     // Order sectors by their first gap. A route may revisit a sector at another height.

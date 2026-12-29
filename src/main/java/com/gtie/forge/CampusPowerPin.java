@@ -42,11 +42,14 @@ final class CampusPowerPin {
             Pos pos = branch.cells.get(i);
             if (confirmed[i] != 0 || plan.sector(pos.x, pos.z) != sector
                 || phase != Phase.ALL && branch.phase(i) != phase) continue;
-            CampusJointPin wall = CampusJointPin.pad(joint.approach, joint.returnPad);
-            CampusTrace trace = CampusTrace.of(run, second);
-            return create(trace, wall, sector, phase.ordinal());
+            return address(joint, run, second, sector, phase);
         }
         return null;
+    }
+
+    static CampusPowerPin address(CampusJoint joint, CampusFeed run, boolean second, int sector, Phase phase) {
+        CampusJointPin wall = CampusJointPin.pad(joint.approach, joint.returnPad);
+        return create(CampusTrace.of(run, second), wall, sector, phase.ordinal());
     }
 
     private static CampusPowerPin create(CampusTrace trace, CampusJointPin wall, int sector, int phase) {
@@ -91,6 +94,14 @@ final class CampusPowerPin {
 
     void write(PacketBuffer out) {
         for (int n : encode()) out.writeInt(n);
+    }
+
+    // Reopening has no bill yet. Match the geometric pad without creating a new pin.
+    boolean matches(CampusJoint joint, CampusFeed run) {
+        CampusTrace current = CampusTrace.of(run, run.focusEast);
+        return current != null && Arrays.equals(current.encode(), trace.encode())
+            && joint.returnPad >= 0
+            && wall.pavingIndex(joint.approach) == joint.returnPad;
     }
 
     CampusJoint reopen(CampusService street) {

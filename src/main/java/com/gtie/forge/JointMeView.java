@@ -21,7 +21,13 @@ final class JointMeView {
     private CampusModelView host;
     private CampusJoint joint;
     private CampusFeed mv, line;
-    private int sector = -1;
+    private static final int ROWS = 5;
+    private int sector = -1, page = -1;
+    private CampusRunSheet previous;
+    private CampusMePin checkedPin;
+    private CampusFeed checkedLine;
+    private int checkedSector;
+    private boolean checkedBend, matches;
 
     private static String model(String key) {
         return I18n.format("gtie.model." + key);
@@ -32,6 +38,9 @@ final class JointMeView {
     }
 
     void close() {
+        page = -1;
+        previous = null;
+        checkedLine = null;
         line = null;
         mv = null;
         joint = null;
@@ -56,13 +65,31 @@ final class JointMeView {
         return price(0, port, street.floor <= 252 && CampusHallCable.top(street.ports.get(port).code), false);
     }
 
+    boolean restore(CampusJoint link, CampusFeed power, CampusMePin pin) {
+        if (!idle()) return false;
+        CampusFeed next = pin.reopen(link, power);
+        if (next == null || !host.passage()
+            .requestMe(link, power, next, pin.address.sector, null)) return false;
+        joint = link;
+        mv = power;
+        line = next;
+        sector = pin.address.sector;
+        page = -1;
+        return true;
+    }
+
     private boolean price(int hall, int port, boolean upper, boolean deep) {
         if (!idle()) return false;
         CampusFeed next = new CampusHallCable(hall, port, upper, deep, mv.focusEast).resolve(joint);
+        boolean refresh = line != null && next != null && line.hallCable.same(next.hallCable);
+        int keep = refresh ? sector : -1;
+        CampusRunSheet before = refresh && quoted() ? line.sheet() : null;
         if (next == null || !host.passage()
-            .requestMe(joint, mv, next, -1, null)) return false;
+            .requestMe(joint, mv, next, keep, null)) return false;
         next.focus(line != null && line.focusEast, false);
-        sector = -1;
+        previous = before;
+        sector = keep;
+        page = -1;
         line = next;
         return true;
     }
@@ -78,9 +105,39 @@ final class JointMeView {
             y == 94 ? !c.deep : c.deep);
     }
 
+    // A previous quote is display-only and belongs to exactly this hall, Drive, height and bend.
+    private String balance(int scope) {
+        CampusRunSheet now = line.sheet();
+        return now.balance(previous, scope);
+    }
+
+    private int needed() {
+        CampusRunSheet sheet = line.sheet();
+        return sector < 0 || sheet == null || sheet.sectors[sector] == null ? 0 : sheet.sectors[sector].needed[0];
+    }
+
+    private boolean saved() {
+        CampusMePin pin = host.passage()
+            .lastMe();
+        if (pin == null || sector < 0) return false;
+        if (checkedPin != pin || checkedLine != line || checkedBend != line.focusEast || checkedSector != sector) {
+            checkedPin = pin;
+            checkedLine = line;
+            checkedBend = line.focusEast;
+            checkedSector = sector;
+            matches = pin.matches(joint, mv, line, sector);
+        }
+        return matches;
+    }
+
+    private boolean canPin() {
+        return sector >= 0 && ready() && joint.returnPad >= 0 && !saved();
+    }
+
     private boolean ready() {
-        return quoted() && host.passage()
-            .canMe(joint, mv, line);
+        return quoted() && (sector < 0 || needed() > 0)
+            && host.passage()
+                .canMe(joint, mv, line);
     }
 
     private boolean project() {
@@ -134,8 +191,65 @@ final class JointMeView {
         return y != 114 || CampusHallCable.next(line.service, line.port) != line.port;
     }
 
+    private boolean sheetOpen() {
+        return quoted() && line.sheet() != null;
+    }
+
+    private int at(int row) {
+        int index = page * ROWS + row;
+        if (page < 0 || !sheetOpen() || index >= line.sheet().order.size()) return -1;
+        return line.sheet().order.get(index);
+    }
+
+    private boolean pick(int row) {
+        int number = at(row);
+        if (number < 0) return false;
+        sector = number;
+        line.focusGap(number, CampusProjection.Phase.ALL);
+        page = -1;
+        return true;
+    }
+
+    private void sections(ModularPanel panel) {
+        for (int i = 0; i < ROWS; i++) {
+            int row = i;
+            host.viewButton(
+                panel,
+                6,
+                60 + 19 * i,
+                60,
+                () -> (sector == at(row) ? "> " : "") + CampusPlan.label(at(row)),
+                this::sheetOpen,
+                () -> pick(row),
+                () -> at(row) >= 0);
+        }
+        host.viewButton(panel, 6, 174, 96, () -> {
+            if (page < 0 || !sheetOpen()) return model("meSectors");
+            int count = (line.sheet().order.size() + ROWS - 1) / ROWS;
+            return page + 1 < count ? (page + 2) + " / " + count + " >" : JointView.label("total");
+        }, this::sheetOpen, () -> {
+            if (!sheetOpen()) return false;
+            page = (page + 1) * ROWS < line.sheet().order.size() ? page + 1 : -1;
+            return true;
+        }, this::open);
+        host.viewButton(
+            panel,
+            104,
+            174,
+            98,
+            () -> JointView.label(
+                saved() ? "saved"
+                    : host.passage()
+                        .lastMe() == null ? "pin" : "replace"),
+            this::canPin,
+            () -> canPin() && host.passage()
+                .requestMe(joint, mv, line, sector, true, null),
+            () -> open() && sector >= 0 && page < 0);
+    }
+
     void attach(CampusModelView modelView, ModularPanel panel, BooleanSupplier back) {
         host = modelView;
+        sections(panel);
         host.viewButton(panel, 206, 34, 96, () -> "< MV", this::idle, () -> {
             if (!back.getAsBoolean()) return false;
             close();
@@ -146,6 +260,8 @@ final class JointMeView {
         host.viewButton(panel, 206, 154, 96, () -> line.focusEast ? "A  X>Z" : "B  Z>X", this::quoted, () -> {
             if (!quoted()) return false;
             sector = -1;
+            page = -1;
+            previous = null;
             line.focusFirst(!line.focusEast);
             return true;
         }, this::open);
@@ -153,6 +269,7 @@ final class JointMeView {
             if (!quoted()) return false;
             line.focusFirst(line.focusEast);
             sector = -1;
+            page = -1;
             return true;
         }, this::open);
         host.viewButton(panel, 104, 193, 98, () -> {
@@ -162,6 +279,7 @@ final class JointMeView {
             int next = nextSector();
             if (next < 0 || !line.focusGap(next, CampusProjection.Phase.ALL)) return false;
             sector = next;
+            page = -1;
             return true;
         }, this::open);
         host.viewButton(
@@ -214,21 +332,33 @@ final class JointMeView {
         Scada.text("ME", 3, 36, Scada.INCOMING);
         Scada.alignRight(Scada.fit(model("mvInstalled"), 75), 138, 36, Scada.MUTED);
         Scada.alignRight(Scada.fit(model("mvMissing"), 50), 193, 36, Scada.ACTION);
-        row(false, 51);
-        row(true, 80);
-        GuiDraw.drawRect(3, 106, 190, 1, Scada.RULE);
-        int walk = joint.report.remaining(), copper = mv.sheet().total.needed[0];
-        Scada.text(Scada.fit(JointView.label("walk") + "  " + walk, 114), 3, 114, Scada.TEXT);
-        Scada.alignRight("Cu 1×  " + copper, 193, 114, Scada.TEXT);
-        if (line.sheet() != null) {
-            int glass = line.sheet().total.needed[0];
-            Scada.text("ME " + (line.focusEast ? "B" : "A") + "  +" + glass, 3, 130, Scada.ACTION);
-            Scada
-                .alignRight(Scada.fit(model("feedCost") + "  " + (walk + copper + glass), 101), 193, 130, Scada.ACTION);
+        if (page >= 0 && sheetOpen()) {
+            for (int i = 0; i < ROWS && at(i) >= 0; i++) {
+                CampusRunSheet.Tally tally = line.sheet().sectors[at(i)];
+                int y = 51 + 19 * i;
+                Scada.alignRight(Integer.toString(tally.installed[0]), 138, y, Scada.MUTED);
+                Scada.alignRight(balance(at(i)), 193, y, Scada.ACTION);
+            }
+        } else {
+            row(false, 49);
+            row(true, 74);
+            GuiDraw.drawRect(3, 97, 190, 1, Scada.RULE);
+            int walk = joint.report.remaining(), copper = mv.sheet().total.needed[0];
+            Scada.text(Scada.fit(JointView.label("walk") + "  " + walk, 114), 3, 102, Scada.TEXT);
+            Scada.alignRight("Cu 1×  " + copper, 193, 102, Scada.TEXT);
+            if (line.sheet() != null) {
+                int glass = line.sheet().total.needed[0];
+                Scada.text("ME " + (line.focusEast ? "B" : "A") + "  +" + balance(-1), 3, 115, Scada.ACTION);
+                Scada.alignRight(
+                    Scada.fit(model("feedCost") + "  " + (walk + copper + glass), 101),
+                    193,
+                    115,
+                    Scada.ACTION);
+            }
+            Scada.text(Scada.fit(model("meStub"), 192), 3, 128, Scada.MUTED);
         }
-        Scada.text(Scada.fit(model("meStub"), 192), 3, 145, Scada.MUTED);
         if (sector >= 0 && line.sheet() != null)
-            Scada.alignRight(CampusPlan.label(sector) + " × " + line.sectorNeed(), 193, 162, Scada.ACTION);
-        Scada.text(Scada.fit(I18n.format("gtie.cable.unverified"), sector >= 0 ? 128 : 192), 3, 162, Scada.WARN);
+            Scada.alignRight(CampusPlan.label(sector) + " × " + balance(sector), 193, 145, Scada.ACTION);
+        Scada.text(Scada.fit(I18n.format("gtie.cable.unverified"), sector >= 0 ? 118 : 192), 3, 145, Scada.WARN);
     }
 }

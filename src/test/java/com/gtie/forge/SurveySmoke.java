@@ -480,6 +480,14 @@ final class SurveySmoke {
         CampusPassageSync.Request supplyPin = CampusPassageSync.decode(CampusPassageSync.PIN_POWER_B, bookmark);
         require(supplyPin != null && supplyPin.powerSector == 49 && supplyPin.matches(supplyStage), "MV workshop save");
         bookmark.release();
+        PacketBuffer meSave = new PacketBuffer(Unpooled.buffer());
+        meSave.writeByte(49);
+        meSave.writeShort(517);
+        new CampusHallCable(3, 0, true, false, true).write(meSave);
+        meSave.writeBytes(powered, 0, powered.writerIndex());
+        CampusPassageSync.Request pinMe = CampusPassageSync.decode(CampusPassageSync.PIN_ME_A, meSave);
+        require(pinMe != null && pinMe.powerSector == 49 && pinMe.matches(passive), "ME workshop save");
+        meSave.release();
         powered.release();
         shellPacket.release();
         two.release();
@@ -529,6 +537,8 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, pinMe, passive);
+        require(pinMe.savedMe == null && pinMe.pavingScan == null && pinMe.meBills == null, "ME pin denied");
         CampusPassageSync.verify(visitor, doors, plan, sites, supplyPin, supplyStage);
         require(
             supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,
@@ -643,6 +653,8 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery permission");
+        CampusPassageSync.verify(player, doors, plan, sites, pinMe, passive);
+        require(pinMe.savedMe == null && pinMe.pavingScan == null && pinMe.meBills == null, "ME pin denied");
         CampusPassageSync.verify(player, doors, plan, sites, supplyPin, supplyStage);
         require(
             supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,
@@ -728,6 +740,8 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery revision");
+        CampusPassageSync.verify(player, doors, plan, sites, pinMe, passive);
+        require(pinMe.savedMe == null && pinMe.pavingScan == null && pinMe.meBills == null, "ME pin denied");
         CampusPassageSync.verify(player, doors, plan, sites, supplyPin, supplyStage);
         require(
             supplyPin.savedPower == null && supplyPin.pavingScan == null && supplyPin.quotes == null,

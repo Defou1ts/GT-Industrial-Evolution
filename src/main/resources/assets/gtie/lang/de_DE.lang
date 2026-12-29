@@ -733,6 +733,7 @@ gtie.model.noRun=Kein Ergebnis
 gtie.model.driveAbove=Von oben
 gtie.model.driveBelow=Von unten
 gtie.model.meStub=Anschluss unter Halle · ohne Quelle
+gtie.model.meSectors=ME-Abschnitte
 gtie.model.meBranch=ME-Kabel
 gtie.model.meScan=Port scannen
 gtie.model.itemBranch=Itemrohr

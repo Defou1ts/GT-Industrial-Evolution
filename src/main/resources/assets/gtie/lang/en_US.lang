@@ -733,6 +733,7 @@ gtie.model.noRun=No quote
 gtie.model.driveAbove=From above
 gtie.model.driveBelow=From below
 gtie.model.meStub=Stub under hall · no source
+gtie.model.meSectors=ME sections
 gtie.model.meBranch=ME cable
 gtie.model.meScan=Scan port
 gtie.model.itemBranch=Item pipe
