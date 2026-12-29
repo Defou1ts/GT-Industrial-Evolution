@@ -1,6 +1,9 @@
 package com.gtie.forge;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import java.util.function.Predicate;
 
 import net.minecraft.network.PacketBuffer;
@@ -20,6 +23,12 @@ final class CampusRooms {
     private static final int SHAPE_TAG = 0x2000, SHAPE_SHIFT = 9, SHAPE_BITS = 15 << SHAPE_SHIFT;
     static final int MAX_BYTES = 1 + LIMIT * (3 + 7 * CAPACITY);
     static final CampusRooms EMPTY = new CampusRooms(new Bay[0]);
+
+    enum CopyDoor {
+        DEFAULT,
+        X,
+        Z
+    }
 
     enum Action {
         WEST,
@@ -431,9 +440,9 @@ final class CampusRooms {
         private String geometryConflict(int slot, Room next) {
             Room old = room(slot);
             String error = conflict(next, old);
-            if (error != null || template == CampusStyle.HYBRID) return error;
-            Room lane = template.door(next, slot)
-                .lane(q, curb());
+            if (error != null || !next.pinned() && template == CampusStyle.HYBRID) return error;
+            Room door = next.pinned() ? next : template.door(next, slot);
+            Room lane = door.lane(q, curb());
             return lane == null || conflict(lane, old) != null ? "path" : null;
         }
 
@@ -478,6 +487,28 @@ final class CampusRooms {
             if (lane == null || conflict(lane, rooms[slot]) != null) return new Change("path");
             Change next = decorate(slot, door);
             return clear.test(next.bay) ? next : new Change("guard");
+        }
+
+        // At most 17 x 17 origins in one parcel. Preserve the old nearest-first order, including Z/X ties.
+        List<Bay> copies(int slot, int turns, CopyDoor door, Predicate<Bay> clear) {
+            List<Bay> result = new ArrayList<>();
+            Room old = room(slot);
+            if (old == null || size() == CAPACITY) return result;
+            Room shape = old;
+            for (int i = 0; i < (turns & 3); i++) shape = shape.transform(Action.TURN);
+            int w = shape.w, d = shape.d;
+            for (int z = 0; z + d <= 20; z++) for (int x = 0; x + w <= 20; x++) {
+                int access = door == CopyDoor.X ? z + d / 2 : door == CopyDoor.Z ? 20 + x + w / 2 : 0;
+                Room candidate = new Room(x, z, w, d, shape.pose, access, old.finish, old.panes, old.trim);
+                if (geometryConflict(size(), candidate) != null) continue;
+                Bay bay = replacing(size(), candidate);
+                if (clear.test(bay)) result.add(bay);
+            }
+            result.sort(Comparator.comparingInt(b -> {
+                Room r = b.room(size());
+                return Math.abs(r.x - old.x) + Math.abs(r.z - old.z);
+            }));
+            return result;
         }
 
         Change edit(int slot, Action action) {
@@ -528,18 +559,8 @@ final class CampusRooms {
             }
             if (action == Action.COPY) {
                 if (size() == CAPACITY) return new Change("full");
-                Room best = null;
-                int distance = Integer.MAX_VALUE;
-                for (int z = 0; z + old.d <= 20; z++) for (int x = 0; x + old.w <= 20; x++) {
-                    Room candidate = new Room(x, z, old.w, old.d, old.pose, 0, old.finish, old.panes, old.trim);
-                    if (geometryConflict(size(), candidate) != null) continue;
-                    int cost = Math.abs(x - old.x) + Math.abs(z - old.z);
-                    if (cost < distance && clear.test(replacing(size(), candidate))) {
-                        distance = cost;
-                        best = candidate;
-                    }
-                }
-                return best == null ? new Change("space") : new Change(replacing(size(), best), size());
+                List<Bay> options = copies(slot, 0, CopyDoor.DEFAULT, clear);
+                return options.isEmpty() ? new Change("space") : new Change(options.get(0), size());
             }
             if (old.pinned()) return new Change("pinned");
             if (action == Action.REMOVE) {

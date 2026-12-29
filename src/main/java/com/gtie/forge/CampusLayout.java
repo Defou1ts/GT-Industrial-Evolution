@@ -227,14 +227,19 @@ final class CampusLayout {
         return true;
     }
 
+    boolean copyClear(CampusRooms.Bay bay) {
+        int slot = bay.size() - 1;
+        if (protectedArea(bay.part(floors, slot, false))) return false;
+        Part lane = bay.part(floors, slot, true);
+        return lane == null || !protectedArea(lane);
+    }
+
     // Rank candidates against the same protected columns and reservations as the final check.
     CampusRooms.Change editRoom(Part room, CampusRooms.Action action) {
         if (action == CampusRooms.Action.RESTORE) return room.bay.restore(floors, room.slot);
         return room.bay.edit(room.slot, action, bay -> {
-            boolean copy = action == CampusRooms.Action.COPY;
-            int slot = copy ? bay.size() - 1 : room.slot;
-            if (copy && protectedArea(bay.part(floors, slot, false))) return false;
-            Part lane = bay.part(floors, slot, true);
+            if (action == CampusRooms.Action.COPY) return copyClear(bay);
+            Part lane = bay.part(floors, room.slot, true);
             return lane == null || !protectedArea(lane);
         });
     }
