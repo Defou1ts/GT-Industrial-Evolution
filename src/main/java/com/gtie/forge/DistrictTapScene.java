@@ -23,6 +23,8 @@ final class DistrictTapScene {
     final List<Box> boxes = new ArrayList<>();
     private final int w, d, lamp;
     private final double top;
+    final int inward, doorX, doorZ;
+    final boolean alongX;
 
     DistrictTapScene(Part room, boolean linked) {
         w = room.width;
@@ -34,6 +36,11 @@ final class DistrictTapScene {
         int face = door.alongX() ? (room.bay.q % 2 == 0 ? CampusWalk.EAST : CampusWalk.WEST)
             : (room.bay.q < 2 ? CampusWalk.SOUTH : CampusWalk.NORTH);
         int opening = door.alongX() ? room.bay.north + door.access - room.z : room.bay.left + door.access - 20 - room.x;
+        // The opening spans two cells. Report the lower X/Z cell and stand between their centres.
+        alongX = door.alongX();
+        inward = door.pinned() && opening > 0 && opening < (alongX ? d : w) ? (face + 2) % 4 : -1;
+        doorX = alongX ? face == CampusWalk.WEST ? 0 : w - 1 : opening - 1;
+        doorZ = alongX ? opening - 1 : face == CampusWalk.NORTH ? 0 : d - 1;
         box(STEEL, 0, 0, w, d, -.2, 0);
         box(DARK, 0, 0, w, d, top, top + .12);
         for (int i = 0; i < w; i++) {
@@ -48,7 +55,7 @@ final class DistrictTapScene {
             boolean across = side % 2 == 0;
             int length = across ? w : d;
             for (int i = 0; i < length; i++) {
-                boolean entry = door.pinned() && side == face && (i == opening - 1 || i == opening);
+                boolean entry = inward >= 0 && side == face && (i == opening - 1 || i == opening);
                 boolean rib = i == length - 1 || i % 4 == 0;
                 double x = across ? i : side == CampusWalk.WEST ? 0 : w - .14;
                 double z = across ? (side == CampusWalk.NORTH ? 0 : d - .14) : i;
@@ -96,6 +103,14 @@ final class DistrictTapScene {
     private static double eye(int length, int delta) {
         double center = length / 2 + .5;
         return Math.max(.85, Math.min(length - .85, center + delta * 3.2));
+    }
+
+    double entryX() {
+        return doorX + (alongX ? .5 : 1);
+    }
+
+    double entryZ() {
+        return doorZ + (alongX ? 1 : .5);
     }
 
     double eyeX(int facing) {

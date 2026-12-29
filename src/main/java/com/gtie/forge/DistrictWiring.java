@@ -20,23 +20,28 @@ final class DistrictWiring {
     final List<Stroke> strokes = new ArrayList<>();
     final BitSet conflicts = new BitSet();
     int longest;
-    final List<Loss> losses = new ArrayList<>();
+    final List<Tap> taps = new ArrayList<>(), losses = new ArrayList<>();
 
     /** A proposed room and its assigned riser. Never retain a world sample or infer why access was denied. */
-    static final class Loss {
+    static final class Tap {
 
         final Part room;
         final int tap, source, shaftSector;
         final String reason;
 
-        Loss(Part room, int source, int reserve, BitSet hits) {
+        final int first, end;
+
+        Tap(Part room, int source, int reserve, BitSet hits, int first, int end) {
+            this.first = first;
+            this.end = end;
             this.room = room;
             this.source = source;
             tap = index(room.centerX(), room.centerZ());
             // D4, F4, D6, F6 remain useful labels even when a design omits the riser.
             int group = quadrant(room);
             shaftSector = source < 0 ? 30 + 2 * (group % 2) + 18 * (group / 2) : sector(source);
-            if (source < 0) reason = "noRiser";
+            if (end > first) reason = null;
+            else if (source < 0) reason = "noRiser";
             else if (shaftSector == reserve) reason = "heldRiser";
             else if (sector(tap) == reserve) reason = "heldTap";
             else if (hits.get(source)) reason = "noRiser";
@@ -49,10 +54,40 @@ final class DistrictWiring {
         return (room.centerX() < SIDE / 2 ? 0 : 1) + (room.centerZ() < SIDE / 2 ? 0 : 2);
     }
 
-    private void isolate(Part room, int source, int reserve, BitSet hits) {
-        Loss loss = new Loss(room, source, reserve, hits);
-        losses.add(loss);
-        isolated.set(loss.tap);
+    // Each room owns a contiguous range of existing strokes, including bends found by the detour search.
+    // Expand only the selected route. Crossing a bend twice in one room never makes it shared.
+    static final class Trace {
+
+        final BitSet cells = new BitSet(), shared = new BitSet();
+        final int unseen;
+
+        private Trace(DistrictWiring wire, Tap selected) {
+            for (int i = 0; i < wire.strokes.size(); i++) {
+                wire.strokes.get(i)
+                    .mark(i >= selected.first && i < selected.end ? cells : shared);
+            }
+            shared.and(cells);
+            BitSet unknown = (BitSet) cells.clone();
+            unknown.and(wire.unseen);
+            unseen = unknown.cardinality();
+        }
+    }
+
+    Trace trace(Part room) {
+        for (Tap tap : taps) {
+            if (tap.room == room && tap.reason == null) return new Trace(this, tap);
+        }
+        return null;
+    }
+
+    private void finish(Part room, int source, int reserve, BitSet hits, int first) {
+        Tap tap = new Tap(room, source, reserve, hits, first, strokes.size());
+        taps.add(tap);
+        if (tap.reason == null) outlets.set(tap.tap);
+        else {
+            losses.add(tap);
+            isolated.set(tap.tap);
+        }
     }
 
     static final class Stroke {
@@ -64,6 +99,12 @@ final class DistrictWiring {
             this.z = z;
             this.width = width;
             this.depth = depth;
+        }
+
+        void mark(BitSet cells) {
+            int first = index(x, z);
+            if (depth == 1) cells.set(first, first + width);
+            else for (int i = 0; i < depth; i++) cells.set(first + i * SIDE);
         }
     }
 
@@ -97,21 +138,21 @@ final class DistrictWiring {
             if (!p.room() || p.bay == null) continue;
             int x = p.centerX(), z = p.centerZ();
             Part shaft = shafts[quadrant(p)];
+            int first = strokes.size();
             if (shaft == null) {
-                isolate(p, -1, reserve, hits);
+                finish(p, -1, reserve, hits, first);
                 continue;
             }
             int sx = shaft.centerX(), sz = shaft.z + 2;
             int tap = index(x, z), source = index(sx, sz), bend = zFirst ? index(sx, z) : index(x, sz);
             if (detour != null && (crosses(hits, source, bend) || crosses(hits, bend, tap))) {
-                if (detour.connect(source, tap)) outlets.set(tap);
-                else isolate(p, source, reserve, hits);
-                continue;
+                detour.connect(source, tap);
+            } else {
+                longest = Math.max(longest, 1 + Math.abs(x - sx) + Math.abs(z - sz));
+                stroke(source, bend);
+                stroke(bend, tap);
             }
-            outlets.set(tap);
-            longest = Math.max(longest, 1 + Math.abs(x - sx) + Math.abs(z - sz));
-            stroke(source, bend);
-            stroke(bend, tap);
+            finish(p, source, reserve, hits, first);
         }
         for (int i = path.nextSetBit(0); i >= 0; i = path.nextSetBit(i + 1)) {
             if (blocked(scene, i)) {
@@ -135,9 +176,9 @@ final class DistrictWiring {
     void stroke(int a, int b) {
         int first = Math.min(a, b), last = Math.max(a, b);
         int x = first % SIDE, z = first / SIDE;
-        strokes.add(new Stroke(x, z, last % SIDE - x + 1, last / SIDE - z + 1));
-        if (z == last / SIDE) path.set(first, last + 1);
-        else for (int i = first; i <= last; i += SIDE) path.set(i);
+        Stroke stroke = new Stroke(x, z, last % SIDE - x + 1, last / SIDE - z + 1);
+        strokes.add(stroke);
+        stroke.mark(path);
     }
 
     // Unobserved space stays unverified. A private or unknown sample inside the page is protected.

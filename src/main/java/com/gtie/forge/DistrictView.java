@@ -83,13 +83,20 @@ final class DistrictView {
         return open() && comparing && sheet == Sheet.DETOURS;
     }
 
+    private DistrictWiring otherBend() {
+        if (!table() || inspection == null) return null;
+        int slot = column(inspection.scene.style);
+        return slot < 0 ? null : alternatives[slot + (inspection.original.zFirst ? 0 : 3)];
+    }
+
     private boolean inspect(double x, double y) {
-        if (inspection != null || x < 80 || x >= 194) return false;
+        if (inspection != null) return inspection.pick((int) Math.floor(x) - 2, (int) Math.floor(y) - 5);
+        if (x < 80 || x >= 194) return false;
         int row = y >= 57 && y < 70 ? 0 : y >= 125 && y < 138 ? 1 : -1;
         if (row < 0) return false;
         int col = ((int) x - 80) / 38;
         DistrictWiring after = alternatives[row * 3 + col];
-        if (after == null || after.losses.isEmpty()) return false;
+        if (after == null || after.taps.isEmpty()) return false;
         choose(columns[col].style);
         inspection = new DistrictInspection(preview, after, reserve);
         return true;
@@ -303,16 +310,34 @@ final class DistrictView {
             () -> label(inspection.free ? "hold" : "clear") + " " + CampusPlan.label(reserve),
             () -> reserve >= 0,
             () -> inspection.release());
-        inspectButton(panel, 159, 43, () -> "90° >", () -> inspection.eyes, () -> inspection.turn());
+        inspectButton(
+            panel,
+            159,
+            43,
+            () -> inspection.eyes ? "90° >" : label("nextRoom"),
+            () -> inspection.eyes ? !inspection.entry : inspection.original.taps.size() > 1,
+            () -> inspection.eyes ? inspection.turn() : inspection.nextRoom());
         panel.child(
             Scada
                 .button(
                     () -> inspection == null ? "" : inspection.stepLabel(),
-                    () -> inspection != null && inspection.original.losses.size() > 1,
+                    () -> inspection != null && (inspection.eyes ? inspection.canEnter()
+                        : inspection.original.losses.size() > 1
+                            || !inspection.original.losses.isEmpty() && inspection.current().reason == null),
                     () -> false,
-                    () -> inspection != null && inspection.advance())
+                    () -> inspection != null && inspection.step())
                 .pos(6, 173)
-                .size(128, 17)
+                .size(85, 17)
+                .setEnabledIf(w -> table() && inspection != null));
+        panel.child(
+            Scada
+                .button(
+                    () -> inspection == null ? "" : inspection.original.zFirst ? "X > Z" : "Z > X",
+                    () -> otherBend() != null,
+                    () -> false,
+                    () -> inspection != null && inspection.changeBend(otherBend()))
+                .pos(93, 173)
+                .size(41, 17)
                 .setEnabledIf(w -> table() && inspection != null));
         panel.child(
             Scada
@@ -535,7 +560,7 @@ final class DistrictView {
         GuiDraw.drawRect(x + 15, z, 1, 16, color);
     }
 
-    static void drawMap(DistrictScene preview, DistrictWiring wire, int reserve) {
+    static void drawMap(DistrictScene preview, DistrictWiring wire, int reserve, boolean highlight) {
         GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
         GuiDraw.drawRect(2, 5, 144, 144, Scada.CANVAS);
         for (Part p : preview.parts) {
@@ -546,8 +571,8 @@ final class DistrictView {
             GuiDraw.drawRect(2, 5 + n, 144, 1, Scada.SURFACE);
         }
         for (DistrictWiring.Stroke s : wire.strokes)
-            GuiDraw.drawRect(2 + s.x, 5 + s.z, s.width, s.depth, Scada.INCOMING);
-        dots(wire.outlets, Scada.ACTION);
+            GuiDraw.drawRect(2 + s.x, 5 + s.z, s.width, s.depth, highlight ? Scada.RULE : Scada.INCOMING);
+        dots(wire.outlets, highlight ? Scada.MUTED : Scada.ACTION);
         dots(wire.sources, Scada.TEXT);
         dots(wire.isolated, Scada.BLOCKED);
         for (int i = wire.conflicts.nextSetBit(0); i >= 0; i = wire.conflicts.nextSetBit(i + 1))
@@ -557,7 +582,7 @@ final class DistrictView {
 
     private void drawTrays() {
         DistrictWiring wire = shown;
-        drawMap(preview, wire, reserve);
+        drawMap(preview, wire, reserve, false);
         if (obstacle >= 0) {
             int x = 2 + obstacle % 144, z = 5 + obstacle / 144;
             GuiDraw.drawRect(x - 2, z, 5, 1, Scada.TEXT);
@@ -634,9 +659,9 @@ final class DistrictView {
                     y + 26,
                     lost || start == 0 ? "—" : (delta > 0 ? "+" : "") + delta,
                     lost ? Scada.BLOCKED : Scada.TEXT);
-                if (!after.losses.isEmpty()) {
+                if (!after.taps.isEmpty()) {
                     GuiDraw.drawRect(right - 36, y + 37, 37, 13, Scada.RULE);
-                    GuiDraw.drawRect(right - 36, y + 49, 37, 1, Scada.BLOCKED);
+                    GuiDraw.drawRect(right - 36, y + 49, 37, 1, after.losses.isEmpty() ? Scada.ACTION : Scada.BLOCKED);
                 }
                 number(
                     right,
@@ -788,8 +813,8 @@ final class DistrictView {
         if (comparing && (sheet == Sheet.WIRING || sheet == Sheet.DETOURS)) {
             if (table()) {
                 for (DistrictWiring route : alternatives) {
-                    if (route != null && !route.losses.isEmpty()) {
-                        Scada.text(label("inspectLost"), 1, 154, Scada.BLOCKED);
+                    if (route != null && !route.taps.isEmpty()) {
+                        Scada.text(label("inspectTaps"), 1, 154, Scada.INCOMING);
                         Scada.text(label("traysOnly"), 1, 163, Scada.WARN);
                         return;
                     }

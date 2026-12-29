@@ -359,6 +359,82 @@ public final class DistrictTest {
     }
 
     @Test
+    public void selectAnyRoomAndTraceItsActualBypassWithoutCountingTheElbowTwice() {
+        CampusLayout source = layout(D);
+        byte[] before = source.floors.encode();
+        for (CampusStyle style : CampusStyle.values()) {
+            DistrictScene scene = new DistrictScene(new CampusLayout(source, 4, 0, style), 4, 0);
+            for (boolean zFirst : new boolean[] { false, true }) {
+                DistrictWiring direct = scene.wiring(zFirst);
+                DistrictWiring detour = direct.bypass(scene, 28);
+                DistrictInspection inspection = new DistrictInspection(scene, detour, 28);
+                assertEquals(scene.count, detour.taps.size());
+                assertFalse(inspection.pick(-1, 0));
+                assertFalse(inspection.pick(144, 1));
+                Set<Integer> visited = new HashSet<>();
+                for (int i = 0; i < scene.count; i++) {
+                    assertTrue(visited.add(inspection.current().tap));
+                    inspection.nextRoom();
+                }
+                java.util.BitSet union = new java.util.BitSet(), common = new java.util.BitSet();
+                for (DistrictWiring.Tap tap : detour.taps) {
+                    assertTrue(inspection.pick(tap.room.centerX(), tap.room.centerZ()));
+                    assertSame(tap, inspection.current());
+                    DistrictWiring.Trace trace = inspection.path();
+                    if (tap.reason != null) {
+                        assertNull(trace);
+                        continue;
+                    }
+                    assertSame(trace, inspection.path());
+                    assertTrue(trace.cells.get(tap.source));
+                    assertTrue(trace.cells.get(tap.tap));
+                    assertEquals(trace.cells.cardinality(), trace.unseen);
+                    assertTrue(trace.cells.cardinality() <= 288);
+                    java.util.BitSet overlap = (java.util.BitSet) trace.cells.clone();
+                    overlap.and(union);
+                    common.or(overlap);
+                    union.or(trace.cells);
+                    assertTrue(inspection.release());
+                    assertEquals(direct.trace(tap.room).cells, inspection.path().cells);
+                    assertTrue(inspection.release());
+                    assertEquals(trace.cells, inspection.path().cells);
+                }
+                DistrictWiring other = scene.wiring(!zFirst)
+                    .bypass(scene, 28);
+                assertFalse(inspection.changeBend(null));
+                assertFalse(inspection.changeBend(detour));
+                assertTrue(inspection.release());
+                DistrictWiring released = inspection.route();
+                DistrictWiring.Tap selected = inspection.current();
+                assertTrue(inspection.changeBend(other));
+                assertSame(selected.room, inspection.current().room);
+                assertSame(scene.wiring(!zFirst), inspection.route());
+                assertEquals(
+                    inspection.route()
+                        .trace(selected.room).cells,
+                    inspection.path().cells);
+                assertTrue(inspection.changeBend(detour));
+                assertSame(released, inspection.route());
+                assertTrue(inspection.release());
+                assertSame(detour, inspection.route());
+                assertSame(selected, inspection.current());
+                assertEquals(detour.path, union);
+                assertFalse(common.isEmpty());
+                for (DistrictWiring.Tap tap : detour.taps) {
+                    if (tap.reason != null) continue;
+                    DistrictWiring.Trace trace = detour.trace(tap.room);
+                    java.util.BitSet shared = (java.util.BitSet) trace.cells.clone();
+                    shared.and(common);
+                    assertEquals(shared, trace.shared);
+                }
+                assertTrue(inspection.switchView());
+                assertFalse(inspection.pick(50, 50));
+            }
+        }
+        assertArrayEquals(before, source.floors.encode());
+    }
+
+    @Test
     public void compareExcludedOutletsWithReleaseAndInspectEachRoomWithoutRewritingThePreview() {
         DistrictScene scene = new DistrictScene(new CampusLayout(layout(D), 4, 0, CampusStyle.ORBITAL), 4, 0);
         byte[] saved = scene.layout.floors.encode();
@@ -370,9 +446,9 @@ public final class DistrictTest {
                 assertEquals(changed.isolated.cardinality(), changed.losses.size());
                 DistrictInspection inspection = new DistrictInspection(scene, changed, reserve);
                 Set<Integer> seen = new HashSet<>();
-                DistrictWiring.Loss first = inspection.current();
+                DistrictWiring.Tap first = inspection.current();
                 for (int i = 0; i < changed.losses.size(); i++) {
-                    DistrictWiring.Loss loss = inspection.current();
+                    DistrictWiring.Tap loss = inspection.current();
                     assertTrue(seen.add(loss.tap));
                     assertTrue(changed.isolated.get(loss.tap));
                     assertEquals(loss.tap, loss.room.centerZ() * 144 + loss.room.centerX());
@@ -380,9 +456,12 @@ public final class DistrictTest {
                     assertEquals(30, loss.shaftSector);
                     assertTrue(direct.sources.get(loss.source));
                     assertEquals(reserve == 28 ? "heldTap" : "heldRiser", loss.reason);
+                    assertNull(inspection.path());
                     inspection.release();
                     assertSame(direct, inspection.route());
                     assertTrue(inspection.route().outlets.get(loss.tap));
+                    assertTrue(inspection.path().cells.get(loss.tap));
+                    assertTrue(inspection.path().cells.get(loss.source));
                     inspection.release();
                     assertSame(changed, inspection.route());
                     inspection.advance();
@@ -395,6 +474,44 @@ public final class DistrictTest {
             }
         }
         assertArrayEquals(saved, scene.layout.floors.encode());
+    }
+
+    @Test
+    public void enterOnlyThroughThePlannedTwoCellOpeningFacingIntoTheSameRoom() {
+        Set<Integer> directions = new HashSet<>();
+        int closed = 0;
+        for (CampusStyle style : CampusStyle.values()) {
+            DistrictScene scene = new DistrictScene(new CampusLayout(layout(D), 4, 0, style), 4, 0);
+            for (DistrictWiring.Tap tap : scene.wiring(false).taps) {
+                Part part = tap.room;
+                CampusRooms.Room door = CampusAvenue.entrance(part);
+                DistrictTapScene room = new DistrictTapScene(part, true);
+                if (!door.pinned()) {
+                    assertEquals(-1, room.inward);
+                    closed++;
+                    continue;
+                }
+                assertTrue(room.inward >= 0);
+                directions.add(room.inward);
+                assertEquals(door.alongX(), room.alongX);
+                assertTrue(room.doorX >= 0 && room.doorX + (room.alongX ? 0 : 1) < part.width);
+                assertTrue(room.doorZ >= 0 && room.doorZ + (room.alongX ? 1 : 0) < part.depth);
+                int threshold = room.alongX ? part.bay.north + door.access - part.z
+                    : part.bay.left + door.access - 20 - part.x;
+                assertEquals(threshold, room.alongX ? room.entryZ() : room.entryX(), 0);
+                if (room.alongX) assertEquals(room.doorX == 0 ? CampusWalk.EAST : CampusWalk.WEST, room.inward);
+                else assertEquals(room.doorZ == 0 ? CampusWalk.SOUTH : CampusWalk.NORTH, room.inward);
+                for (GalleryScene.Box box : room.boxes) {
+                    if (box.y1 <= .01 || box.y0 >= 1.8) continue;
+                    assertFalse(
+                        box.x0 < room.entryX() + .3 && box.x1 > room.entryX() - .3
+                            && box.z0 < room.entryZ() + .3
+                            && box.z1 > room.entryZ() - .3);
+                }
+            }
+        }
+        assertTrue(closed > 0);
+        assertEquals(4, directions.size());
     }
 
     @Test
