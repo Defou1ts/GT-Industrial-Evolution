@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Exchange two rooms or just their finishes](docs/demo-ru.md#обмен-комнатами-и-отделкой). Preview both doorways, fit the rooms into occupied slots or keep the existing walls, then accept or undo both together. Back up before saving.
 - [Move a room across the avenue or to another floor](docs/demo-ru.md#перенос-на-другой-участок-или-этаж). Choose a floor by name for moves and copies. Raise just the arriving room to the full floor height to keep its lit ledge. One undo restores both parcels. Back up before saving. Earlier versions reject custom heights and gaps in room numbering.
 - [Copy a room to another parcel on the same floor](docs/demo-ru.md#копия-на-другом-участке). Check the new entrance and neighbors, try local fittings from the doorway and undo the addition in one step. Keep a backup before saving custom footprints or pins on an older world.
 - [Choose where to copy a room](docs/demo-ru.md#место-копии) inside its parcel. Compare positions and approaches, turn the copy, inspect both rooms in section or look in from the new door. Add it in one undo step or return without changing the draft.
