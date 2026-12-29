@@ -1,6 +1,8 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Inspect wiring by sector](docs/demo-ru.md#проводка-по-секциям) from the workshop ME bill. Follow individual segments across floors and chunks, skip installed cable and open a fresh MV or ME bill for the selected sector. Projection remains a separate action.
+- Compare shared tray lengths, room coverage and two bend orders for three [9×9 drafts](docs/demo-ru.md#лотки-трёх-вариантов). Both maps flag conflicts and show how much still needs surveying.
 - [Resurvey the same corners](docs/demo-ru.md#повторная-съёмка-и-порты) from a workshop ME bill. Return to the chosen sector or the whole run, even without a bookmark. Locate the MV machine, buffer and Drive on the 16×16 inset. Follow MV and ME routes across the 9×9 map and jump to their floor slices. Update both client and server.
 - [Resume a hall ME route](docs/demo-ru.md#закладка-секции-мэ) directly from the atlas. Pick a crossed sector from the installed and missing counts, compare the same route after a refresh and keep its bookmark separate from MV. Update both client and server.
 - [Add an ME glass run](docs/demo-ru.md#стекло-мэ-для-зала) to the four-workshop MV bill. Choose a hall, Drive, face, shelf and bend. Review installed glass and the first obstruction, then project the checked route or one sector. Update client and server together.
