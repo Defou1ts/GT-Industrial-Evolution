@@ -1,6 +1,8 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Locate an ME glass or spare obstruction](docs/demo-ru.md#помеха-на-линии-мэ) in the atlas and recheck the same hall and sector on either available bend.
+- [Select a room in any tray comparison](docs/demo-ru.md#маршрут-одной-комнаты), see its path and shared length, switch bend order and inspect the view from its doorway.
 - [Locate a blocked MV run or spare lane](docs/demo-ru.md#помеха-на-ветке-mv) in its exact sector and slice. Recheck the same stage on either branch.
 - [Open a disconnected room](docs/demo-ru.md#комната-без-отвода) from the comparison table, inspect its outlet at eye level and preview releasing the exclusion.
 - Open [the MV route](docs/demo-ru.md#медь-без-мэ) directly from the workshop bill. Jump to a chunk boundary, follow gaps in a cable phase and recheck either the selected sector or the original bill.
