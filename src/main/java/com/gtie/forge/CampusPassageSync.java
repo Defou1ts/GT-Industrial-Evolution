@@ -1155,6 +1155,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     // A completely installed branch can still be inspected. It must not enable a guide.
     boolean inspectedMe(CampusJoint joint, CampusFeed mv, CampusFeed line) {
+        return reviewedMe(joint, mv, line) && line.sheet() != null;
+    }
+
+    // A failed branch may supply a visible obstruction, never a material or projection grant.
+    boolean reviewedMe(CampusJoint joint, CampusFeed mv, CampusFeed line) {
         return !busy() && joint != null
             && line != null
             && mv != null
@@ -1164,7 +1169,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && measuredId == serial
             && joint.report != null
             && mv.sheet() != null
-            && line.sheet() != null
+            && line.bills != null
             && campus.ready()
             && campus.plan() == line.service.layout.plan;
     }

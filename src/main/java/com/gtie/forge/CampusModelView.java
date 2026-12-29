@@ -167,6 +167,22 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return map.wholePower(pin) ? -1 : pin.sector;
     }
 
+    boolean meObstruction(CampusJoint joint, CampusFeed mv, CampusFeed line, int sector) {
+        if (passage() == null || !passage().reviewedMe(joint, mv, line)) return false;
+        CampusFeed.Bill bill = line.bills[line.focusEast ? 1 : 0];
+        Pos point = bill.obstruction(line.selected());
+        if (point == null || sync.plan()
+            .sector(point.x, point.z) < 0) return false;
+        CampusMePin target = CampusMePin.cursor(joint, mv, line, line.focusEast, sector);
+        if (target == null) return false;
+        // Only offer the other bend if it also traverses the requested sector.
+        CampusMePin other = CampusMePin.cursor(joint, mv, line, !line.focusEast, sector);
+        boolean spare = bill.index >= line.selected().cells.size();
+        close();
+        map.inspectMeStop(target, other, sector < 0, point, bill.state, spare);
+        return true;
+    }
+
     boolean ports(CampusJoint joint, CampusFeed mv, CampusFeed line, int sector) {
         CampusMePin target = CampusMePin.cursor(joint, mv, line, line.focusEast, sector);
         if (target == null || passage() == null) return false;

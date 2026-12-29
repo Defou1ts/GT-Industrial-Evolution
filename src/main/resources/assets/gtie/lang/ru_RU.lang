@@ -1084,6 +1084,7 @@ gtie.model.roomHint=1:1 только для пола и фасада
 gtie.model.roomSector=Стрелки — смена секции
 gtie.model.turnRun=Стык
 gtie.model.mvLocate=Найти помеху на карте 9×9
+gtie.model.meLocate=Найти на 9×9
 gtie.model.mvRefocus=К помехе
 gtie.model.mvSpare=Резервный канал
 gtie.campus.detail=Блоки 16×16

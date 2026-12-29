@@ -193,6 +193,13 @@ final class JointMeView {
         return y != 114 || CampusHallCable.next(line.service, line.port) != line.port;
     }
 
+    private boolean locatable() {
+        return quoted() && joint.returnPad >= 0
+            && host.passage()
+                .reviewedMe(joint, mv, line)
+            && line.bills[line.focusEast ? 1 : 0].obstruction(line.selected()) != null;
+    }
+
     private boolean sheetOpen() {
         return quoted() && line.sheet() != null;
     }
@@ -217,6 +224,16 @@ final class JointMeView {
     }
 
     private void sections(ModularPanel panel) {
+        host.viewButton(
+            panel,
+            6,
+            174,
+            96,
+            () -> model("meLocate"),
+            this::locatable,
+            () -> locatable() && host.meObstruction(joint, mv, line, sector),
+            this::locatable,
+            () -> true);
         host.viewButton(
             panel,
             104,
@@ -248,7 +265,7 @@ final class JointMeView {
             if (!sheetOpen()) return false;
             page = (page + 1) * ROWS < line.sheet().order.size() ? page + 1 : -1;
             return true;
-        }, this::open);
+        }, () -> open() && !locatable());
         host.viewButton(
             panel,
             104,
@@ -356,7 +373,7 @@ final class JointMeView {
                 if (mv.selected().spare.contains(p)) reason = "MV · " + model("mvReserved");
             }
             Scada.alignRight(Scada.fit(reason, 126), 193, y, Scada.BLOCKED);
-            if (bill.state != State.GAP) Scada.text(Scada.fit(xyz(p), 175), 14, y + 12, Scada.WARN);
+            if (bill.obstruction(b) != null) Scada.text(Scada.fit(xyz(p), 175), 14, y + 12, Scada.WARN);
         }
     }
 

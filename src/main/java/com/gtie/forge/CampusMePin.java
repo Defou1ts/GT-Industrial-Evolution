@@ -96,6 +96,14 @@ final class CampusMePin {
         return new CampusMePin(scoped, x, z, code, selection);
     }
 
+    String bend() {
+        return (selection & SECOND) != 0 ? "B" : "A";
+    }
+
+    int roomNumber() {
+        return selection >>> 5;
+    }
+
     Pos endpoint(CampusPlan plan, int row) {
         CampusTrace trace = address.trace;
         if (row == 0) return new Pos(plan.dimension, plan.west + trace.x, trace.floor + 1, plan.north + trace.z);

@@ -680,6 +680,7 @@ public final class CampusPavingTest {
             stale.reviewMe(price, denied);
             assertNull(stale.approvedMe);
         }
+        checkGlassStops(link, mv, price, address, paid);
         Pos bottom = new Pos(0, drive.x, drive.y - 1, drive.z);
         CampusFeed.Bill[] blocked = glass(quote, address, 16).glass
             .inspect(link, mv, p -> p.equals(bottom) ? Cell.EARTH.ordinal() : read.applyAsInt(p));
@@ -707,6 +708,63 @@ public final class CampusPavingTest {
                 }
                 assertEquals(head, prev);
             }
+        }
+    }
+
+    private static void checkGlassStops(CampusJoint link, CampusFeed mv, Request price, int address,
+        ToIntFunction<Pos> read) {
+        CampusFeed line = price.glass.resolve(link);
+        for (boolean spare : new boolean[] { false, true }) {
+            Pos stop = spare ? line.west.spare.get(0) : line.west.cells.get(4);
+            for (Cell cell : new Cell[] { Cell.BLOCK, Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+                ToIntFunction<Pos> changed = p -> p.equals(stop) ? cell.ordinal() : read.applyAsInt(p);
+                Request blocked = glass(CampusPassageSync.HALL_ME, address, 20);
+                blocked.reviewPower(link, null, changed);
+                blocked.reviewMe(null, changed);
+                PacketBuffer reply = new PacketBuffer(Unpooled.buffer());
+                try {
+                    CampusPowerStage.writeBills(reply, blocked.meBills);
+                    assertTrue(CampusPowerStage.readPair(reply, line));
+                    CampusFeed.Bill bill = line.bills[0];
+                    if (cell == Cell.BLOCK) {
+                        assertEquals(spare ? CampusFeed.State.SPARE : CampusFeed.State.BLOCKED, bill.state);
+                        assertEquals(stop, bill.obstruction(line.west));
+                    } else {
+                        assertEquals(CampusFeed.State.GAP, bill.state);
+                        assertNull(bill.obstruction(line.west));
+                    }
+                    assertNull(line.sheet());
+                    assertNull(CampusWiring.snapshot(line.service.layout.plan, line));
+                    Request show = glass(CampusPassageSync.SHOW_ME_A, address, 20);
+                    show.reviewPower(link, price, changed);
+                    show.reviewMe(price, changed);
+                    assertNull(show.approvedMe);
+                } finally {
+                    reply.release();
+                }
+            }
+        }
+        assertNull(CampusMePin.cursor(link, mv, line, false, -1));
+    }
+
+    private static void checkGlassCursors(CampusJoint link, CampusFeed mv, CampusFeed line) {
+        CampusPlan plan = line.service.layout.plan;
+        for (boolean second : new boolean[] { false, true }) {
+            CampusFeed.Branch b = second ? line.east : line.west;
+            Pos end = b.cells.get(b.cells.size() - 1);
+            int sector = plan.sector(end.x, end.z);
+            CampusMePin cursor = CampusMePin.cursor(link, mv, line, second, sector);
+            assertNotNull(cursor);
+            assertEquals(second ? "B" : "A", cursor.bend());
+            assertEquals(line.room.number, cursor.roomNumber());
+            assertEquals(sector, cursor.address.sector);
+            CampusJoint reopened = cursor.address.reopen(line.service);
+            CampusFeed power = CampusPowerStage.reopen(reopened, cursor.address.trace);
+            CampusFeed retry = cursor.reopen(reopened, power);
+            assertEquals(second, retry.focusEast);
+            assertTrue(retry.hallCable.same(line.hallCable));
+            assertNull(retry.sheet());
+            assertNull(CampusMePin.cursor(link, mv, line, second, 0));
         }
     }
 
@@ -741,7 +799,9 @@ public final class CampusPavingTest {
         CampusMePin other = alternate.returnTarget(plan, page, SiteReservations.EMPTY);
         assertNotNull(other);
         CampusJoint lower = other.address.reopen(street);
-        CampusFeed otherLine = other.reopen(lower, CampusPowerStage.reopen(lower, other.address.trace));
+        CampusFeed lowerPower = CampusPowerStage.reopen(lower, other.address.trace);
+        CampusFeed otherLine = other.reopen(lower, lowerPower);
+        checkGlassCursors(lower, lowerPower, otherLine);
         assertTrue(otherLine.focusEast);
         assertTrue(otherLine.hallCable.deep);
         assertNull(otherLine.sheet());
