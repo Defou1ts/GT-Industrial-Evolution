@@ -98,7 +98,7 @@ final class CampusCopyView {
     }
 
     String title() {
-        if (copy == null) return label("copyRooms");
+        if (copy == null) return directory.title();
         if (exchange != null) return label(copy.refit ? "swapFinish" : "swapRooms");
         return label(copy.moving ? "moveSite" : "copySite");
     }
@@ -136,9 +136,9 @@ final class CampusCopyView {
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, Predicate<Part> jump,
-        BiPredicate<CampusCopy, CampusFloors> accept) {
+        Predicate<CampusFinishCopy> applyFinish, BiPredicate<CampusCopy, CampusFloors> accept) {
         current = ready;
-        directory.attach(panel, () -> copy == null, ready, jump, this::start);
+        directory.attach(panel, () -> copy == null, ready, jump, this::start, applyFinish);
         button(panel, 80, 2, 57, () -> label(atlas ? "copyPlan" : "copyArea"), () -> true, () -> {
             boolean show = !atlas;
             plan();

@@ -15,6 +15,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import org.junit.Test;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusFinishCopy.Layer;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Bay;
@@ -858,8 +859,160 @@ public final class CampusCopyTest {
                 assertNull(list.selected);
                 assertNull(list.review);
                 assertNull(list.exchange(false));
+                assertNull(list.copyFinish());
             }
         }
+    }
+
+    private static CampusDirectory directory(CampusFloors floors, int origin, int slot) {
+        CampusLayout view = new CampusLayout(PLAN, floors, PAGE, SiteReservations.EMPTY);
+        for (Part part : view.parts) if (part.room() && part.bay != null && part.bay.id == origin && part.slot == slot)
+            return new CampusDirectory(view, part.level, part, true);
+        throw new AssertionError("hidden source");
+    }
+
+    @Test
+    public void copyFinishToExistingDoorAndReopenWithoutExchangingAnything() {
+        CampusFloors initial = pair();
+        byte[] bytes = initial.encode();
+        CampusDirectory list = directory(initial, 12, 0);
+        assertTrue(list.pick(13));
+        assertTrue(list.select(1));
+        CampusFinishCopy copy = list.copyFinish();
+        assertNotNull(copy.proposal);
+        assertEquals(4, copy.after.number);
+        assertEquals(18, copy.after.width);
+        assertEquals(6, copy.after.depth);
+        assertTrue(
+            copy.before.roomData()
+                .sameShape(copy.after.roomData()));
+        assertEquals(copy.before.height, copy.after.height);
+        assertTrue(
+            copy.before.bay.entrance(1)
+                .sameShape(copy.after.bay.entrance(1)));
+        assertEquals(copy.before.bay.entrance(1).access, copy.after.bay.entrance(1).access);
+        assertTrue(
+            copy.before.bay.room(0)
+                .same(copy.after.bay.room(0)));
+        assertEquals(CampusStyle.BOULEVARD, copy.after.bay.interior(1));
+        assertEquals(6, copy.after.roomData().trim);
+        assertTrue(copy.source.bay.same(copy.proposal.rooms.find(12)));
+        CampusPlan old = PLAN.attach(PAGE, "Works", initial);
+        assertTrue(CampusLayout.allowed(old, PAGE, SiteReservations.EMPTY, copy.proposal));
+        CampusPlan update = old.attach(PAGE, "Works", copy.proposal);
+        NBTTagCompound nbt = new NBTTagCompound();
+        assertTrue(PLAN.store(nbt, old));
+        assertTrue(old.store(nbt, update));
+        assertFalse(old.store(nbt, update));
+        CampusFloors read = CampusPlan.read(nbt, null).floors;
+        assertArrayEquals(copy.proposal.encode(), read.encode());
+        assertArrayEquals(bytes, initial.encode());
+        assertEquals(list.layout.rooms, new CampusLayout(PLAN, read, PAGE, SiteReservations.EMPTY).rooms);
+        CampusDirectory reopened = directory(read, 12, 0);
+        assertTrue(reopened.pick(13));
+        assertTrue(reopened.select(1));
+        CampusFinishCopy duplicate = reopened.copyFinish();
+        assertEquals("swapSame", duplicate.error);
+        assertNull(duplicate.proposal);
+    }
+
+    @Test
+    public void eachSubsetStartsFromUnchangedDestinationAndPreservesItsHeightAndAccess() {
+        CampusFloors initial = pair();
+        Bay a = initial.rooms.find(12);
+        Room host = CampusRooms.generated(initial, 13)
+            .room(1);
+        Room donor = a.room(0)
+            .decorate(((host.finish ^ 63) & 63) | 128);
+        initial = initial.patch(12, a.refit(0, donor));
+        byte[] before = initial.encode();
+        CampusDirectory list = directory(initial, 12, 0);
+        assertTrue(list.pick(13));
+        assertTrue(list.select(1));
+        CampusFinishCopy copy = list.copyFinish();
+        assertTrue(copy.toggleAll());
+        assertNull(copy.proposal);
+        for (int mask = 0; mask < 64; mask++) {
+            int bits = 0;
+            for (Layer layer : Layer.values()) {
+                boolean on = (mask & (1 << layer.ordinal())) != 0;
+                assertTrue(copy.differs(layer));
+                if (on != copy.includes(layer)) assertTrue(copy.toggle(layer));
+                if (on) bits |= layer.mask;
+            }
+            if (mask == 0) {
+                assertEquals("dressChoose", copy.error);
+                assertNull(copy.after);
+                continue;
+            }
+            assertNotNull(copy.proposal);
+            Room changed = copy.after.roomData();
+            assertTrue(host.sameShape(changed));
+            assertEquals(host.tall, changed.tall);
+            assertEquals(host.access, changed.access);
+            assertEquals((host.finish & ~bits) | (donor.finish & bits), changed.finish);
+            assertEquals(copy.includes(Layer.LEDGE) ? donor.trim : host.trim, changed.trim);
+            assertArrayEquals(before, initial.encode());
+            assertTrue(
+                copy.proposal.rooms.find(12)
+                    .same(initial.rooms.find(12)));
+        }
+        assertTrue(copy.toggleAll());
+        assertNull(copy.proposal);
+        assertTrue(copy.toggleAll());
+        assertNotNull(copy.proposal);
+    }
+
+    @Test
+    public void lockedSourceCanBeReadButNeverOverwrittenEvenInTheSameParcel() {
+        CampusDirectory list = directory(pair(), 12, 0);
+        assertNull(list.copyFinish());
+        assertTrue(list.select(1));
+        assertNull(list.copyFinish());
+        assertTrue(list.pick(35));
+        assertNull(list.copyFinish());
+        CampusDirectory locked = directory(pair(), 12, 1);
+        assertTrue(locked.select(0));
+        assertNull(locked.exchange(true));
+        CampusFinishCopy copy = locked.copyFinish();
+        assertNotNull(copy.proposal);
+        assertEquals(CampusStyle.ATRIUM, copy.after.bay.interior(0));
+        assertTrue(
+            copy.source.roomData()
+                .same(copy.after.bay.room(1)));
+        assertTrue(
+            copy.source.bay.entrance(1)
+                .same(copy.after.bay.entrance(1)));
+    }
+
+    @Test
+    public void incompatibleWindowsAndOrbitalFurnitureCanBeExcludedWithoutLosingTheRest() {
+        CampusFloors front = START.style(7, CampusStyle.ATRIUM);
+        Bay windows = CampusRooms.generated(front, 30)
+            .window(0, 1).bay.trim(0, 6, false).bay;
+        CampusDirectory list = directory(front.patch(30, windows), 30, 0);
+        assertTrue(list.pick(13));
+        CampusFinishCopy copy = list.copyFinish();
+        assertEquals("copyWindows", copy.error);
+        assertNull(copy.proposal);
+        assertTrue(copy.toggle(Layer.WINDOWS));
+        assertNotNull(copy.proposal);
+        assertEquals(0, copy.after.roomData().panes);
+        assertEquals(6, copy.after.roomData().trim);
+        assertTrue(copy.toggle(Layer.WINDOWS));
+        assertNull(copy.proposal);
+        assertNull(copy.after);
+        CampusFloors orbital = START.style(0, CampusStyle.ORBITAL);
+        Bay ship = CampusRooms.generated(orbital, 0)
+            .trim(0, 5, false).bay;
+        list = directory(orbital.patch(0, ship), 0, 0);
+        assertTrue(list.pick(13));
+        copy = list.copyFinish();
+        assertEquals("copyOrbital", copy.error);
+        assertTrue(copy.toggle(Layer.FITTINGS));
+        assertNotNull(copy.proposal);
+        assertEquals(CampusStyle.ATRIUM, copy.after.bay.interior(0));
+        assertEquals(5, copy.after.roomData().trim);
     }
 
     @Test

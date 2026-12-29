@@ -507,7 +507,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (restore) undo.pop();
         else {
             if (undo.size() == 32) undo.removeLast();
-            undo.push(new Undo(previous, arranging && old.bay.id != parcel ? old : null));
+            undo.push(new Undo(previous, arranging && (old.bay.id != parcel || old.slot != slot) ? old : null));
         }
         next.project();
         camera = next;
@@ -925,6 +925,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             panel,
             () -> open() && sync.ready() && sync.plan() == camera.layout.plan,
             this::editAddress,
+            finish -> finish.layout == camera.layout && finish.source == camera.selected
+                && CampusLayout.allowed(sync.plan(), page, platform.sites(), finish.proposal)
+                && change(finish.proposal, false, finish.before.slot, finish.before.bay.id),
             (copy, proposal) -> copy.layout == camera.layout && copy.source == camera.selected
                 && CampusLayout.allowed(sync.plan(), page, platform.sites(), proposal)
                 && change(proposal, false, copy.slot, copy.destination.id));

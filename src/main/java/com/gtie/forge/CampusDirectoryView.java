@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import net.minecraft.client.resources.I18n;
 
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.forge.CampusFinishCopy.Layer;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Bay;
 
@@ -20,6 +21,9 @@ final class CampusDirectoryView {
 
     private CampusDirectory list;
     private CampusInterior eye;
+    private CampusFinishCopy finish;
+    private CampusInterior comparison;
+    private boolean before;
     private boolean detail;
     private BooleanSupplier current;
 
@@ -35,12 +39,14 @@ final class CampusDirectoryView {
 
     boolean close() {
         list = null;
+        finish = null;
+        comparison = null;
         eye = null;
         return true;
     }
 
     boolean pick(double x, double y) {
-        if (eye != null || !current.getAsBoolean()) return false;
+        if (finish != null || eye != null || !current.getAsBoolean()) return false;
         if (!detail) return list.pick(CampusCopyView.addressAt(x, y));
         return list.footprint(
             (int) Math.floor((x - CampusCopyView.LEFT) / CampusCopyView.UNIT),
@@ -92,9 +98,120 @@ final class CampusDirectoryView {
             + p.height;
     }
 
-    void attach(ModularPanel panel, BooleanSupplier visible, BooleanSupplier ready, Predicate<Part> jump,
-        Consumer<CampusExchange> preview) {
+    String title() {
+        return label(finish == null ? "copyRooms" : "dressCopy");
+    }
+
+    private boolean previewFinish() {
+        finish = list.copyFinish();
+        if (finish == null) return false;
+        before = false;
+        comparison = new CampusInterior();
+        return true;
+    }
+
+    private void finishButtons(ModularPanel panel, Predicate<CampusFinishCopy> apply) {
+        BooleanSupplier showing = () -> finish != null;
+        button(panel, 87, 2, 49, () -> "90° >", current, () -> comparison.turn(1), () -> finish != null && tall());
+        button(
+            panel,
+            206,
+            23,
+            96,
+            () -> label(finish.empty() ? "dressAll" : "dressNone"),
+            () -> current.getAsBoolean() && !"swapSame".equals(finish.error),
+            () -> {
+                before = false;
+                return finish.toggleAll();
+            },
+            showing);
+        for (Layer layer : Layer.values()) {
+            button(
+                panel,
+                206,
+                43 + layer.ordinal() * 20,
+                96,
+                () -> (!finish.differs(layer) ? "= " : finish.includes(layer) ? "+ " : "- ") + label(layer.key),
+                () -> current.getAsBoolean() && finish.differs(layer),
+                () -> {
+                    before = false;
+                    return finish.toggle(layer);
+                },
+                showing);
+        }
+        for (boolean prior : new boolean[] { true, false }) {
+            button(
+                panel,
+                prior ? 6 : 106,
+                193,
+                96,
+                () -> (prior == (before || finish.after == null) ? "> " : "")
+                    + label(prior ? "trimBefore" : "trimAfter"),
+                () -> current.getAsBoolean() && finish.after != null,
+                () -> {
+                    before = prior;
+                    return true;
+                },
+                showing);
+        }
+        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, () -> {
+            finish = null;
+            comparison = null;
+            return true;
+        }, showing);
+        button(
+            panel,
+            206,
+            193,
+            96,
+            () -> label("dressApply"),
+            () -> current.getAsBoolean() && !before && finish.proposal != null,
+            () -> {
+                if (!current.getAsBoolean() || before || finish.proposal == null) return false;
+                if (apply.test(finish)) return close();
+                finish.error = "guard";
+                finish.proposal = null;
+                finish.after = null;
+                return true;
+            },
+            showing);
+    }
+
+    private void drawFinish() {
+        Part room = before || finish.after == null ? finish.before : finish.after;
+        if (tall()) comparison.draw(room);
+        else {
+            CampusCopyView.drawGrid();
+            CampusCopyView.plot(room, Scada.ACTION);
+            CampusCopyView.seams(room.bay);
+            Scada.text(label("copyLow"), 2, 142, Scada.MUTED);
+        }
+        Scada.text(
+            address(finish.source) + " Y " + finish.source.y + "  >  " + address(room) + " Y " + room.y,
+            2,
+            155,
+            Scada.TEXT);
+        String error = current.getAsBoolean() ? finish.error : "guard";
+        String hint = error != null ? error : before ? "dressReview" : "dressKeep";
+        boolean small = finish.includes(Layer.LEDGE) && (room.width < 6 || room.depth < 6 || room.height < 4);
+        if (small && error == null && !before) hint = "dressSmall";
+        Scada.text(Scada.fit(label(hint), 192), 2, 165, error == null && !small ? Scada.INCOMING : Scada.WARN);
+    }
+
+    void attach(ModularPanel panel, BooleanSupplier active, BooleanSupplier ready, Predicate<Part> jump,
+        Consumer<CampusExchange> preview, Predicate<CampusFinishCopy> apply) {
         current = ready;
+        BooleanSupplier visible = () -> active.getAsBoolean() && finish == null;
+        finishButtons(panel, apply);
+        button(
+            panel,
+            206,
+            156,
+            96,
+            () -> label("dressCopy"),
+            () -> ready.getAsBoolean() && list.canCopyFinish(),
+            this::previewFinish,
+            () -> visible.getAsBoolean() && list.source != null);
         for (int i = 0; i < CampusRooms.CAPACITY; i++) {
             int slot = i;
             button(
@@ -136,7 +253,7 @@ final class CampusDirectoryView {
         button(
             panel,
             206,
-            149,
+            138,
             96,
             () -> label(eye == null ? "eyeLevel" : "copyPlan"),
             () -> ready.getAsBoolean() && tall(),
@@ -179,6 +296,10 @@ final class CampusDirectoryView {
     }
 
     void draw() {
+        if (finish != null) {
+            drawFinish();
+            return;
+        }
         int level = list.level();
         CampusFloors.Floor floor = list.layout.floors.get(level);
         Part target = list.selected;
@@ -214,6 +335,7 @@ final class CampusDirectoryView {
         String rank = (list.rank + 1) + "/" + list.layout.order.length;
         Scada.text(rank, 248 - Scada.width(rank) / 2, 105, Scada.ACTION);
         String issue = current.getAsBoolean() ? list.issue() : "guard";
+        if (current.getAsBoolean() && issue != null && list.canCopyFinish()) issue = "dressOnly";
         if (target != null) {
             Scada.text(address(target) + "  Y " + target.y, 2, 155, Scada.ACTION);
             boolean pin = target.roomData()

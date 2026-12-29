@@ -108,6 +108,19 @@ final class CampusDirectory {
         return null;
     }
 
+    boolean canCopyFinish() {
+        return source != null && selected != null
+            && (source.bay != selected.bay || source.slot != selected.slot)
+            && !selected.roomData()
+                .pinned()
+            && parcels[36 * source.level + CampusCopy.cell(source.bay)] == source.bay
+            && parcel(cell) == selected.bay;
+    }
+
+    CampusFinishCopy copyFinish() {
+        return canCopyFinish() ? new CampusFinishCopy(this) : null;
+    }
+
     CampusExchange exchange(boolean refit) {
         if (source == null || issue() != null) return null;
         return new CampusExchange(new CampusCopy(this), selected.slot, refit);
