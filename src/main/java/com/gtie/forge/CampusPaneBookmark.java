@@ -5,12 +5,17 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** One short-lived navigation target. Keep no survey contents, quote, permissions or references to the world. */
 final class CampusPaneBookmark {
 
-    final int section, start;
+    final int section, start, doorway;
     private final int dimension, west, north, revision;
     private final int x, y, z, height, depth;
     private final CampusFacade.Choice choice;
 
     CampusPaneBookmark(CampusPaneScope scope, int tick) {
+        this(scope, tick, -1);
+    }
+
+    CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway) {
+        this.doorway = doorway;
         CampusFacade wall = scope.wall;
         section = scope.section();
         start = tick;

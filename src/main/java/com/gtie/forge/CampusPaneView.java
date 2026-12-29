@@ -39,8 +39,13 @@ final class CampusPaneView {
         return comparison == null ? sheet : comparison;
     }
 
-    boolean resume(CampusLayout layout, Part room, int i, int phase) {
-        return show(layout, room, i) && review.show(sheet, phase);
+    boolean resume(CampusLayout layout, Part room, CampusPaneBookmark target, int phase) {
+        return show(layout, room, target.section) && review.show(sheet, phase)
+            && (target.doorway < 0 || review.enter(sheet, target.doorway));
+    }
+
+    boolean entrance(CampusLayout layout, Part room, int i) {
+        return CampusThreshold.available(room) && show(layout, room, i) && review.enter(sheet, -1);
     }
 
     boolean show(CampusLayout layout, Part room, int i) {

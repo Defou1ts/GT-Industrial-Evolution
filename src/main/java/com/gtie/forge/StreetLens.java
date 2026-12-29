@@ -7,7 +7,7 @@ final class StreetLens {
 
     static final int WIDTH = CampusSection.WIDTH, HEIGHT = CampusSection.HEIGHT;
     static final double EYE = 1.62, FOCAL = 218;
-    private static final int HORIZON = 158;
+    static final int HORIZON = 158;
     private static final double NEAR = .08;
     final double dx, dz;
     private final double[] rayX = new double[WIDTH], rayZ = new double[WIDTH];

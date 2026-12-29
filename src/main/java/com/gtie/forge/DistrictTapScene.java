@@ -58,7 +58,16 @@ final class DistrictTapScene {
         return new DistrictTapScene(room, null, room.bay.interior(room.slot), mask, true);
     }
 
+    static DistrictTapScene doorway(Part room) {
+        return new DistrictTapScene(room, null, room.bay.interior(room.slot), -1, true, true);
+    }
+
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street) {
+        this(room, linked, fittings, mask, street, false);
+    }
+
+    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street,
+        boolean doorway) {
         cut = mask;
         w = room.width;
         d = room.depth;
@@ -92,6 +101,7 @@ final class DistrictTapScene {
             boolean across = side % 2 == 0;
             int length = across ? w : d;
             boolean front = room.bay.frontage() && side == (room.bay.id == 30 ? CampusWalk.EAST : CampusWalk.WEST);
+            if (front && doorway) continue; // ThresholdScene supplies the actual block profile on this side.
             for (int i = 0; i < length; i++) {
                 boolean entry = inward >= 0 && side == face && (i == opening - 1 || i == opening);
                 boolean rib = i == length - 1 || i == 0 || !front && i % 4 == 0;
@@ -185,7 +195,7 @@ final class DistrictTapScene {
             box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
         }
         if (fittings != null && top >= 3) furnish(room, face, fittings);
-        if (linked == null) ledge(room);
+        if (linked == null && !doorway) ledge(room);
     }
 
     private void ledge(Part room) {

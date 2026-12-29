@@ -35,7 +35,14 @@ final class GalleryRenderer {
     private ServiceScene service;
     private CampusSection section;
     private CampusStreet street;
+    private ThresholdScene threshold;
     private int generation = -1;
+
+    GalleryRenderer(ThresholdScene threshold) {
+        this.threshold = threshold;
+        boxes = java.util.Collections.emptyList();
+        horizon = focal = 0;
+    }
 
     GalleryRenderer(CampusStreet street) {
         this.street = street;
@@ -130,6 +137,10 @@ final class GalleryRenderer {
         x = cx;
         z = cz;
         dir = facing;
+        if (threshold != null) {
+            threshold.paint(buffer, depth);
+            return;
+        }
         if (street != null) {
             street.paint(buffer, depth);
             return;

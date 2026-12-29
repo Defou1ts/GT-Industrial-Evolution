@@ -65,6 +65,114 @@ public final class CampusFacadeTest {
         throw new AssertionError("Panel missing");
     }
 
+    private static CampusFacade threshold(int bayId, int height) {
+        CampusFloors floors = CampusFloors.EMPTY.edit(0, "Hall", 80, height);
+        Bay bay = CampusRooms.layout(floors, bayId)
+            .edit(0, Action.PIN).bay;
+        if (!bay.room(0)
+            .alongX()) bay = bay.edit(0, Action.REROUTE).bay;
+        return wall(floors.patch(bayId, bay), new Choice(bayId, 0, 0, CampusFacade.finish(bay, 0)), new HashMap<>());
+    }
+
+    @Test
+    public void entranceChecksBothLanesAndApproachesBeforeGrantingAnyCredit() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade wall = threshold(id, 5);
+            CampusThreshold door = new CampusThreshold(panel(wall, 0));
+            assertEquals(wall.door - 1, door.first);
+            Bill verified = wall.review(SiteReservations.EMPTY, wall::snapshot);
+            assertEquals(Issue.CLEAR, verified.issue);
+            assertEquals(wall.x + (id == 30 ? 1 : -1), door.floor(0).x);
+            assertEquals(wall.z + wall.door, door.floor(5).z);
+            for (int n = 0; n < 6; n++) {
+                Pos p = door.floor(n);
+                assertTrue(p.z < 0);
+                assertEquals(n, door.index(p));
+                assertEquals('?', door.mark(n, null));
+                assertEquals('+', door.mark(n, verified));
+                for (int k = 0; k < 3; k++) {
+                    Pos changed = new Pos(0, p.x, p.y + k, p.z);
+                    assertEquals(n, door.index(changed));
+                    int code = (k == 0 ? Cell.AIR : Cell.BLOCK).ordinal();
+                    Bill stale = wall
+                        .review(SiteReservations.EMPTY, at -> at.equals(changed) ? code : wall.snapshot(at));
+                    assertEquals(Issue.RESCAN, stale.issue);
+                    assertEquals('?', door.mark(n, stale));
+                    Bill live = wall.inspect(at -> at.equals(changed) ? code : wall.snapshot(at), false);
+                    assertEquals(k == 0 ? Issue.SUPPORT : Issue.HEIGHT, live.issue);
+                    assertEquals(changed, live.problem);
+                    for (int i = 0; i < 6; i++) assertEquals(i == n ? '!' : '?', door.mark(i, live));
+                    assertEquals(0, live.done);
+                    assertTrue(live.missing.isEmpty());
+                }
+                assertEquals(-1, door.index(new Pos(1, p.x, p.y, p.z)));
+                assertEquals(-1, door.index(new Pos(0, p.x, p.y + 3, p.z)));
+            }
+        }
+    }
+
+    @Test
+    public void eyeLevelPicksReverseWithoutSwappingTheSelectedWorldPosition() {
+        int[] pixels = new int[StreetLens.WIDTH * StreetLens.HEIGHT];
+        float[] depth = new float[pixels.length];
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade wall = threshold(id, 4);
+            CampusThreshold door = new CampusThreshold(panel(wall, 0));
+            ThresholdScene scene = new ThresholdScene(door);
+            Pos pos = door.floor(door.site);
+            assertEquals(-1, scene.pick(98, 79));
+            for (boolean inside : new boolean[] { false, true }) {
+                door.inside = inside;
+                scene.paint(pixels, depth);
+                int center = StreetLens.WIDTH / 4;
+                int left = scene.pick(center - 4, 79);
+                int right = scene.pick(center + 4, 79);
+                assertEquals(door.sheet.room.depth + door.column(door.order(0)), left);
+                assertEquals(door.sheet.room.depth + door.column(door.order(1)), right);
+                assertEquals(pos, door.floor(door.site));
+                assertEquals(-1, scene.pick(-1, 80));
+                assertEquals(-1, scene.pick(center, StreetLens.HEIGHT / 2));
+                int[] day = pixels.clone();
+                door.dusk = true;
+                scene.paint(pixels, depth);
+                assertFalse(java.util.Arrays.equals(day, pixels));
+                door.dusk = false;
+                scene.paint(pixels, depth);
+                assertTrue(java.util.Arrays.equals(day, pixels));
+            }
+        }
+    }
+
+    @Test
+    public void rememberedDoorReopensOnlyItsSavedBandWithoutAResult() {
+        CampusFacade wall = threshold(30, 12);
+        CampusPanels sheet = panel(wall, 1);
+        CampusThreshold door = new CampusThreshold(sheet);
+        assertFalse(door.restore(-1));
+        assertFalse(door.restore(6));
+        assertFalse(door.restore(32));
+        for (int i = 0; i < 6; i++) {
+            door.site = i;
+            door.inside = i % 2 == 0;
+            door.dusk = i % 3 == 1;
+            CampusPaneScope scope = new CampusPaneScope(wall, sheet.panel(door.column(i)));
+            CampusPaneBookmark pin = new CampusPaneBookmark(scope, 45, door.state());
+            CampusThreshold seen = new CampusThreshold(panel(pin.resolve(wall.plan, wall.page), pin.section));
+            assertTrue(seen.restore(pin.doorway));
+            assertEquals(door.floor(i), seen.floor(seen.site));
+            assertEquals(door.inside, seen.inside);
+            assertEquals(door.dusk, seen.dusk);
+            assertEquals('?', seen.mark(seen.site, null));
+        }
+        for (int i = 0; i < 2; i++) {
+            int j = door.light(i);
+            assertEquals(Cell.GLOW, sheet.cell(j, 11, 0));
+            CampusFacade high = sheet.course(wall.page, 2);
+            assertEquals(Cell.GLOW, high.target(j, 91));
+            assertEquals(Issue.SUPPORT, high.review(SiteReservations.EMPTY, high::snapshot).issue);
+        }
+    }
+
     @Test
     public void reopenFromPickedHeightAndRequireEveryMarginOfTheSavedCourse() {
         CampusFacade f = wall(pinned(12), WEST, new HashMap<>());

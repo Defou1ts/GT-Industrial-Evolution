@@ -313,7 +313,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             avenue.section = target.section;
             avenue.closeUp = true;
             camera.select(room);
-            if (panes.resume(camera.layout, room, target.section, wall.choice.phase)) return true;
+            if (panes.resume(camera.layout, room, target, wall.choice.phase)) return true;
             break;
         }
         close();
@@ -1331,8 +1331,21 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 && avenue.stairs == null
                 && avenue.interior == null
                 && avenue.current() != null);
-        streetButton(panel, 6, 193, 23, () -> "-", () -> avenue.z < CampusAvenue.SOUTH, () -> visit(avenue.z + 1));
-        streetButton(panel, 31, 193, 23, () -> "+", () -> avenue.z > avenue.limit(), () -> visit(avenue.z - 1));
+        BooleanSupplier threshold = () -> detail.getAsBoolean() && CampusThreshold.available(avenue.current());
+        button(
+            panel,
+            6,
+            193,
+            48,
+            () -> label("threshold"),
+            present,
+            () -> panes.entrance(camera.layout, avenue.current(), avenue.section),
+            threshold);
+        BooleanSupplier walk = () -> avenue != null && avenue.stairs == null
+            && avenue.interior == null
+            && !threshold.getAsBoolean();
+        button(panel, 6, 193, 23, () -> "-", () -> avenue.z < CampusAvenue.SOUTH, () -> visit(avenue.z + 1), walk);
+        button(panel, 31, 193, 23, () -> "+", () -> avenue.z > avenue.limit(), () -> visit(avenue.z - 1), walk);
         streetButton(panel, 56, 193, 39, () -> label("south"), () -> true, () -> visit(CampusAvenue.SOUTH));
         streetButton(panel, 97, 193, 38, () -> label("pools"), () -> true, () -> visit(CampusAvenue.POOLS));
         streetButton(panel, 137, 193, 31, () -> label("gate"), () -> true, () -> visit(CampusAvenue.GATE + 9));
