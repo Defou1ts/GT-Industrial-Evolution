@@ -221,17 +221,20 @@ final class CampusCopyView {
         else grid();
         String count = (target == null ? 0 : copy.index() + 1) + "/" + copy.count();
         Scada.text(count, 248 - Scada.width(count) / 2, 5, Scada.TEXT);
+        // The comparison button begins at local y=174, directly below the two rows of coordinates.
+        boolean compare = comparing();
         if (target != null) {
-            Scada.text(copy.bounds(true), 2, 158, Scada.TEXT);
-            Scada.text(copy.bounds(false), 2, 169, Scada.TEXT);
-            Scada.alignRight(copy.sectors() + "   Y " + target.y, 194, 158, Scada.ACTION);
-            Scada.alignRight(target.width + "×" + target.depth, 194, 169, Scada.MUTED);
+            int xRow = compare ? 155 : 158, zRow = compare ? 165 : 169;
+            Scada.text(copy.bounds(true), 2, xRow, Scada.TEXT);
+            Scada.text(copy.bounds(false), 2, zRow, Scada.TEXT);
+            Scada.alignRight(copy.sectors() + "   Y " + target.y, 194, xRow, Scada.ACTION);
+            Scada.alignRight(target.width + "×" + target.depth, 194, zRow, Scada.MUTED);
             Scada.text(label("solid"), 202, 123, Scada.MUTED);
             Scada.alignRight("" + copy.solid, 293, 123, copy.solid == 0 ? Scada.TEXT : Scada.WARN);
             Scada.text(label("missing"), 202, 136, Scada.MUTED);
             Scada.alignRight("" + copy.missing, 293, 136, copy.missing == 0 ? Scada.TEXT : Scada.WARN);
         }
-        if (comparing()) return;
+        if (compare) return;
         String error = current.getAsBoolean() ? copy.error : "guard";
         String hint = error != null ? error
             : target.height < 3 ? "copyLow" : cut || eye != null ? "copyDraft" : "copyPick";
