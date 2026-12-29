@@ -102,7 +102,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     String title() {
-        if (copies.open()) return label("copySite");
+        if (copies.open()) return copies.title();
         if (pair.open()) return label("cutPair");
         if (trim.open()) return I18n.format("gtie.facade.trim");
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");

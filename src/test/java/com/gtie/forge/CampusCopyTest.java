@@ -338,6 +338,256 @@ public final class CampusCopyTest {
         assertEquals("copyOrbital", copy.error);
     }
 
+    private static CampusCopy transfer(CampusFloors initial) {
+        CampusCopy move = preview(initial, PAGE, SiteReservations.EMPTY);
+        move.toggleMove();
+        assertNull(move.proposal);
+        assertEquals("movePick", move.error);
+        assertTrue(move.choose(13));
+        move.nearest(9, 16);
+        move.turn();
+        move.cycleDoor();
+        move.cycleDoor();
+        assertNotNull(move.proposal);
+        return move;
+    }
+
+    @Test
+    public void atomicTransferKeepsEveryOtherRoomAndReopensOnTheSameDoor() {
+        CampusFloors initial = pair();
+        byte[] before = initial.encode();
+        CampusCopy move = transfer(initial);
+        CampusFloors result = move.proposal;
+        assertArrayEquals(before, initial.encode());
+        assertEquals(
+            1,
+            result.rooms.find(12)
+                .size());
+        assertEquals(
+            3,
+            result.rooms.find(13)
+                .size());
+        assertEquals(
+            new CampusLayout(PLAN, initial, PAGE, SiteReservations.EMPTY).rooms,
+            new CampusLayout(PLAN, result, PAGE, SiteReservations.EMPTY).rooms);
+        CampusPlan old = PLAN.attach(PAGE, "Works", initial);
+        assertTrue(CampusLayout.allowed(old, PAGE, SiteReservations.EMPTY, result));
+        NBTTagCompound nbt = new NBTTagCompound();
+        assertTrue(PLAN.store(nbt, old));
+        CampusPlan updated = old.attach(PAGE, "Works", result);
+        assertTrue(old.store(nbt, updated));
+        assertFalse(old.store(nbt, updated));
+        CampusFloors read = CampusPlan.read(nbt, null).floors;
+        assertArrayEquals(result.encode(), read.encode());
+        Bay a = read.rooms.find(12), c = read.rooms.find(13);
+        assertTrue(
+            a.room(0)
+                .same(
+                    initial.rooms.find(12)
+                        .room(1)));
+        assertEquals(2, a.part(read, 0, false).number);
+        assertEquals(5, a.entrance(0).access);
+        assertEquals(36, new CampusTrim(a.part(read, 0, false)).count[CampusTrim.ALL]);
+        for (int i = 0; i < 2; i++) {
+            assertTrue(
+                c.room(i)
+                    .same(move.destination.room(i)));
+            assertTrue(
+                c.entrance(i)
+                    .same(move.destination.entrance(i)));
+        }
+        assertEquals(CampusStyle.BOULEVARD, c.interior(2));
+        assertEquals(29, c.entrance(2).access);
+        assertEquals(6, c.room(2).trim);
+        assertEquals(1, c.room(2).pose);
+        assertEquals("X -31 … -24", move.bounds(true));
+        assertEquals("Z -3 … 4", move.bounds(false));
+        move.toggleMove();
+        assertTrue(
+            move.proposal.rooms.find(12)
+                .same(initial.rooms.find(12)));
+        move.toggleMove();
+        assertArrayEquals(read.encode(), move.proposal.encode());
+        assertTrue(move.layout.canEdit(initial));
+    }
+
+    @Test
+    public void floorPickerUsesElevationNotInsertionOrderAndCancelLeavesTargetAlone() {
+        CampusFloors levels = pair().edit(1, "Labs", 100, 6)
+            .edit(2, "Cellar", 60, 5);
+        CampusCopy move = preview(levels, PAGE, SiteReservations.EMPTY);
+        assertEquals(1, move.mapRank);
+        assertTrue(move.browse(-1));
+        assertFalse(move.browse(-1));
+        assertEquals(2, move.mapLevel());
+        assertEquals(12, move.destination.id);
+        move.locate();
+        assertEquals(0, move.mapLevel());
+        assertTrue(move.browse(1));
+        assertFalse(move.browse(1));
+        assertTrue(move.choose(13));
+        assertEquals(49, move.destination.id);
+        assertEquals(100, move.target.y);
+        assertEquals(5, move.target.height);
+        assertTrue(
+            move.proposal.rooms.find(12)
+                .same(levels.rooms.find(12)));
+        assertNotNull(CampusFloors.decode(move.proposal.encode()));
+        move.toggleMove();
+        assertNotNull(move.proposal);
+        assertEquals(
+            1,
+            move.proposal.rooms.find(12)
+                .size());
+        assertEquals(
+            3,
+            move.proposal.rooms.find(49)
+                .size());
+        assertNull(move.proposal.rooms.find(13));
+        assertTrue(
+            CampusLayout.allowed(PLAN.attach(PAGE, "Works", levels), PAGE, SiteReservations.EMPTY, move.proposal));
+        assertArrayEquals(
+            move.proposal.encode(),
+            CampusFloors.decode(move.proposal.encode())
+                .encode());
+    }
+
+    @Test
+    public void movedSiblingKeepsAutomaticAxisShapeAndAbilityToRestore() {
+        CampusFloors levels = START.patch(
+            12,
+            CampusRooms.generated(START, 12)
+                .edit(1, Action.MIRROR).bay);
+        Bay original = levels.rooms.find(12);
+        CampusFloors read = CampusFloors.decode(transfer(levels).proposal.encode());
+        Bay single = read.rooms.find(12);
+        assertTrue(
+            original.entrance(1)
+                .same(single.entrance(0)));
+        assertFalse(
+            single.room(0)
+                .pinned());
+        assertTrue(single.canRestore(0));
+        Bay restored = single.restore(read, 0).bay;
+        assertTrue(
+            restored.room(0)
+                .same(
+                    CampusRooms.generated(START, 12)
+                        .room(1)));
+        CampusFloors again = read.patch(12, restored);
+        assertNotNull(CampusFloors.decode(again.encode()));
+        CampusCopy copy = preview(again, PAGE, SiteReservations.EMPTY);
+        assertEquals("moveLast", copy.moveIssue());
+        copy.toggleMove();
+        assertTrue(copy.choose(13));
+        assertEquals("moveLast", copy.error);
+        assertNull(copy.proposal);
+        assertNull(single.without(0));
+        assertEquals("original", single.edit(0, Action.REMOVE).error);
+    }
+
+    @Test
+    public void transferRefusesPinnedSourceAndServerChecksOldAndNewSites() {
+        CampusFloors initial = pair();
+        CampusCopy move = transfer(initial);
+        Bay bay = initial.rooms.find(12);
+        assertNull(bay.without(1));
+        CampusCopy locked = new CampusCopy(move.layout, bay.part(initial, 1, false));
+        locked.toggleMove();
+        assertTrue(locked.choose(13));
+        assertNull(locked.proposal);
+        assertEquals("movePinned", locked.error);
+        CampusFloors pinned = initial.patch(12, bay.edit(0, Action.PIN).bay);
+        assertFalse(
+            CampusLayout.allowed(PLAN.attach(PAGE, "Works", pinned), PAGE, SiteReservations.EMPTY, move.proposal));
+        CampusPlan old = PLAN.attach(PAGE, "Works", initial);
+        for (Part part : new Part[] { move.source, bay.part(initial, 0, true), move.target, move.lane }) {
+            Pos at = new Pos(0, PLAN.west + part.x, part.y, PLAN.north + part.z);
+            for (Cell cell : new Cell[] { Cell.ACTIVE, Cell.PRIVATE, Cell.UNKNOWN, Cell.CABLE }) {
+                Survey changed = Survey.capture(at, at, p -> cell);
+                assertFalse(CampusLayout.allowed(old, changed, SiteReservations.EMPTY, move.proposal));
+            }
+            Survey area = Survey.capture(at, new Pos(0, at.x + 7, at.y, at.z + 7), p -> Cell.AIR);
+            SiteReservations sites = SiteReservations.EMPTY.with(PlatformDraft.local(area, 0, 0, 0, 8, 8), false);
+            assertFalse(CampusLayout.allowed(old, PAGE, sites, move.proposal));
+        }
+    }
+
+    @Test
+    public void fullHeightStaysInBandAndRechecksJustTheRaisedRoom() {
+        CampusFloors initial = pair();
+        CampusCopy move = transfer(initial);
+        assertTrue(move.canRaise());
+        byte[] low = move.proposal.encode();
+        assertEquals(6, move.target.height);
+        int absent = move.missing;
+        move.toggleHeight();
+        assertEquals(7, move.target.height);
+        assertEquals(absent + 64, move.missing);
+        assertNotNull(move.proposal);
+        assertTrue(
+            CampusLayout.allowed(PLAN.attach(PAGE, "Works", initial), PAGE, SiteReservations.EMPTY, move.proposal));
+        byte[] high = move.proposal.encode();
+        assertEquals(low.length, high.length);
+        CampusFloors reopened = CampusFloors.decode(high);
+        assertArrayEquals(high, reopened.encode());
+        Bay host = reopened.rooms.find(13);
+        assertEquals(7, host.part(reopened, 2, false).height);
+        assertEquals(6, host.part(reopened, 1, false).height);
+        assertTrue(
+            host.room(2)
+                .withTrim(1)
+                .windows(3)
+                .decorate(2).tall);
+        for (int i = 0; i < high.length; i++) if (high[i] != low[i]) {
+            high[i] ^= 32;
+            assertNull(CampusFloors.decode(high));
+        }
+        move.toggleHeight();
+        assertArrayEquals(low, move.proposal.encode());
+    }
+
+    @Test
+    public void identityTagsAreCanonicalBoundedAndNeverRewriteLegacyParcels() {
+        CampusFloors legacy = pair();
+        assertArrayEquals(
+            legacy.encode(),
+            CampusFloors.decode(legacy.encode())
+                .encode());
+        CampusFloors moved = transfer(legacy).proposal;
+        byte[] bytes = moved.encode();
+        assertTrue(bytes.length <= CampusFloors.MAX_BYTES);
+        int at = 0;
+        while (at < bytes.length && (bytes[at] & 255) != 161) at++;
+        assertTrue(at + 1 < bytes.length);
+        assertEquals(161, bytes[at + 1] & 255);
+        for (int index : new int[] { at, at + 1 }) {
+            byte[] malformed = bytes.clone();
+            malformed[index] ^= 32;
+            assertNull(CampusFloors.decode(malformed));
+            malformed[index] ^= (byte) 160;
+            assertNull(CampusFloors.decode(malformed));
+        }
+        Bay b = moved.rooms.find(12);
+        Bay refilled = b.copies(
+            legacy.rooms.find(12)
+                .room(0),
+            0,
+            CopyDoor.DEFAULT,
+            v -> true)
+            .get(0);
+        CampusFloors filled = moved.patch(12, refilled);
+        assertEquals(2, refilled.part(filled, 0, false).number);
+        assertEquals(1, refilled.part(filled, 1, false).number);
+        assertArrayEquals(
+            filled.encode(),
+            CampusFloors.decode(filled.encode())
+                .encode());
+        byte[] dup = filled.encode();
+        dup[at + 7] |= 32;
+        assertNull(CampusFloors.decode(dup));
+    }
+
     @Test
     public void capacityStopsBeforeAnotherCopy() {
         Bay full = new Bay(

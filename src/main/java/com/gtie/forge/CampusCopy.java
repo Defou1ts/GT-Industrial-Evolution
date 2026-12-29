@@ -17,8 +17,11 @@ final class CampusCopy {
 
     final CampusLayout layout;
     final Part source;
-    // Existing floor parts only. A partially hidden parcel cannot accept a layout change.
-    private final Bay[] parcels = new Bay[36];
+    // Index the small set of visible parcels, never the blocks within a floor.
+    private final Bay[] parcels;
+    int mapRank;
+    boolean moving;
+    private boolean fullHeight;
     Bay destination;
     int slot;
     private List<Bay> options;
@@ -34,13 +37,16 @@ final class CampusCopy {
     CampusCopy(CampusLayout layout, Part source) {
         this.layout = layout;
         this.source = source;
+        parcels = new Bay[36 * layout.floors.size()];
         int[] visible = new int[parcels.length];
         for (Part part : layout.parts) {
-            if (!part.room() || part.bay == null || part.level != source.level) continue;
-            int i = cell(part.bay);
+            if (!part.room() || part.bay == null) continue;
+            int i = part.level * 36 + cell(part.bay);
             if (++visible[i] == part.bay.size()) parcels[i] = part.bay;
         }
+        fullHeight = source.roomData().tall;
         destination = source.bay;
+        locate();
         recalculate();
     }
 
@@ -54,8 +60,36 @@ final class CampusCopy {
         return CampusPlan.label((z / 2 * 3 + z % 2 * 2) * 9 + x / 2 * 3 + x % 2 * 2);
     }
 
+    void locate() {
+        for (int i = 0; i < layout.order.length; i++) if (layout.order[i] == destination.level) mapRank = i;
+    }
+
+    int mapLevel() {
+        return layout.order[mapRank];
+    }
+
+    boolean browse(int step) {
+        int next = mapRank + step;
+        if (next < 0 || next >= layout.order.length) return false;
+        mapRank = next;
+        return true;
+    }
+
     Bay parcel(int cell) {
-        return cell >= 0 && cell < parcels.length ? parcels[cell] : null;
+        return cell >= 0 && cell < 36 ? parcels[36 * mapLevel() + cell] : null;
+    }
+
+    String moveIssue() {
+        if (source.roomData()
+            .pinned()) return "movePinned";
+        if (source.bay.size() == 1) return "moveLast";
+        if (parcels[36 * source.level + cell(source.bay)] == null) return "guard";
+        return null;
+    }
+
+    void toggleMove() {
+        moving = !moving;
+        recalculate();
     }
 
     boolean choose(int cell) {
@@ -97,6 +131,21 @@ final class CampusCopy {
             .room(slot);
     }
 
+    boolean canRaise() {
+        return destination.setback() > 0 && layout.floors.get(destination.level).height > 1;
+    }
+
+    int height() {
+        int height = layout.floors.get(destination.level).height;
+        return fullHeight ? height : Math.max(1, height - destination.setback());
+    }
+
+    void toggleHeight() {
+        if (!canRaise()) return;
+        fullHeight = !fullHeight;
+        recalculate();
+    }
+
     void turn() {
         turns = (turns + 1) & 3;
         recalculate();
@@ -109,7 +158,15 @@ final class CampusCopy {
 
     private void recalculate() {
         slot = destination.size();
-        Room pattern = source.roomData();
+        if (moving) {
+            String issue = moveIssue();
+            if (issue != null || destination.id == source.bay.id) {
+                refuse(issue != null ? issue : "movePick");
+                return;
+            }
+        }
+        Room pattern = source.roomData()
+            .fullHeight(fullHeight && canRaise());
         CampusStyle fittings = source.bay.interior(source.slot);
         if (slot == CampusRooms.CAPACITY) {
             refuse("full");
@@ -173,6 +230,11 @@ final class CampusCopy {
         review(target);
         if (lane != null) review(lane);
         CampusFloors next = layout.floors.patch(bay.id, bay);
+        if (moving && next != null) {
+            // Both edits must survive the same validation and one undo. Never publish the intermediate copy.
+            Bay kept = source.bay.without(source.slot);
+            next = kept == null ? null : next.patch(source.bay.id, kept);
+        }
         error = next == null ? "limit" : !layout.canEdit(next) ? "guard" : null;
         if (error == null) proposal = next;
     }

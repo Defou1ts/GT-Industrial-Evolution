@@ -68,6 +68,7 @@ final class CampusRooms {
         final int panes;
         // Zero follows the wall. Bits 0..1 select the ledge material, bit 2 adds light insets.
         final int trim;
+        final boolean tall;
 
         Room(int x, int z, int w, int d, int pose, int access) {
             this(x, z, w, d, pose, access, 0);
@@ -78,6 +79,15 @@ final class CampusRooms {
         }
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim) {
+            this(x, z, w, d, pose, access, finish, panes, trim, false);
+        }
+
+        Room fullHeight(boolean value) {
+            return tall == value ? this : new Room(x, z, w, d, pose, access, finish, panes, trim, value);
+        }
+
+        private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall) {
+            this.tall = tall;
             this.trim = trim;
             this.panes = panes;
             this.finish = finish;
@@ -106,11 +116,11 @@ final class CampusRooms {
         }
 
         Room windows(int mask) {
-            return new Room(x, z, w, d, pose, access, finish, mask, trim);
+            return new Room(x, z, w, d, pose, access, finish, mask, trim, tall);
         }
 
         Room withTrim(int value) {
-            return new Room(x, z, w, d, pose, access, finish, panes, value);
+            return new Room(x, z, w, d, pose, access, finish, panes, value, tall);
         }
 
         boolean planted() {
@@ -122,7 +132,7 @@ final class CampusRooms {
         }
 
         Room decorate(int value) {
-            return new Room(x, z, w, d, pose, access, value, panes, trim);
+            return new Room(x, z, w, d, pose, access, value, panes, trim, tall);
         }
 
         boolean pinned() {
@@ -137,7 +147,8 @@ final class CampusRooms {
             return sameShape(other) && access == other.access
                 && finish == other.finish
                 && panes == other.panes
-                && trim == other.trim;
+                && trim == other.trim
+                && tall == other.tall;
         }
 
         boolean overlaps(Room other) {
@@ -185,7 +196,7 @@ final class CampusRooms {
         }
 
         Room withAccess(int edge) {
-            return new Room(x, z, w, d, pose, edge, finish, panes, trim);
+            return new Room(x, z, w, d, pose, edge, finish, panes, trim, tall);
         }
 
         Room transform(Action action) {
@@ -226,6 +237,8 @@ final class CampusRooms {
         final CampusStyle template;
         private final Room[] rooms;
         private final int reshaped;
+        // Dense indices address the current revision. Template numbers survive a move out of the parcel.
+        private final int[] numbers;
 
         Bay(int id, boolean alternate, Room... rooms) {
             this(id, alternate, CampusStyle.HYBRID, rooms);
@@ -236,6 +249,11 @@ final class CampusRooms {
         }
 
         private Bay(int id, boolean alternate, CampusStyle template, int reshaped, Room[] rooms) {
+            this(id, alternate, template, reshaped, rooms, null);
+        }
+
+        private Bay(int id, boolean alternate, CampusStyle template, int reshaped, Room[] rooms, int[] numbers) {
+            this.numbers = numbers;
             this.reshaped = reshaped;
             this.template = template;
             this.id = id;
@@ -256,6 +274,46 @@ final class CampusRooms {
             return index < 0 || index >= rooms.length ? null : rooms[index];
         }
 
+        private int originals() {
+            return template == CampusStyle.HYBRID ? (hall() ? 1 : 2) : template.originals(id, alternate);
+        }
+
+        // Use the first vacant number for a new arrival. Never renumber an existing door.
+        private int number(int slot) {
+            if (numbers == null) return slot;
+            if (slot < size()) return numbers[slot];
+            int used = 0;
+            for (int n : numbers) used |= 1 << n;
+            return Integer.numberOfTrailingZeros(~used);
+        }
+
+        private Room numbered(int n) {
+            for (int i = 0; i < size(); i++) if (number(i) == n) return rooms[i];
+            return null;
+        }
+
+        private boolean needsNumbers(int[] labels) {
+            if (labels.length < originals()) return true;
+            for (int i = 0; i < labels.length; i++) if (labels[i] != i) return true;
+            return false;
+        }
+
+        // The caller checks the complete edited pair, including both approaches, before exposing a draft.
+        Bay without(int slot) {
+            if (size() <= 1 || room(slot) == null || rooms[slot].pinned()) return null;
+            Room[] kept = new Room[size() - 1];
+            int[] labels = new int[kept.length];
+            int mask = 0;
+            for (int i = 0, j = 0; i < size(); i++) {
+                if (i == slot) continue;
+                kept[j] = rooms[i];
+                labels[j] = number(i);
+                if ((reshaped & 1 << i) != 0) mask |= 1 << j;
+                j++;
+            }
+            return new Bay(id, alternate, template, mask, kept, needsNumbers(labels) ? labels : null);
+        }
+
         int curb() {
             return district % 3 != 1 && district / 3 != 1 ? 2 : 1;
         }
@@ -263,7 +321,11 @@ final class CampusRooms {
         // The template still supplies approaches for siblings. An explicit pin takes precedence.
         Room entrance(int slot) {
             Room r = rooms[slot];
-            return r.pinned() || template == CampusStyle.HYBRID ? r : template.door(r, slot);
+            return r.pinned() || template == CampusStyle.HYBRID ? r : template.door(r, number(slot));
+        }
+
+        int setback() {
+            return hall() ? 0 : (q + district) % 3;
         }
 
         boolean hall() {
@@ -305,8 +367,9 @@ final class CampusRooms {
             for (int i = 0; i < size(); i++) {
                 Room old = rooms[i];
                 if (!old.pinned()) continue;
-                Room retained = updated.room(i);
-                if (template != CampusStyle.HYBRID && i < template.originals(id, alternate)
+                Room retained = updated.numbered(number(i));
+                if ((numbers != null || updated.numbers != null) && retained == null) return false;
+                if (template != CampusStyle.HYBRID && number(i) < originals()
                     && retained != null
                     && retained.pinned()
                     && !old.sameShape(retained)) return false;
@@ -315,6 +378,7 @@ final class CampusRooms {
                         && next.z == old.z
                         && (next.interior() != old.interior() || next.wall() != old.wall()
                             || next.trim != old.trim
+                            || next.tall != old.tall
                             || old.interior() == 0 && standard() != updated.standard()))
                         return false;
                 }
@@ -327,13 +391,14 @@ final class CampusRooms {
                 || other.template != template
                 || other.alternate != alternate
                 || size() != other.size()) return false;
-            for (int i = 0; i < size(); i++) if (!rooms[i].same(other.room(i))) return false;
+            for (int i = 0; i < size(); i++)
+                if (number(i) != other.number(i) || !rooms[i].same(other.room(i))) return false;
             return true;
         }
 
         private int differences(Bay original) {
             int mask = 0;
-            for (int i = 0; i < size(); i++) if (!rooms[i].sameShape(original.room(i))) mask |= 1 << i;
+            for (int i = 0; i < size(); i++) if (!rooms[i].sameShape(original.room(number(i)))) mask |= 1 << i;
             return mask;
         }
 
@@ -341,30 +406,33 @@ final class CampusRooms {
         Bay compact(CampusFloors levels) {
             if (reshaped == 0 || template == CampusStyle.HYBRID || levels.get(level) == null) return this;
             int mask = reshaped & differences(template.generate(id, levels, alternate));
-            return mask == reshaped ? this : new Bay(id, alternate, template, mask, rooms);
+            return mask == reshaped ? this : new Bay(id, alternate, template, mask, rooms, numbers);
         }
 
         boolean canRestore(int slot) {
             return room(slot) != null && (reshaped & 1 << slot) != 0
                 && !rooms[slot].pinned()
-                && slot < template.originals(id, alternate);
+                && number(slot) < originals();
         }
 
         Change restore(CampusFloors levels, int slot) {
             Room old = room(slot);
             if (old == null || !canRestore(slot)) return new Change("pinned");
             Room original = template.generate(id, levels, alternate)
-                .room(slot);
+                .room(number(slot));
             return reshape(
                 slot,
                 original.decorate(old.finish)
                     .windows(old.panes)
-                    .withTrim(old.trim));
+                    .withTrim(old.trim)
+                    .fullHeight(old.tall));
         }
 
         boolean valid(CampusFloors levels) {
-            if (levels.get(level) == null || district == 4 || size() < (hall() ? 1 : 2) || size() > CAPACITY)
-                return false;
+            if (levels.get(level) == null || district == 4
+                || size() < 1
+                || size() > CAPACITY
+                || (numbers == null ? size() < originals() : !needsNumbers(numbers))) return false;
             int main = levels.get(0).y, y = levels.get(level).y;
             if (district == 8 && q == 3 || y >= main && (district == 7 && q < 2 || district == 6 && q < 3)
                 || y > main && district == 5 && (q & 1) == 1) return false;
@@ -373,11 +441,12 @@ final class CampusRooms {
             } else {
                 if (y < main) return false;
                 Bay expected = template.generate(id, levels, alternate);
-                if (size() < expected.size() || reshaped != differences(expected)) return false;
+                if (reshaped != differences(expected)) return false;
             }
             for (int slot = 0; slot < rooms.length; slot++) {
                 Room r = rooms[slot];
-                if (!r.fits() || r.panes != 0 && !frontage() || conflict(r, r) != null) return false;
+                if (!r.fits() || r.tall && setback() == 0 || r.panes != 0 && !frontage() || conflict(r, r) != null)
+                    return false;
                 Room door = entrance(slot);
                 if (door.pinned()) {
                     Room lane = door.lane(q, curb());
@@ -434,14 +503,20 @@ final class CampusRooms {
             Room[] changed = Arrays.copyOf(rooms, Math.max(size(), slot + 1));
             changed[slot] = value;
             int mask = template == CampusStyle.HYBRID ? 0 : reshaped | 1 << slot;
-            return new Bay(id, alternate, template, mask, changed);
+            int[] labels = numbers;
+            if (numbers != null && slot == size()) {
+                labels = Arrays.copyOf(numbers, changed.length);
+                labels[slot] = number(slot);
+                if (!needsNumbers(labels)) labels = null;
+            }
+            return new Bay(id, alternate, template, mask, changed, labels);
         }
 
         private String geometryConflict(int slot, Room next) {
             Room old = room(slot);
             String error = conflict(next, old);
             if (error != null || !next.pinned() && template == CampusStyle.HYBRID) return error;
-            Room door = next.pinned() ? next : template.door(next, slot);
+            Room door = next.pinned() ? next : template.door(next, number(slot));
             Room lane = door.lane(q, curb());
             return lane == null || conflict(lane, old) != null ? "path" : null;
         }
@@ -455,7 +530,7 @@ final class CampusRooms {
         private Change decorate(int slot, Room value) {
             Room[] changed = rooms.clone();
             changed[slot] = value;
-            return new Change(new Bay(id, alternate, template, reshaped, changed), slot);
+            return new Change(new Bay(id, alternate, template, reshaped, changed, numbers), slot);
         }
 
         Part part(CampusFloors levels, int slot, boolean path) {
@@ -463,8 +538,9 @@ final class CampusRooms {
             int main = levels.get(0).y, y = levels.get(level).y;
             int height = levels.get(level).height;
             Kind kind = y < main ? Kind.UTILITY : y > main || district == 2 ? Kind.LAB : hall() ? Kind.HALL : Kind.SHOP;
-            if (!hall()) height = Math.max(1, height - (q + district) % 3);
-            int number = slot < 2 ? 1 + q * 2 + slot : 9 + q * 2 + slot - 2;
+            if (!r.tall) height = Math.max(1, height - setback());
+            int n = number(slot);
+            int number = n < 2 ? 1 + q * 2 + n : 9 + q * 2 + n - 2;
             if (path) {
                 if (!r.pinned() && template != CampusStyle.HYBRID) {
                     r = entrance(slot).lane(q, curb());
@@ -502,7 +578,17 @@ final class CampusRooms {
             int w = shape.w, d = shape.d;
             for (int z = 0; z + d <= 20; z++) for (int x = 0; x + w <= 20; x++) {
                 int access = door == CopyDoor.X ? z + d / 2 : door == CopyDoor.Z ? 20 + x + w / 2 : 0;
-                Room candidate = new Room(x, z, w, d, shape.pose, access, old.finish, old.panes, old.trim);
+                Room candidate = new Room(
+                    x,
+                    z,
+                    w,
+                    d,
+                    shape.pose,
+                    access,
+                    old.finish,
+                    old.panes,
+                    old.trim,
+                    old.tall && setback() != 0);
                 if (geometryConflict(size(), candidate) != null) continue;
                 Bay bay = replacing(size(), candidate);
                 if (clear.test(bay)) result.add(bay);
@@ -534,7 +620,7 @@ final class CampusRooms {
                 if (reroute && !old.pinned()) return new Change("path");
                 if (!reroute && old.pinned()) {
                     if (template != CampusStyle.HYBRID && conflict(
-                        template.door(old, slot)
+                        template.door(old, number(slot))
                             .lane(q, curb()),
                         old) != null) return new Change("path");
                     return decorate(slot, old.withAccess(0));
@@ -567,14 +653,8 @@ final class CampusRooms {
             }
             if (old.pinned()) return new Change("pinned");
             if (action == Action.REMOVE) {
-                int originals = template == CampusStyle.HYBRID ? (hall() ? 1 : 2) : template.originals(id, alternate);
-                if (slot < originals) return new Change("original");
-                Room[] remaining = Arrays.copyOf(rooms, size() - 1);
-                System.arraycopy(rooms, slot + 1, remaining, slot, size() - slot - 1);
-                // Copies follow the originals and always carry a shape bit.
-                return new Change(
-                    new Bay(id, alternate, template, reshaped & ((1 << remaining.length) - 1), remaining),
-                    0);
+                if (number(slot) < originals() || size() == 1) return new Change("original");
+                return new Change(without(slot), 0);
             }
             int style = old.finish;
             switch (action) {
@@ -607,7 +687,8 @@ final class CampusRooms {
             Room moved = old.transform(action)
                 .decorate(old.finish)
                 .windows(old.panes)
-                .withTrim(old.trim);
+                .withTrim(old.trim)
+                .fullHeight(old.tall);
             return reshape(slot, moved);
         }
     }
@@ -725,11 +806,15 @@ final class CampusRooms {
             // An explicit flag keeps old encodings identical and rejects stray high pose bits.
             out.writeByte(
                 bay.size() | (bay.treatment() << 3) | (bay.alternate ? 128 : 0) | (bay.customized() ? 64 : 0));
-            for (Room r : bay.rooms) {
-                out.writeByte(r.x);
-                out.writeByte(r.z);
+            // Both local coordinates fit five bits. Only displaced labels use the paired tags.
+            // Old readers see an impossible position. Ordinary bays keep the exact legacy bytes.
+            for (int i = 0; i < bay.size(); i++) {
+                Room r = bay.rooms[i];
+                out.writeByte(bay.numbers == null ? r.x : 0x80 | bay.number(i) << 5 | r.x);
+                out.writeByte(bay.numbers == null ? r.z : 0x80 | bay.number(i) << 5 | r.z);
                 out.writeByte(r.w | (r.trim << 5));
-                out.writeByte(r.d);
+                // A full-height ceiling uses all three spare depth bits. Old readers reject the oversized depth.
+                out.writeByte(r.d | (r.tall ? 0xe0 : 0));
                 out.writeByte(r.pose | (r.panes << 3));
                 out.writeByte(r.access);
                 out.writeByte(r.finish);
@@ -759,11 +844,24 @@ final class CampusRooms {
                 || count > CAPACITY
                 || in.readableBytes() < 7 * count) return null;
             Room[] rooms = new Room[count];
+            int[] numbers = null;
+            int used = 0;
             for (int j = 0; j < count; j++) {
                 int x = in.readUnsignedByte(), z = in.readUnsignedByte(), width = in.readUnsignedByte(),
                     depth = in.readUnsignedByte();
+                if (j == 0 && (x & 0x80) != 0) numbers = new int[count];
+                if (numbers != null) {
+                    int label = x >> 5 & 3;
+                    if ((x & 0x80) == 0 || (z & 0xe0) != (x & 0xe0) || (used & 1 << label) != 0) return null;
+                    numbers[j] = label;
+                    used |= 1 << label;
+                    x &= 31;
+                    z &= 31;
+                } else if (x >= 32 || z >= 32) return null;
                 int pose = in.readUnsignedByte();
                 if (pose >= (windows ? 128 : 8) || !trimmed && width >= 32) return null;
+                boolean tall = (depth & 0xe0) == 0xe0;
+                if (tall) depth &= 31;
                 rooms[j] = new Room(
                     x,
                     z,
@@ -773,9 +871,10 @@ final class CampusRooms {
                     in.readUnsignedByte(),
                     in.readUnsignedByte(),
                     pose >>> 3,
-                    width >>> 5);
+                    width >>> 5,
+                    tall);
             }
-            bays[i] = new Bay(id, (flags & 128) != 0, template, shape, rooms);
+            bays[i] = new Bay(id, (flags & 128) != 0, template, shape, rooms, numbers);
             if (pins != bays[i].taggedPins() || trimmed != bays[i].hasTrim() || treatment != bays[i].treatment())
                 return null;
             if (windows != bays[i].customized() || windows && !bays[i].frontage()) return null;

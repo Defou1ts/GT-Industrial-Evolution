@@ -150,7 +150,8 @@ final class CampusAvenue {
             int z = old.z + i * (depth + 2);
             int d = i == 0 ? depth : old.d - depth - 2;
             rooms[i] = new Room(old.x, z, old.w, d, old.pose, z + d / 2, old.finish).windows(old.panes)
-                .withTrim(old.trim);
+                .withTrim(old.trim)
+                .fullHeight(old.tall);
         }
         return frontages(bay, rooms);
     }
@@ -172,7 +173,8 @@ final class CampusAvenue {
                 int x = Math.min(left, 20 - depth) + north + depth - r.z - r.d;
                 int z = Math.min(north, 20 - width) + r.x - left;
                 r = new Room(x, z, r.d, r.w, r.transform(CampusRooms.Action.TURN).pose, 0, r.finish).windows(r.panes)
-                    .withTrim(r.trim);
+                    .withTrim(r.trim)
+                    .fullHeight(r.tall);
             }
             rooms[i] = r.withAccess(r.z + r.d / 2);
         }
