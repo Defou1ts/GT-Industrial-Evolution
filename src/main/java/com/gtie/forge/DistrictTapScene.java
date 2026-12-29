@@ -33,6 +33,14 @@ final class DistrictTapScene {
     }
 
     DistrictTapScene(Part room, boolean linked, boolean furnished) {
+        this(room, linked, furnished ? room.bay.interior(room.slot) : null);
+    }
+
+    DistrictTapScene(Part room, CampusStyle fittings) {
+        this(room, null, fittings);
+    }
+
+    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings) {
         w = room.width;
         d = room.depth;
         top = Math.min(6, room.height);
@@ -89,28 +97,25 @@ final class DistrictTapScene {
                 }
             }
         }
-        int a = w / 2, b = d / 2;
-        int signal = linked ? CYAN : 0xff695c;
-        box(GOLD, a - .28, b - .28, 1.56, 1.56, .01, .025);
-        box(DARK, a - .17, b - .17, 1.34, 1.34, .025, .04);
-        box(STEEL, a, b, 1, 1, .04, .35);
-        box(signal, a + .04, b + .04, .92, .92, .35, .46);
-        box(DARK, a + .12, b + .12, .76, .76, .46, .60);
-        for (int i = 0; i < 3; i++) box(signal, a + .25, b + .25, .5, .5, .76 + i * .25, .81 + i * .25);
-        box(STEEL, a, b, 1, 1, top - .38, top);
-        box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
-        if (furnished && top >= 3) furnish(room, face);
+        // A room editor preview has no tray survey. Omit both the outlet and its status lights.
+        if (linked != null) {
+            int a = w / 2, b = d / 2;
+            int signal = linked ? CYAN : 0xff695c;
+            box(GOLD, a - .28, b - .28, 1.56, 1.56, .01, .025);
+            box(DARK, a - .17, b - .17, 1.34, 1.34, .025, .04);
+            box(STEEL, a, b, 1, 1, .04, .35);
+            box(signal, a + .04, b + .04, .92, .92, .35, .46);
+            box(DARK, a + .12, b + .12, .76, .76, .46, .60);
+            for (int i = 0; i < 3; i++) box(signal, a + .25, b + .25, .5, .5, .76 + i * .25, .81 + i * .25);
+            box(STEEL, a, b, 1, 1, top - .38, top);
+            box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
+        }
+        if (fittings != null && top >= 3) furnish(room, face, fittings);
     }
 
     // Preview fittings occupy only the outer half block of the three non-entry walls.
     // Keep the opening, the player's eye positions and the central outlet clear in every orientation.
-    private void furnish(Part room, int entrance) {
-        CampusStyle style = room.bay.template;
-        if (style == CampusStyle.HYBRID) {
-            if (room.district == 3) style = CampusStyle.BOULEVARD;
-            else if (room.district == 5 || room.district == 6) style = CampusStyle.TERRACES;
-            else style = CampusStyle.ATRIUM;
-        }
+    private void furnish(Part room, int entrance, CampusStyle style) {
         int rear = (entrance + 2) % 4;
         double span = rear % 2 == 0 ? w : d;
         double mid = span / 2, half = Math.min(2.75, mid - .6);

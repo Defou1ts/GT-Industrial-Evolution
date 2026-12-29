@@ -226,6 +226,71 @@ public final class CampusRoomsTest {
     }
 
     @Test
+    public void interiorSurvivesReloadWithAutomaticDoorsAndNoChangesToNeighbours() {
+        Survey page = local(63, 66, Cell.ACTIVE);
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusFloors base = LEVELS.style(0, style);
+            Bay before = CampusRooms.layout(base, 0);
+            Room door = CampusAvenue.entrance(before.part(base, 0, false));
+            CampusFloors edited = base;
+            int choices = style == CampusStyle.ORBITAL ? 4 : 3;
+            for (int i = 0; i < choices; i++) {
+                Bay previous = CampusRooms.layout(edited, 0);
+                edited = change(edited, 0, Action.INTERIOR);
+                CampusPlan plan = PLAN.attach(page, "Works", base);
+                assertTrue(CampusLayout.allowed(plan, page, SiteReservations.EMPTY, edited));
+                NBTTagCompound owner = new NBTTagCompound();
+                assertTrue(PLAN.store(owner, plan));
+                assertTrue(plan.store(owner, plan.attach(page, "Works", edited)));
+                Bay bay = CampusPlan.read(owner, PLAN).floors.rooms.find(0);
+                assertEquals(style, bay.template);
+                assertFalse(previous.interior(0) == bay.interior(0));
+                assertEquals(before.room(0).finish, bay.room(0).finish & 63);
+                assertTrue(
+                    door.decorate(bay.room(0).finish)
+                        .same(CampusAvenue.entrance(bay.part(edited, 0, false))));
+                for (int slot = 1; slot < bay.size(); slot++) assertTrue(
+                    bay.room(slot)
+                        .same(before.room(slot)));
+                assertTrue(bay.same(CampusRooms.layout(edited.preset(CampusStyle.ORBITAL, 0), 0)));
+                assertEquals(i == choices - 1, before.same(bay));
+            }
+        }
+    }
+
+    @Test
+    public void fittingsRespectProtectedColumnsPinsAndTemplateBounds() {
+        Survey page = local(63, 66, Cell.ACTIVE);
+        CampusFloors fitted = change(LEVELS, 0, Action.INTERIOR);
+        CampusPlan plan = PLAN.attach(page, "Works", LEVELS);
+        for (Cell c : new Cell[] { Cell.ACTIVE, Cell.UNKNOWN, Cell.PRIVATE, Cell.CABLE })
+            assertFalse(CampusLayout.allowed(plan, local(5, 5, c), SiteReservations.EMPTY, fitted));
+        CampusFloors pinned = change(fitted, 0, Action.PIN);
+        assertEquals(
+            "pinned",
+            pinned.rooms.find(0)
+                .edit(0, Action.INTERIOR).error);
+        assertFalse(
+            CampusLayout.allowed(
+                plan.attach(page, "Works", pinned),
+                page,
+                SiteReservations.EMPTY,
+                change(LEVELS, 0, Action.PIN)));
+        CampusFloors racks = change(LEVELS.style(0, CampusStyle.BOULEVARD), 0, Action.INTERIOR);
+        byte[] encoded = racks.encode();
+        int count = 3;
+        int flags = 8;
+        assertEquals(count, encoded[flags] & 7);
+        for (int marker : new int[] { 0, 2, 4, 5, 6, 7 }) {
+            byte[] corrupt = encoded.clone();
+            corrupt[flags] = (byte) (128 | marker << 3 | count);
+            assertNull(CampusFloors.decode(corrupt));
+        }
+        encoded[flags + 1]--;
+        assertNull(CampusFloors.decode(encoded));
+    }
+
+    @Test
     public void designChoicesRemainLocalAndCopiesCanDiverge() {
         CampusFloors next = LEVELS;
         for (int i = 0; i < 10; i++) next = change(next, 1, Action.NARROW);
@@ -313,6 +378,7 @@ public final class CampusRoomsTest {
             buf.clear();
             buf.writeLong(42);
             PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            painted = change(painted, 0, Action.INTERIOR);
             painted.write(buf);
             assertEquals(1005, buf.readableBytes());
             assertArrayEquals(painted.encode(), CampusSync.decode(2, buf).floors.encode());

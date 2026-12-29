@@ -198,7 +198,7 @@ final class CampusLayout {
             Floor before = old.get(bay.level), after = next.get(bay.level);
             if (after == null) return false;
             boolean moved = before.y != after.y || before.height != after.height;
-            if (moved && bay.pinned()) return false;
+            if (moved && bay.pinned() || !bay.preservesFittings(updated)) return false;
             if (!moved && bay.same(updated)) continue;
             if (!available(old, bay, plan, page, sites, rows)) return false;
             if (updated == null && !available(next, CampusRooms.layout(next, bay.id), plan, page, sites, rows))

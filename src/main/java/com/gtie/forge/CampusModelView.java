@@ -41,6 +41,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final DistrictView styles = new DistrictView();
     private Runnable afterWiringCheck;
     private CampusCamera camera;
+    private CampusInterior interior;
     private CampusAvenue avenue;
     private final GalleryView gallery = new GalleryView();
     private int originalSector;
@@ -291,6 +292,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     void close() {
+        interior = null;
         afterWiringCheck = null;
         styles.close();
         gallery.close();
@@ -481,6 +483,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private boolean toggleRoom() {
         if (!inBay()) return false;
+        interior = null;
         warning = null;
         if (arranging) {
             arranging = false;
@@ -524,7 +527,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         Change result = camera.layout.editRoom(part, action);
         if (result.error != null) warning = result.error;
         else {
-            CampusFloors next = camera.layout.floors.patch(part.bay.id, result.bay);
+            CampusFloors levels = camera.layout.floors;
+            boolean reset = action == Action.INTERIOR && result.bay.same(CampusRooms.generated(levels, part.bay.id));
+            CampusFloors next = levels.patch(part.bay.id, reset ? null : result.bay);
             if (next == null) warning = "limit";
             else if (!change(next, false, result.slot)) warning = "guard";
             else if (action == Action.REROUTE) {
@@ -552,6 +557,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private boolean rotate(int delta) {
+        if (inspecting()) return interior.turn(delta);
         camera.turn = (camera.turn + delta + 4) % 4;
         camera.project();
         if (!camera.focus && camera.zoom > 0) camera.zoom(0);
@@ -566,6 +572,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private boolean toggleFocus() {
+        interior = null;
         camera.facade = false;
         camera.focus = !camera.focus;
         camera.panX = camera.panY = 0;
@@ -643,12 +650,49 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return camera.selected.roomData();
     }
 
+    private boolean inspecting() {
+        return interior != null && decorating() && camera.selected.height >= 3;
+    }
+
     private void finishControls(ModularPanel panel) {
+        control(
+            panel,
+            6,
+            174,
+            74,
+            () -> inspecting() ? "3D" : label("eyeLevel"),
+            () -> camera.selected.height >= 3,
+            () -> {
+                camera.facade = false;
+                interior = inspecting() ? null : new CampusInterior();
+                warning = null;
+                return true;
+            },
+            this::decorating);
+        control(
+            panel,
+            82,
+            174,
+            66,
+            () -> label("fitting" + detail().interior()) + " >",
+            () -> sync.ready() && !detail().pinned(),
+            () -> roomAction(Action.INTERIOR),
+            this::inspecting);
+        control(
+            panel,
+            55,
+            193,
+            46,
+            () -> label(interior.standard() ? "customFit" : "defaultFit"),
+            () -> detail().interior() != 0,
+            () -> interior.compare(camera.selected),
+            this::inspecting);
         finishes(panel, 34, () -> label("wall" + detail().wall()) + " >", Action.WALL);
         finishes(panel, 54, () -> label(detail().glass() ? "glazed" : "windows") + " >", Action.GLASS);
         finishes(panel, 74, () -> label("light" + detail().light()) + " >", Action.LIGHT);
         finishes(panel, 94, () -> label(detail().planted() ? "plants" : "plain") + " >", Action.PLANTS);
         control(panel, 206, 114, 96, () -> label(camera.facade ? "insideView" : "facade"), () -> true, () -> {
+            interior = null;
             camera.facade = !camera.facade;
             if (camera.facade) showEntrance();
             warning = null;
@@ -1110,7 +1154,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 () -> {
                     camera.zoom(delta);
                     return true;
-                });
+                },
+                () -> !inspecting());
             control(
                 panel,
                 delta < 0 ? 206 : 280,
@@ -1368,7 +1413,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             entryDetails();
             return;
         }
-        renderer.render(
+        if (inspecting()) interior.draw(camera.selected);
+        else renderer.render(
             camera,
             getArea().x,
             getArea().y,
