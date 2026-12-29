@@ -1181,6 +1181,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 .setEnabledIf(w -> finishVisible.getAsBoolean()));
     }
 
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        styles.update();
+    }
+
     private double mouseX() {
         return getContext().getAbsMouseX() - getArea().x;
     }

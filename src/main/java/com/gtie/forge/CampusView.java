@@ -888,11 +888,11 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         }
         if (selected == player) marker(GRID_X + (px & 15) * INSET + 4, GRID_Y + (pz & 15) * INSET + 4);
         if (hover < 0 && details() && port.y == y) {
-            Scada.text("X " + port.x + "  Z " + port.z, 8, 182, Scada.TEXT);
-        } else if (hover < 0) Scada.text(label("inspect"), 8, 182, Scada.MUTED);
+            Scada.text("X " + port.x + "  Z " + port.z, 8, 176, Scada.TEXT);
+        } else if (hover < 0) Scada.text(label("inspect"), 8, 176, Scada.MUTED);
         else {
             String pos = "X " + (plan.x(selected) + hover % 16) + "  Z " + (plan.z(selected) + hover / 16);
-            Scada.text(pos, 8, 182, Scada.TEXT);
+            Scada.text(pos, 8, 176, Scada.TEXT);
             Scada.alignRight(
                 label(key(detail[hover])),
                 177,
