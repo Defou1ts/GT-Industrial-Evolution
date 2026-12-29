@@ -126,7 +126,11 @@ final class CampusTrace {
     }
 
     String name() {
-        return (has(EAST) ? "F6" : "D6") + (has(SECOND) ? " B" : " A");
+        return (has(EAST) ? "F6" : "D6") + " " + branch();
+    }
+
+    String branch() {
+        return has(SECOND) ? "B" : "A";
     }
 
     // The next page can have a different origin, size and ordering. Resolve both ends by location and face.

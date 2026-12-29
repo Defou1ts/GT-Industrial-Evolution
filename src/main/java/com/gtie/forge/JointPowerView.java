@@ -64,6 +64,13 @@ final class JointPowerView {
         return powerOnly() && idle() && joint.report != null && run.bills != null;
     }
 
+    private boolean locatable() {
+        return quoted() && joint.returnPad >= 0
+            && host.passage()
+                .reviewedPower(joint, run)
+            && run.bills[run.focusEast ? 1 : 0].obstruction(run.selected()) != null;
+    }
+
     private boolean clear() {
         return quoted() && run.sheet() != null && table() != null;
     }
@@ -184,6 +191,16 @@ final class JointPowerView {
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier summary, BooleanSupplier back) {
         this.host = host;
         me.attach(host, panel, this::request);
+        host.viewButton(
+            panel,
+            6,
+            94,
+            194,
+            () -> model("mvLocate"),
+            this::locatable,
+            () -> locatable() && host.obstruction(joint, run, sector, phase),
+            this::locatable,
+            () -> true);
         host.viewButton(
             panel,
             6,

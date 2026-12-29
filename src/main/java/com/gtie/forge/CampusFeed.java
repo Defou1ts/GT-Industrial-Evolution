@@ -86,6 +86,16 @@ final class CampusFeed {
             this.repairs = repairs;
         }
 
+        // The server uses GAP for private and unknown samples. Never turn that index into a map pin.
+        Pos obstruction(Branch branch) {
+            if (state != State.BLOCKED && state != State.BRANCH && state != State.SPARE && state != State.RESERVED)
+                return null;
+            int length = branch.cells.size();
+            if (index < 0 || index >= length + branch.spare.size()
+                || state != State.RESERVED && (index >= length) != (state == State.SPARE)) return null;
+            return branch.point(index);
+        }
+
         boolean needsGuide(int length) {
             return state == State.CLEAR && (installed < length || repairs > 0);
         }

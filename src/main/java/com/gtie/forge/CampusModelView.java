@@ -14,6 +14,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusCamera.Mode;
 import com.gtie.forge.CampusFloors.Floor;
 import com.gtie.forge.CampusLayout.Kind;
@@ -123,6 +124,30 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return false;
     }
 
+    boolean obstruction(CampusJoint joint, CampusFeed run, int sector, Phase phase) {
+        if (passage() == null || !passage().reviewedPower(joint, run)) return false;
+        CampusFeed.Bill bill = run.bills[run.focusEast ? 1 : 0];
+        Pos point = bill.obstruction(run.selected());
+        if (point == null) return false;
+        int cell = sync.plan()
+            .sector(point.x, point.z);
+        if (cell < 0) return false;
+        int scope = sector < 0 ? cell : sector;
+        CampusPowerPin target = CampusPowerPin.cursor(joint, run, run.focusEast, scope);
+        CampusPowerPin other = CampusPowerPin.cursor(joint, run, !run.focusEast, scope);
+        if (target == null || other == null) return false;
+        boolean spare = bill.index >= run.selected().cells.size();
+        close();
+        map.inspectStop(
+            target.section(scope, phase),
+            other.section(scope, phase),
+            sector < 0,
+            point,
+            bill.state,
+            spare);
+        return true;
+    }
+
     boolean wiring(CampusJoint joint, CampusFeed run, int sector, Phase phase) {
         if (passage() == null || !passage().inspectedPower(joint, run) || floors.changed()) return false;
         CampusWiring route = CampusWiring.snapshot(sync.plan(), run);
@@ -185,6 +210,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (origin == null) return false;
         CampusPowerPin target = sector < 0 ? origin : origin.section(sector, phase);
         return target != null && resumeBill(target);
+    }
+
+    boolean resumeAlternate() {
+        CampusPowerPin other = map.alternateOrigin();
+        return other != null && resumeBill(other);
     }
 
     private boolean resumeBill(CampusPowerPin pin) {

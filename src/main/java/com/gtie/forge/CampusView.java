@@ -49,7 +49,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private boolean inspecting;
     private static final int COPPER = 0xfff0ab77;
     private CampusWiring copper, glassRun, active;
-    private CampusPowerPin supply;
+    private CampusPowerPin supply, alternate;
+    private CampusFeed.State obstruction;
+    private boolean spare;
     private boolean allSupply;
     private Phase filter = Phase.ALL;
     private int segment = -1, wiringRevision;
@@ -249,32 +251,58 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private void clearWiring() {
         inspecting = false;
         active = copper = glassRun = null;
-        supply = null;
+        supply = alternate = null;
+        obstruction = null;
         segment = -1;
         filter = Phase.ALL;
         traceHelp = null;
     }
 
     void inspectPower(CampusPowerPin target, boolean all, CampusWiring route, int start) {
+        inspectSupply(target, all);
+        copper = route;
+        select(copper, start);
+    }
+
+    void inspectStop(CampusPowerPin target, CampusPowerPin other, boolean all, Pos point, CampusFeed.State state,
+        boolean spareLane) {
+        inspectSupply(target, all);
+        alternate = other;
+        obstruction = state;
+        spare = spareLane;
+        focus(point);
+    }
+
+    private void inspectSupply(CampusPowerPin target, boolean all) {
         clearWiring();
         supply = target;
         allSupply = all;
         wiringRevision = sync.passage.wiringRevision();
-        copper = route;
         card = null;
         inspecting = true;
         traceHelp = target.trace;
         filter = target.phase;
-        select(copper, start);
     }
 
-    // Only the exact entry address restores the original all-sector scope.
+    // Keep the original scope for both branches, never for a new sector pick.
     boolean wholePower(CampusPowerPin pin) {
-        return supply != null && pin == supply && allSupply;
+        return pin != null && (pin == supply || pin == alternate) && allSupply;
     }
 
     CampusPowerPin powerOrigin() {
-        return wiring() && !sync.passage.busy() ? supply : null;
+        return canReturn() && !sync.passage.busy() ? supply : null;
+    }
+
+    CampusPowerPin alternateOrigin() {
+        return powerOrigin() != null ? alternate : null;
+    }
+
+    private boolean blocked() {
+        return obstruction != null && canReturn();
+    }
+
+    private boolean tracing() {
+        return wiring() || blocked();
     }
 
     void inspect(CampusMePin target, boolean all, CampusFeed mv, CampusFeed line) {
@@ -421,13 +449,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean toggleZoom() {
-        if (!wiring()) traceHelp = null;
+        if (!tracing()) traceHelp = null;
         zoom = !zoom;
         return true;
     }
 
     private boolean hasBuild() {
-        return hasTrace() && sync.lastBuild != null && !wiring();
+        return hasTrace() && sync.lastBuild != null && !tracing();
     }
 
     private String buildLabel() {
@@ -493,12 +521,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(187, 131)
                 .size(114, 18)
                 .setEnabledIf(
-                    w -> map() && sync.plan() != null && !hasTrace() && !hasPower() && !hasGlass() && !wiring()));
+                    w -> map() && sync.plan() != null && !hasTrace() && !hasPower() && !hasGlass() && !tracing()));
         panel.child(
             Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(39, 18)
-                .setEnabledIf(w -> hasTrace() && !hasPower() && !hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasTrace() && !hasPower() && !hasGlass() && !tracing()));
         panel.child(
             Scada
                 .button(
@@ -509,12 +537,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     () -> resume(null))
                 .pos(228, 131)
                 .size(73, 18)
-                .setEnabledIf(w -> hasTrace() && !hasPower() && !hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasTrace() && !hasPower() && !hasGlass() && !tracing()));
         panel.child(
             Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(34, 18)
-                .setEnabledIf(w -> hasPower() && !hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasPower() && !hasGlass() && !tracing()));
         panel.child(
             Scada
                 .button(
@@ -524,7 +552,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     () -> resume(null))
                 .pos(223, 131)
                 .size(35, 18)
-                .setEnabledIf(w -> hasPower() && hasTrace() && !hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasPower() && hasTrace() && !hasGlass() && !tracing()));
         panel.child(
             Scada
                 .button(
@@ -535,12 +563,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     this::resumePower)
                 .pos(260, 131)
                 .size(41, 18)
-                .setEnabledIf(w -> hasPower() && !hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasPower() && !hasGlass() && !tracing()));
         panel.child(
             Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(30, 18)
-                .setEnabledIf(w -> hasGlass() && !wiring()));
+                .setEnabledIf(w -> hasGlass() && !tracing()));
         panel.child(
             Scada.button(
                 () -> !hasTrace() || traceHelp != null ? "<"
@@ -551,7 +579,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 () -> resume(null))
                 .pos(219, 131)
                 .size(22, 18)
-                .setEnabledIf(w -> hasGlass() && hasTrace() && !wiring()));
+                .setEnabledIf(w -> hasGlass() && hasTrace() && !tracing()));
         panel.child(
             Scada
                 .button(
@@ -561,7 +589,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     this::resumePower)
                 .pos(243, 131)
                 .size(28, 18)
-                .setEnabledIf(w -> hasGlass() && hasPower() && !wiring()));
+                .setEnabledIf(w -> hasGlass() && hasPower() && !tracing()));
         panel
             .child(
                 Scada
@@ -573,7 +601,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                         this::resumeGlass)
                     .pos(273, 131)
                     .size(28, 18)
-                    .setEnabledIf(w -> hasGlass() && !wiring()));
+                    .setEnabledIf(w -> hasGlass() && !tracing()));
         for (int i = 0; i < 3; i++) {
             int row = i;
             panel.child(Scada.button(() -> {
@@ -677,12 +705,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
                 .pos(187, 173)
                 .size(56, 18)
-                .setEnabledIf(w -> hasDeck() && !wiring()));
+                .setEnabledIf(w -> hasDeck() && !tracing()));
         panel.child(
             Scada.button(() -> I18n.format("gtie.facade.open"), () -> true, () -> false, () -> deck.showFacade(y))
                 .pos(245, 173)
                 .size(56, 18)
-                .setEnabledIf(w -> hasDeck() && !wiring()));
+                .setEnabledIf(w -> hasDeck() && !tracing()));
         deck.attach(panel);
         floors.attach(panel);
         attachWiring(panel);
@@ -695,19 +723,34 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     private void attachWiring(ModularPanel panel) {
         panel.child(
-            Scada.button(() -> zoom ? "9×9" : "16×16", this::wiring, () -> false, this::toggleZoom)
+            Scada.button(() -> modelText("mvRefocus"), this::blocked, () -> false, () -> blocked() && focus(port))
+                .pos(187, 173)
+                .size(56, 18)
+                .setEnabledIf(w -> blocked()));
+        panel.child(
+            Scada
+                .button(
+                    () -> blocked() ? modelText("runBill") + " " + alternate.trace.branch() : "",
+                    () -> alternateOrigin() != null,
+                    () -> false,
+                    model::resumeAlternate)
+                .pos(245, 173)
+                .size(56, 18)
+                .setEnabledIf(w -> blocked()));
+        panel.child(
+            Scada.button(() -> zoom ? "9×9" : "16×16", this::tracing, () -> false, this::toggleZoom)
                 .pos(187, 131)
                 .size(32, 18)
-                .setEnabledIf(w -> wiring()));
+                .setEnabledIf(w -> tracing()));
         panel.child(
-            Scada.button(() -> details() ? modelText("mePorts") : label("map"), this::wiring, () -> false, () -> {
+            Scada.button(() -> details() ? modelText("mePorts") : label("map"), this::tracing, () -> false, () -> {
                 if (details()) return focusPort(supply == null ? 2 : 1);
                 clearWiring();
                 return true;
             })
                 .pos(221, 131)
                 .size(80, 18)
-                .setEnabledIf(w -> wiring()));
+                .setEnabledIf(w -> tracing()));
         for (int delta : new int[] { -1, 1 }) {
             panel.child(
                 Scada
@@ -764,6 +807,29 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     .pos(245, top)
                     .size(56, 18)
                     .setEnabledIf(w -> crossed.getAsBoolean()));
+        }
+    }
+
+    private void drawStop() {
+        GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
+        Scada.text("MV " + supply.trace.name(), 189, 3, COPPER);
+        Scada.alignRight(CampusPlan.label(selected), 299, 3, Scada.ACTION);
+        Scada.text(Scada.fit(modelText(ServiceView.problem(obstruction)), 110), 189, 17, Scada.BLOCKED);
+        Scada.text(modelText(spare ? "mvSpare" : "mvBranch"), 189, 29, Scada.TEXT);
+        GuiDraw.drawRect(189, 41, 110, 1, Scada.RULE);
+        Scada.text("X " + port.x, 189, 46, Scada.TEXT);
+        Scada.text("Y " + port.y, 189, 58, port.y == y ? Scada.ACTION : Scada.WARN);
+        Scada.text("Z " + port.z, 189, 70, Scada.TEXT);
+        Scada.text(allSupply ? modelText("floorAll") : CampusPlan.label(supply.sector), 189, 85, Scada.MUTED);
+        Scada.text(Scada.fit(I18n.format(supply.phase.key), 110), 189, 97, Scada.INCOMING);
+        if (port.y != y) return;
+        if (zoom) outline(port.x, port.z);
+        int x = GRID_X + (zoom ? (port.x & 15) * INSET + 4 : selected % 9 * PITCH + 8);
+        int z = GRID_Y + (zoom ? (port.z & 15) * INSET + 4 : selected / 9 * PITCH + 8);
+        GuiDraw.drawRect(x - 3, z - 3, 7, 7, Scada.CANVAS);
+        for (int d = -2; d <= 2; d++) {
+            GuiDraw.drawRect(x + d, z + d, 1, 1, Scada.BLOCKED);
+            GuiDraw.drawRect(x - d, z + d, 1, 1, Scada.BLOCKED);
         }
     }
 
@@ -826,6 +892,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         int cell = hovered();
         if (cell < 0) return Result.IGNORE;
         if (zoom) return pick(cell) ? Result.SUCCESS : Result.IGNORE;
+        if (blocked() && cell == selected) return focus(port) ? Result.SUCCESS : Result.IGNORE;
         if (wiring() && (stop(glassRun, cell) || stop(copper, cell))) return Result.SUCCESS;
         clearWiring();
         card = null;
@@ -1036,7 +1103,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             99,
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
         CampusMePin glass = ports();
-        if (details()) drawWiring();
+        if (blocked()) drawStop();
+        else if (details()) drawWiring();
         else if (traceHelp != null && (hasTrace() || hasPower() || glass != null || canReturn())) {
             CampusTrace trace = traceHelp;
             GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);

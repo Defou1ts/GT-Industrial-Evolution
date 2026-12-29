@@ -844,6 +844,44 @@ public final class CampusPavingTest {
         }
     }
 
+    private static void checkPowerStops(CampusJoint link, CampusFeed run, Request price, int address,
+        ToIntFunction<Pos> read) {
+        CampusFeed.Branch branch = run.east;
+        assertNull(price.quotes[1].obstruction(branch));
+        assertNull(CampusFeed.RESCAN.obstruction(branch));
+        for (boolean spare : new boolean[] { false, true }) {
+            Pos stop = spare ? branch.spare.get(0) : branch.cells.get(4);
+            for (Cell cell : new Cell[] { Cell.BLOCK, Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+                ToIntFunction<Pos> changed = p -> p.equals(stop) ? cell.ordinal() : read.applyAsInt(p);
+                CampusFeed.Bill[] bills = CampusPowerStage.inspect(link, run, changed);
+                PacketBuffer reply = new PacketBuffer(Unpooled.buffer());
+                try {
+                    CampusPowerStage.writeBills(reply, bills);
+                    link.report.write(reply);
+                    run.focus(true, false);
+                    assertNotNull(CampusPowerStage.readBills(reply, link, run));
+                    CampusFeed.Bill hit = run.bills[1];
+                    if (cell == Cell.BLOCK) {
+                        assertSame(spare ? CampusFeed.State.SPARE : CampusFeed.State.BLOCKED, hit.state);
+                        assertEquals(stop, hit.obstruction(branch));
+                    } else {
+                        assertSame(CampusFeed.State.GAP, hit.state);
+                        assertNull(hit.obstruction(branch));
+                    }
+                    assertNull(run.sheet());
+                    assertNull(CampusWiring.snapshot(run.service.layout.plan, run));
+                    Request guide = packet(CampusPassageSync.SHOW_POWER_B, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
+                    guide.reviewPower(link, price, changed);
+                    assertNull(guide.approvedPower);
+                    assertNull(guide.trace);
+                } finally {
+                    reply.release();
+                }
+            }
+        }
+        run.focus(true, false);
+    }
+
     @Test
     public void fourHallSupplyRechecksTheSelectedBranchAndTheSameWalkingBill() {
         int load = MachineFaces.encode(
@@ -901,6 +939,7 @@ public final class CampusPavingTest {
         });
         assertTrue(visited.size() <= 256);
         assertSame(CampusFeed.State.CLEAR, price.quotes[1].state);
+        checkPowerStops(link, run, price, address, read);
         checkGlass(link, run, address, drive, read);
         int pin = CampusPassageSync.PIN_POWER_B;
         int pad = span.rim.start;
