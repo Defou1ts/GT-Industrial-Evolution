@@ -37,7 +37,20 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusSync sync;
     private final CampusFloorView floors;
     private final CampusRenderer renderer = new CampusRenderer();
-    private final Deque<CampusFloors> undo = new ArrayDeque<>();
+
+    private static final class Undo {
+
+        final CampusFloors floors;
+        final int origin, slot;
+
+        Undo(CampusFloors floors, Part from) {
+            this.floors = floors;
+            origin = from == null ? -1 : from.bay.id;
+            slot = from == null ? -1 : from.slot;
+        }
+    }
+
+    private final Deque<Undo> undo = new ArrayDeque<>();
     private final CampusTrimView trim;
     private final CampusCopyView copies = new CampusCopyView();
     private final CampusPairView pair = new CampusPairView();
@@ -435,6 +448,13 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private boolean change(CampusFloors levels, boolean restore, int slot) {
+        Undo back = restore ? undo.peek() : null;
+        if (arranging && back != null && back.origin >= 0 && !pair.open())
+            return change(levels, true, back.slot, back.origin);
+        return change(levels, restore, slot, arranging ? camera.selected.bay.id : -1);
+    }
+
+    private boolean change(CampusFloors levels, boolean restore, int slot, int parcel) {
         if (!sync.ready() || !camera.layout.canEdit(levels)) {
             if (pair.open()) pair.warn("guard");
             return false;
@@ -452,7 +472,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         Part old = camera.selected;
         warning = null;
         if (arranging) {
-            Part replacement = room(next, old.bay.id, slot);
+            Part replacement = room(next, parcel, slot);
+            if (parcel != old.bay.id && replacement == null) return false;
             if (pair.open() && !pair.refresh(next.layout, replacement, restore)) {
                 pair.warn("cutRange");
                 return false;
@@ -485,7 +506,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (restore) undo.pop();
         else {
             if (undo.size() == 32) undo.removeLast();
-            undo.push(previous);
+            undo.push(new Undo(previous, arranging && old.bay.id != parcel ? old : null));
         }
         next.project();
         camera = next;
@@ -731,7 +752,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private boolean undoPair() {
         if (undo.isEmpty() || !pair.open()) return false;
-        change(undo.peek(), true);
+        change(undo.peek().floors, true);
         return true;
     }
 
@@ -867,8 +888,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         control(panel, 206, 134, 46, () -> label("clone"), sync::ready, () -> {
             pressed = false;
             warning = null;
-            if (camera.selected.bay.size() == CampusRooms.CAPACITY) warning = "full";
-            else copies.show(camera.layout, camera.selected);
+            copies.show(camera.layout, camera.selected);
             return true;
         }, () -> arranging && inBay() && !camera.focus);
         copies.attach(
@@ -876,7 +896,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             () -> open() && sync.ready() && sync.plan() == camera.layout.plan,
             copy -> copy.layout == camera.layout && copy.source == camera.selected
                 && CampusLayout.allowed(sync.plan(), page, platform.sites(), copy.proposal)
-                && change(copy.proposal, false, copy.slot));
+                && change(copy.proposal, false, copy.slot, copy.destination.id));
         roomButton(panel, 254, 134, 48, () -> label("erase"), Action.REMOVE);
         roomButton(
             panel,
@@ -938,7 +958,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         boolean restore = action == null;
         if (restore ? undo.isEmpty() || !gallery.canUndo() : !walk.canPin()) return false;
         CampusFloors next;
-        if (restore) next = undo.peek();
+        if (restore) next = undo.peek().floors;
         else if (action == Action.PIN) next = camera.layout.floors.patch(walk.entrance.id, walk.entrance);
         else {
             Part shop = walk.foundry;
@@ -1207,7 +1227,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             96,
             () -> label("undo"),
             () -> !undo.isEmpty() && sync.ready(),
-            () -> change(undo.peek(), true));
+            () -> change(undo.peek().floors, true));
         button(
             panel,
             64,
@@ -1396,7 +1416,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             96,
             () -> label("undo"),
             () -> !undo.isEmpty(),
-            () -> change(undo.peek(), true),
+            () -> change(undo.peek().floors, true),
             () -> arranging || editing);
         control(
             panel,
@@ -1405,7 +1425,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             48,
             () -> I18n.format("gtie.district.undo"),
             () -> !undo.isEmpty(),
-            () -> change(undo.peek(), true),
+            () -> change(undo.peek().floors, true),
             () -> !arranging && !editing);
         control(
             panel,

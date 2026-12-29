@@ -25,7 +25,8 @@ final class CampusCopyView {
     private GalleryRenderer section;
     private CampusInterior eye;
     private int heading;
-    private boolean cut;
+    private boolean cut, atlas, denied;
+    private int neighbor;
     private BooleanSupplier current;
 
     boolean open() {
@@ -34,7 +35,7 @@ final class CampusCopyView {
 
     void show(CampusLayout layout, Part source) {
         copy = new CampusCopy(layout, source);
-        heading = 0;
+        heading = neighbor = 0;
         plan();
     }
 
@@ -46,7 +47,7 @@ final class CampusCopyView {
     private boolean plan() {
         section = null;
         eye = null;
-        cut = false;
+        cut = atlas = denied = false;
         return true;
     }
 
@@ -58,6 +59,16 @@ final class CampusCopyView {
     }
 
     boolean pick(double x, double y) {
+        if (atlas) {
+            if (x < 4 || x >= 148 || y < 5 || y >= 149) return false;
+            int cell = ((int) y - 5) / 24 * 6 + ((int) x - 4) / 24;
+            if (!copy.choose(cell)) {
+                denied = true;
+                return true;
+            }
+            neighbor = 0;
+            return plan();
+        }
         if (cut || eye != null
             || x < LEFT
             || x >= LEFT + 20 * UNIT
@@ -73,28 +84,61 @@ final class CampusCopyView {
 
     private String door() {
         if (copy.door == CopyDoor.DEFAULT)
-            return label(copy.source.bay.template == CampusStyle.HYBRID ? "copyFree" : "copyAuto");
+            return label(copy.destination.template == CampusStyle.HYBRID ? "copyFree" : "copyAuto");
         boolean x = copy.door == CopyDoor.X;
-        boolean positive = (copy.source.bay.q & (x ? 1 : 2)) == 0;
+        boolean positive = (copy.destination.q & (x ? 1 : 2)) == 0;
         return label("copyPin") + (positive ? " +" : " -") + (x ? "X" : "Z");
     }
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action) {
+        button(panel, x, y, width, title, enabled, action, () -> !atlas);
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action, BooleanSupplier show) {
+        BooleanSupplier visible = () -> open() && show.getAsBoolean();
         panel.child(
             Scada
                 .button(
-                    () -> open() ? Scada.fit(title.get(), width - 6) : "",
-                    () -> open() && enabled.getAsBoolean(),
-                    () -> y == 193,
+                    () -> visible.getAsBoolean() ? Scada.fit(title.get(), width - 6) : "",
+                    () -> visible.getAsBoolean() && enabled.getAsBoolean(),
+                    () -> y == 193 && x == 206,
                     action)
                 .pos(x, y)
                 .size(width, 17)
-                .setEnabledIf(w -> open()));
+                .setEnabledIf(w -> visible.getAsBoolean()));
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, Predicate<CampusCopy> accept) {
         current = ready;
+        button(panel, 80, 2, 57, () -> label(atlas ? "copyPlan" : "copyArea"), () -> true, () -> {
+            boolean show = !atlas;
+            plan();
+            atlas = show;
+            return true;
+        }, () -> true);
+        button(panel, 6, 193, 196, () -> {
+            if (eye != null) {
+                CampusStyle active = copy.target.bay.interior(copy.slot);
+                CampusStyle other = active == copy.destination.standard() ? copy.source.bay.interior(copy.source.slot)
+                    : copy.destination.standard();
+                return label("copyFit") + " " + active.symbol + " > " + other.symbol;
+            }
+            Part beside = copy.neighbor(neighbor);
+            return label("cutNext") + " #"
+                + beside.number
+                + (beside.roomData()
+                    .pinned() ? " *" : "")
+                + "    "
+                + (neighbor + 1)
+                + "/"
+                + copy.slot
+                + " >";
+        }, () -> eye != null || copy.slot > 1, () -> change(() -> {
+            if (eye != null) copy.switchFittings();
+            else neighbor = (neighbor + 1) % copy.slot;
+        }), this::comparing);
         for (int delta : new int[] { -1, 1 }) {
             button(
                 panel,
@@ -132,7 +176,7 @@ final class CampusCopyView {
             heading = (heading + 1) & 3;
             return true;
         });
-        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, this::close);
+        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, () -> atlas ? plan() : close(), () -> true);
         button(
             panel,
             206,
@@ -148,11 +192,30 @@ final class CampusCopyView {
             });
     }
 
+    private boolean away() {
+        return copy.destination.id != copy.source.bay.id;
+    }
+
+    private boolean comparing() {
+        return !atlas && away()
+            && current.getAsBoolean()
+            && copy.error == null
+            && (cut || eye != null && copy.canAdapt());
+    }
+
     void draw() {
+        if (atlas) {
+            parcels();
+            return;
+        }
         Part target = copy.target;
         if (cut) {
-            if (section == null)
-                section = new GalleryRenderer(new CampusSection(copy.source, target, target, CampusSection.Walls.OPEN));
+            if (section == null) section = new GalleryRenderer(
+                new CampusSection(
+                    away() ? copy.neighbor(neighbor) : copy.source,
+                    target,
+                    target,
+                    CampusSection.Walls.OPEN));
             section.render(0, 0, heading);
         } else if (eye != null) eye.draw(target);
         else grid();
@@ -168,14 +231,51 @@ final class CampusCopyView {
             Scada.text(label("missing"), 202, 136, Scada.MUTED);
             Scada.alignRight("" + copy.missing, 293, 136, copy.missing == 0 ? Scada.TEXT : Scada.WARN);
         }
+        if (comparing()) return;
         String error = current.getAsBoolean() ? copy.error : "guard";
         String hint = error != null ? error
             : target.height < 3 ? "copyLow" : cut || eye != null ? "copyDraft" : "copyPick";
         Scada.text(Scada.fit(label(hint), 192), 2, 181, error != null ? Scada.BLOCKED : Scada.INCOMING);
     }
 
+    private void parcels() {
+        int from = CampusCopy.cell(copy.source.bay), to = CampusCopy.cell(copy.destination);
+        for (int i = 0; i < 36; i++) {
+            int x = 4 + i % 6 * 24, y = 5 + i / 6 * 24;
+            Bay bay = copy.parcel(i);
+            int color = i == to ? Scada.ACTION : i == from ? Scada.INCOMING : bay == null ? Scada.RULE : Scada.MUTED;
+            GuiDraw.drawRect(x, y, 23, 23, color);
+            GuiDraw.drawRect(x + 1, y + 1, 21, 21, bay == null ? Scada.CANVAS : Scada.SURFACE);
+            String name = CampusCopy.address(i);
+            Scada.text(name, x + (23 - Scada.width(name)) / 2, y + 3, bay == null ? Scada.MUTED : Scada.TEXT);
+            if (bay == null) Scada.text("×", x + 9, y + 13, Scada.BLOCKED);
+            else for (int j = 0; j < CampusRooms.CAPACITY; j++) {
+                Room room = bay.room(j);
+                GuiDraw.drawRect(
+                    x + 4 + j * 4,
+                    y + 15,
+                    3,
+                    4,
+                    room == null ? Scada.RULE : room.pinned() ? Scada.WARN : Scada.INCOMING);
+            }
+        }
+        Scada.text("Y " + copy.source.y, 152, 6, Scada.TEXT);
+        Scada.text(label("copyFrom"), 152, 32, Scada.INCOMING);
+        Scada.text(CampusCopy.address(from), 152, 44, Scada.TEXT);
+        Scada.text(label("clone"), 152, 68, Scada.ACTION);
+        Scada.text(CampusCopy.address(to), 152, 80, Scada.TEXT);
+        Scada.text(label("copyArea"), 202, 6, Scada.TEXT);
+        Scada.text(label("copyRooms"), 202, 30, Scada.INCOMING);
+        Scada.text(label("cutPinned"), 202, 45, Scada.WARN);
+        Scada.text(label("copyClosed"), 202, 60, Scada.BLOCKED);
+        Scada.text("4 / 4", 202, 86, Scada.TEXT);
+        Scada.text(label("copyFull"), 202, 98, Scada.MUTED);
+        Scada.text(label("copyCenter"), 2, 158, Scada.MUTED);
+        Scada.text(label(denied ? "guard" : "copyChoose"), 2, 174, denied ? Scada.BLOCKED : Scada.INCOMING);
+    }
+
     private void grid() {
-        Bay bay = copy.source.bay;
+        Bay bay = copy.destination;
         GuiDraw.drawRect(LEFT, TOP, 120, 120, Scada.SURFACE);
         for (int i = 0; i <= 20; i++) {
             GuiDraw.drawRect(LEFT + UNIT * i, TOP, 1, 120, Scada.RULE);
@@ -183,7 +283,7 @@ final class CampusCopyView {
         }
         for (int i = 0; i < bay.size(); i++) {
             Part room = bay.part(copy.layout.floors, i, false);
-            plot(room, i == copy.source.slot ? Scada.INCOMING : Scada.MUTED);
+            plot(room, !away() && i == copy.source.slot ? Scada.INCOMING : Scada.MUTED);
         }
         if (copy.target != null) plot(copy.target, Scada.ACTION);
         for (int i = 1; i < 20; i++) {
@@ -206,9 +306,17 @@ final class CampusCopyView {
         Scada.text("X-", 1, 71, Scada.MUTED);
         Scada.text("X+", 136, 71, Scada.MUTED);
         Scada.text(label("copyFrom"), 151, 15, Scada.INCOMING);
-        Scada.text("#" + copy.source.number, 151, 27, Scada.TEXT);
+        Scada.text(
+            CampusCopy.address(CampusCopy.cell(copy.source.bay)) + " #" + copy.source.number,
+            151,
+            27,
+            Scada.TEXT);
         Scada.text(label("clone"), 151, 51, Scada.ACTION);
-        if (copy.target != null) Scada.text("#" + copy.target.number, 151, 63, Scada.TEXT);
+        Scada.text(
+            CampusCopy.address(CampusCopy.cell(bay)) + (copy.target == null ? "" : " #" + copy.target.number),
+            151,
+            63,
+            Scada.TEXT);
         Scada.text(label("access"), 151, 87, Scada.GOOD);
         if (copy.lane != null) Scada.text(copy.lane.width + "×" + copy.lane.depth, 151, 99, Scada.TEXT);
         else Scada.text("—", 151, 99, Scada.MUTED);

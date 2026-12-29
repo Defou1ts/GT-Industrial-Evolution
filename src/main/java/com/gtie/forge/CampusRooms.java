@@ -491,9 +491,12 @@ final class CampusRooms {
 
         // At most 17 x 17 origins in one parcel. Preserve the old nearest-first order, including Z/X ties.
         List<Bay> copies(int slot, int turns, CopyDoor door, Predicate<Bay> clear) {
+            return copies(room(slot), turns, door, clear);
+        }
+
+        List<Bay> copies(Room old, int turns, CopyDoor door, Predicate<Bay> clear) {
             List<Bay> result = new ArrayList<>();
-            Room old = room(slot);
-            if (old == null || size() == CAPACITY) return result;
+            if (old == null || size() == CAPACITY || old.panes != 0 && !frontage()) return result;
             Room shape = old;
             for (int i = 0; i < (turns & 3); i++) shape = shape.transform(Action.TURN);
             int w = shape.w, d = shape.d;
