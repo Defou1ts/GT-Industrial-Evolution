@@ -73,7 +73,10 @@ final class CampusFloors {
     }
 
     CampusFloors patch(int id, CampusRooms.Bay bay) {
-        if (bay != null && (bay.id != id || !bay.valid(this))) return null;
+        if (bay != null) {
+            bay = bay.compact(this);
+            if (bay.id != id || !bay.valid(this)) return null;
+        }
         CampusRooms next = rooms.replace(id, bay);
         return next == null ? null
             : new CampusFloors(floors, wings, styles, base, palettes, overrides, post, copy, next);

@@ -40,6 +40,21 @@ final class CampusPair {
         for (Part p : nearest) if (p != null) neighbours.add(p);
     }
 
+    // Distances and sorting can change after a move. Never substitute a different room for the selected peer.
+    CampusPair rebound(CampusLayout layout, Part updated) {
+        if (updated == null || other() == null || updated.bay.id != anchor.bay.id || updated.slot != anchor.slot)
+            return null;
+        CampusPair next = new CampusPair(layout, updated);
+        for (int i = 0; i < next.neighbours.size(); i++) {
+            Part peer = next.neighbours.get(i);
+            if (peer.bay.id == other().bay.id && peer.slot == other().slot) {
+                next.index = i;
+                return next;
+            }
+        }
+        return null;
+    }
+
     boolean canPin() {
         Part other = other();
         return other != null && (!anchor.roomData()

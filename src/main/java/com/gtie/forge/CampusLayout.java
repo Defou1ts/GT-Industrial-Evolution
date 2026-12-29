@@ -229,10 +229,13 @@ final class CampusLayout {
 
     // Rank candidates against the same protected columns and reservations as the final check.
     CampusRooms.Change editRoom(Part room, CampusRooms.Action action) {
+        if (action == CampusRooms.Action.RESTORE) return room.bay.restore(floors, room.slot);
         return room.bay.edit(room.slot, action, bay -> {
-            boolean door = action != CampusRooms.Action.COPY;
-            Part candidate = bay.part(floors, door ? room.slot : bay.size() - 1, door);
-            return !excluded(candidate, plan, page, sites, protectedRows);
+            boolean copy = action == CampusRooms.Action.COPY;
+            int slot = copy ? bay.size() - 1 : room.slot;
+            if (copy && protectedArea(bay.part(floors, slot, false))) return false;
+            Part lane = bay.part(floors, slot, true);
+            return lane == null || !protectedArea(lane);
         });
     }
 

@@ -432,13 +432,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private boolean change(CampusFloors levels, boolean restore, int slot) {
-        if (!sync.ready() || !camera.layout.canEdit(levels)) return false;
-        CampusFloors previous = camera.layout.floors;
-        if (restore) undo.pop();
-        if (!restore) {
-            if (undo.size() == 32) undo.removeLast();
-            undo.push(previous);
+        if (!sync.ready() || !camera.layout.canEdit(levels)) {
+            if (pair.open()) pair.warn("guard");
+            return false;
         }
+        CampusFloors previous = camera.layout.floors;
         CampusCamera next = new CampusCamera(
             new CampusLayout(sync.plan(), levels, page, platform.sites()),
             current().y,
@@ -452,6 +450,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         warning = null;
         if (arranging) {
             Part replacement = room(next, old.bay.id, slot);
+            if (pair.open() && !pair.refresh(next.layout, replacement, restore)) {
+                pair.warn("cutRange");
+                return false;
+            }
             if (replacement == null) replacement = room(next, old.bay.id, 0);
             if (replacement == null) arranging = false;
             else {
@@ -476,6 +478,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                     break;
                 }
             }
+        }
+        if (restore) undo.pop();
+        else {
+            if (undo.size() == 32) undo.removeLast();
+            undo.push(previous);
         }
         next.project();
         camera = next;
@@ -541,7 +548,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!arranging || !inBay() || !sync.ready()) return false;
         Part part = camera.selected;
         boolean clearDefault = action == Action.INTERIOR
-            || action == Action.PIN && part.bay.template != CampusStyle.HYBRID;
+            || action != Action.RESET && part.bay.template != CampusStyle.HYBRID;
         if (applyRoom(camera.layout.editRoom(part, action), clearDefault)) {
             if (action == Action.REROUTE) {
                 camera.facade = true;
@@ -695,13 +702,35 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private boolean pinPair() {
         CampusFloors next = pair.pinned(camera.layout.floors);
-        if (next != null && change(next, false)) pair.refresh(camera);
-        else warning = next == null ? "limit" : "guard";
+        if (next == null) pair.warn("limit");
+        else change(next, false);
+        return true;
+    }
+
+    private boolean editPair(Action action) {
+        if (!sync.ready() || !pair.open()) return false;
+        Part target = pair.selected();
+        Change result = camera.layout.editRoom(target, action);
+        if (result.error != null) pair.warn(result.error);
+        else {
+            int id = target.bay.id;
+            CampusFloors floors = camera.layout.floors;
+            boolean original = result.bay.same(CampusRooms.generated(floors, id));
+            CampusFloors next = floors.patch(id, original ? null : result.bay);
+            if (next == null) pair.warn("limit");
+            else change(next, false);
+        }
+        return true;
+    }
+
+    private boolean undoPair() {
+        if (undo.isEmpty() || !pair.open()) return false;
+        change(undo.peek(), true);
         return true;
     }
 
     private void finishControls(ModularPanel panel) {
-        pair.attach(panel, sync::ready, this::pinPair, () -> {
+        pair.attach(panel, sync::ready, this::pinPair, this::editPair, this::undoPair, () -> {
             interior = pair.viewpoint();
             camera.select(pair.selected());
             camera.project();
@@ -798,7 +827,20 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             () -> decorating() && detail().pinned());
     }
 
+    private boolean restoreRoom() {
+        return arranging && inBay() && !camera.focus && camera.selected.bay.canRestore(camera.selected.slot);
+    }
+
     private void roomControls(ModularPanel panel) {
+        control(
+            panel,
+            6,
+            174,
+            142,
+            () -> label("cutRestore") + " " + camera.selected.bay.template.symbol,
+            sync::ready,
+            () -> roomAction(Action.RESTORE),
+            this::restoreRoom);
         control(
             panel,
             151,
@@ -1504,7 +1546,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
         if (pair.open()) {
-            pair.draw(camera.layout.plan, warning);
+            pair.draw(camera.layout.plan);
             return;
         }
         if (trim.open()) {
@@ -1567,7 +1609,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         }
         int inset = upperView() ? 120 : streetAvailable() ? 56 : 0;
         if (upperView() && inBay()) pos = CampusPlan.label(sector());
-        Scada.text(Scada.fit(pos, (inBay() ? 140 : 192) - inset), 2 + inset, 160, Scada.TEXT);
+        if (restoreRoom()) {
+            GuiDraw.drawRect(1, 140, Scada.width(pos) + 6, 12, Scada.CANVAS);
+            Scada.text(pos, 4, 142, Scada.TEXT);
+        } else Scada.text(Scada.fit(pos, (inBay() ? 140 : 192) - inset), 2 + inset, 160, Scada.TEXT);
         if (arranging) {
             String hint = warning != null ? label(warning)
                 : movingDoor() ? doorPosition(p)

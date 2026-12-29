@@ -44,14 +44,26 @@ enum CampusStyle {
     }
 
     Bay generate(int id, CampusFloors levels, boolean alternate) {
-        int q = id % 4, y = levels.get(id / 36).y;
+        int y = levels.get(id / 36).y;
         int above = 0;
         for (int i = 0; i < levels.size(); i++) {
             int h = levels.get(i).y;
             if (h >= levels.get(0).y && h < y) above++;
         }
-        int tier = Math.min(3, above);
-        boolean offset = ((q == 0 || q == 3) ^ alternate);
+        return generate(id, alternate, Math.min(3, above));
+    }
+
+    private static boolean offset(int q, boolean alternate) {
+        return (q == 0 || q == 3) ^ alternate;
+    }
+
+    int originals(int id, boolean alternate) {
+        return this == ORBITAL || this == BOULEVARD && !offset(id % 4, alternate) ? 3 : 2;
+    }
+
+    private Bay generate(int id, boolean alternate, int tier) {
+        int q = id % 4;
+        boolean offset = offset(q, alternate);
         switch (this) {
             case ATRIUM:
                 // A pair of glazed arms per corner around a tall central void.

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import net.minecraft.client.resources.I18n;
@@ -8,6 +9,7 @@ import net.minecraft.client.resources.I18n;
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusSection.Walls;
 import com.gtie.forge.PlatformDraft.Finish;
 
@@ -28,6 +30,8 @@ final class CampusPairView {
     private int heading;
     private boolean list;
     private int sector = -1;
+    private int edits;
+    private String warning;
 
     boolean open() {
         return pair != null;
@@ -49,6 +53,8 @@ final class CampusPairView {
 
     boolean close() {
         pair = null;
+        warning = null;
+        edits = 0;
         focus = null;
         section = null;
         renderer = null;
@@ -59,6 +65,7 @@ final class CampusPairView {
     }
 
     private boolean focus(Part room) {
+        warning = null;
         focus = room;
         section = null;
         renderer = null;
@@ -111,30 +118,50 @@ final class CampusPairView {
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> text, BooleanSupplier enabled,
         BooleanSupplier primary, BooleanSupplier action) {
+        button(panel, x, y, width, text, enabled, primary, action, () -> true);
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> text, BooleanSupplier enabled,
+        BooleanSupplier primary, BooleanSupplier action, BooleanSupplier show) {
+        BooleanSupplier visible = () -> open() && show.getAsBoolean();
         panel.child(
             Scada
                 .button(
-                    () -> open() ? Scada.fit(text.get(), width - 6) : "",
-                    () -> open() && enabled.getAsBoolean(),
+                    () -> visible.getAsBoolean() ? Scada.fit(text.get(), width - 6) : "",
+                    () -> visible.getAsBoolean() && enabled.getAsBoolean(),
                     primary,
                     action)
                 .pos(x, y)
                 .size(width, 17)
-                .setEnabledIf(w -> open()));
+                .setEnabledIf(w -> visible.getAsBoolean()));
     }
 
     CampusFloors pinned(CampusFloors levels) {
         return pair.pin(levels);
     }
 
-    void refresh(CampusCamera camera) {
-        boolean first = focus == pair.anchor;
-        int index = pair.index();
-        pair = new CampusPair(camera.layout, camera.selected);
-        for (int i = 0; i < index; i++) pair.next();
-        focus = first ? pair.anchor : pair.other();
+    void warn(String key) {
+        warning = key;
+    }
+
+    boolean refresh(CampusLayout layout, Part anchor, boolean undo) {
+        CampusPair next = pair.rebound(layout, anchor);
+        if (next == null) return false;
+        focus = focus == pair.anchor ? next.anchor : next.other();
+        pair = next;
+        edits = undo ? edits - 1 : Math.min(edits + 1, 32);
+        warning = null;
         section = null;
         renderer = null;
+        return true;
+    }
+
+    private boolean cutaway() {
+        return !list && eye == null;
+    }
+
+    private boolean restore() {
+        return cutaway() && focus.bay.canRestore(focus.slot);
     }
 
     private boolean bothPinned() {
@@ -145,7 +172,44 @@ final class CampusPairView {
                 .pinned();
     }
 
-    void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier pin, BooleanSupplier choose) {
+    void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier pin, Function<Action, Boolean> edit,
+        BooleanSupplier undo, BooleanSupplier choose) {
+        Action[] moves = { Action.WEST, Action.EAST, Action.NORTH, Action.SOUTH };
+        String[] axis = { "X-", "X+", "Z-", "Z+" };
+        for (int i = 0; i < moves.length; i++) {
+            int index = i;
+            button(
+                panel,
+                58 + 22 * i,
+                193,
+                20,
+                () -> axis[index],
+                () -> ready.getAsBoolean() && !focus.roomData()
+                    .pinned(),
+                () -> false,
+                () -> edit.apply(moves[index]),
+                this::cutaway);
+        }
+        button(
+            panel,
+            146,
+            193,
+            56,
+            () -> label("cutUndo"),
+            () -> edits > 0 && ready.getAsBoolean(),
+            () -> false,
+            undo,
+            this::cutaway);
+        button(
+            panel,
+            206,
+            156,
+            96,
+            () -> label("cutRestore") + " " + focus.bay.template.symbol,
+            ready,
+            () -> false,
+            () -> edit.apply(Action.RESTORE),
+            this::restore);
         button(
             panel,
             76,
@@ -178,6 +242,7 @@ final class CampusPairView {
             () -> false,
             () -> {
                 sector = -1;
+                edits = 0;
                 return pair.next() && focus(pair.other());
             });
         button(
@@ -219,6 +284,7 @@ final class CampusPairView {
                 return true;
             });
         button(panel, 206, 138, 96, () -> label(list ? "cutBack" : "cutList"), () -> true, () -> false, () -> {
+            warning = null;
             list = !list;
             return true;
         });
@@ -245,7 +311,7 @@ final class CampusPairView {
             + p.number;
     }
 
-    void draw(CampusPlan plan, String warning) {
+    void draw(CampusPlan plan) {
         if (list) schedule(plan);
         else if (eye != null) eye.draw(focus);
         else {
@@ -257,7 +323,7 @@ final class CampusPairView {
         }
         boolean pinned = focus.roomData()
             .pinned();
-        Scada.text(
+        if (!restore()) Scada.text(
             Scada.fit(label(pinned ? "cutPinned" : "concept"), 92),
             202,
             142,
@@ -276,11 +342,15 @@ final class CampusPairView {
                 + focus.depth
                 + "   "
                 + label(DIRECTIONS[heading]);
-        Scada.text(
-            Scada.fit(warning == null ? info : label(warning), 138),
-            55,
-            180,
-            warning != null ? Scada.BLOCKED : list ? Scada.WARN : Scada.INCOMING);
+        if (warning != null) {
+            GuiDraw.drawRect(1, 1, 194, 12, Scada.CANVAS);
+            Scada.text(Scada.fit(label(warning), 188), 4, 3, Scada.BLOCKED);
+        }
+        if (!cutaway()) Scada.text(Scada.fit(info, 138), 55, 180, list ? Scada.WARN : Scada.INCOMING);
+        else {
+            GuiDraw.drawRect(1, 140, Scada.width(info) + 6, 12, Scada.CANVAS);
+            Scada.text(info, 4, 142, Scada.INCOMING);
+        }
     }
 
     private static String material(Finish finish) {
