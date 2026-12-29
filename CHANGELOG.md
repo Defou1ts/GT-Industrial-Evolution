@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Reuse a finish](docs/demo-ru.md#отделка-нескольких-комнат) across rooms and floors. Find rooms with different settings or the same door upstairs. Preview, confirm and undo each change separately.
 - [Copy a room’s finish](docs/demo-ru.md#копия-отделки) to another existing room, including on a different floor. Compare the view from its door, choose which of six settings to keep and undo back to the source. Pinned rooms can serve as examples.
 - [Find a room by floor and door](docs/demo-ru.md#комнаты-по-этажам) even under a gallery. Pick its footprint, compare interiors upstairs and downstairs, open that room in the editor or preview an exchange with the exact room you chose.
 - [Exchange two rooms or just their finishes](docs/demo-ru.md#обмен-комнатами-и-отделкой). Preview both doorways, fit the rooms into occupied slots or keep the existing walls, then accept or undo both together. Back up before saving.
