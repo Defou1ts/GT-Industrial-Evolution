@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Compare interior ledges](docs/demo-ru.md#бордюр-комнаты) per wall and sector. Preview the material change for one room, apply it to the walls and ledge, undo or save. A separate server check counts installed blocks and guides the missing course across chunk boundaries.
 - [Choose one room’s fittings](docs/demo-ru.md#обстановка-одной-комнаты) in the 3D editor. Compare the original from the same doorway, rotate the view, undo or save the choice with the plan.
 - [Recheck a refused MV projection](docs/demo-ru.md#отказ-в-проекции-mv) in the original sector and phase. A fresh check can locate a visible obstruction across a chunk boundary.
 - [Recheck a refused ME projection](docs/demo-ru.md#отказ-в-проекции-мэ) from the same sector and locate a confirmed obstruction without opening a guide.
