@@ -537,20 +537,27 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private boolean roomAction(Action action) {
         if (!arranging || !inBay() || !sync.ready()) return false;
         Part part = camera.selected;
-        Change result = camera.layout.editRoom(part, action);
-        if (result.error != null) warning = result.error;
-        else {
-            CampusFloors levels = camera.layout.floors;
-            boolean reset = action == Action.INTERIOR && result.bay.same(CampusRooms.generated(levels, part.bay.id));
-            CampusFloors next = levels.patch(part.bay.id, reset ? null : result.bay);
-            if (next == null) warning = "limit";
-            else if (!change(next, false, result.slot)) warning = "guard";
-            else if (action == Action.REROUTE) {
+        if (applyRoom(camera.layout.editRoom(part, action), action == Action.INTERIOR)) {
+            if (action == Action.REROUTE) {
                 camera.facade = true;
                 showEntrance();
             } else if (action == Action.PIN && camera.facade) showEntrance();
         }
         return true;
+    }
+
+    private boolean applyRoom(Change result, boolean clearDefault) {
+        if (result.error != null) warning = result.error;
+        else {
+            int id = camera.selected.bay.id;
+            CampusFloors levels = camera.layout.floors;
+            boolean reset = clearDefault && result.bay.same(CampusRooms.generated(levels, id));
+            CampusFloors next = levels.patch(id, reset ? null : result.bay);
+            if (next == null) warning = "limit";
+            else if (!change(next, false, result.slot)) warning = "guard";
+            else return true;
+        }
+        return false;
     }
 
     private boolean nextWing() {
@@ -668,7 +675,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private void finishControls(ModularPanel panel) {
-        trim.attach(panel, this::roomAction);
+        trim.attach(panel, result -> arranging && inBay() && sync.ready() && applyRoom(result, true));
         BooleanSupplier showTrim = () -> {
             pressed = false;
             return trim.show(camera.layout, camera.selected);

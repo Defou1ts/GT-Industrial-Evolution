@@ -8,18 +8,43 @@ import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
 /** One inset course at floor + 1. The same ownership rule drives the editor, quote and live guide. */
 final class CampusTrim {
 
     static final int NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3, ALL = 4;
+    static final int LIT = 4;
+
+    enum Pass {
+
+        ALL("trimAllBlocks"),
+        LIGHTS("trimLamps"),
+        BLOCKS("trimSolids");
+
+        final String key;
+
+        Pass(String key) {
+            this.key = key;
+        }
+
+        Pass next() {
+            return this == ALL ? LIGHTS : this == LIGHTS ? BLOCKS : ALL;
+        }
+    }
+
     final Part room;
+    final Finish material;
+    final int[] lamps = new int[ALL + 1];
     final int[] count = new int[ALL + 1];
     final int door, edge;
 
     CampusTrim(Part room) {
         this.room = room;
+        int code = room.roomData().trim & 3;
+        material = code == 0 ? CampusFacade.finish(room.bay, room.slot)
+            : code == 1 ? Finish.BRICK : code == 2 ? Finish.QUARTZ : Finish.COBBLE;
         Room entry = CampusAvenue.entrance(room);
         door = !entry.pinned() ? -1
             : entry.alongX() ? (room.bay.q & 1) == 0 ? EAST : WEST : room.bay.q < 2 ? SOUTH : NORTH;
@@ -30,6 +55,10 @@ final class CampusTrim {
             if (side >= 0) {
                 count[side]++;
                 count[ALL]++;
+                if (lamp(i, j)) {
+                    lamps[side]++;
+                    lamps[ALL]++;
+                }
             }
         }
     }
@@ -52,6 +81,31 @@ final class CampusTrim {
         return i == 1 ? WEST : i == room.width - 2 ? EAST : -1;
     }
 
+    // Keep the rhythm relative to the room, including when only one side is requested.
+    boolean lamp(int i, int j) {
+        if ((room.roomData().trim & LIT) == 0) return false;
+        int wall = side(i, j);
+        if (wall < 0) return false;
+        boolean across = wall == NORTH || wall == SOUTH;
+        int offset = across ? i - (room.width - 1) / 2 : j - (room.depth - 1) / 2;
+        return offset % 5 == 0;
+    }
+
+    static int code(Finish material) {
+        return material == Finish.BRICK ? 1 : material == Finish.QUARTZ ? 2 : 3;
+    }
+
+    // Only narrow the visible list. Every check still inspects the entire approved side or room.
+    Bill visible(Bill full, int side, Pass pass) {
+        if (pass == Pass.ALL || full.issue != Issue.CLEAR) return full;
+        boolean lights = pass == Pass.LIGHTS;
+        Bill shown = new Bill();
+        for (Point p : full.missing) if ((p.target == Cell.GLOW) == lights) shown.missing.add(p);
+        shown.lamps = lights ? shown.missing.size() : 0;
+        shown.done = (lights ? lamps[side] : count[side] - lamps[side]) - shown.missing.size();
+        return shown;
+    }
+
     private boolean selected(int i, int j, int phase) {
         int side = side(i, j);
         return side >= 0 && (phase == ALL || phase == side);
@@ -62,7 +116,7 @@ final class CampusTrim {
             if (selected(i, j, wall.choice.phase)) wall.points.add(
                 new Point(
                     new Pos(wall.plan.dimension, wall.x + i, wall.y, wall.z + j),
-                    wall.choice.material.cell,
+                    lamp(i, j) ? Cell.GLOW : material.cell,
                     Issue.FLOOR));
         }
     }
@@ -86,8 +140,10 @@ final class CampusTrim {
                 else if (target) {
                     Point point = wall.points.get(index++);
                     if (cell == point.target) bill.done++;
-                    else if (cell == Cell.AIR) bill.missing.add(point);
-                    else return bill.fail(Issue.FLOOR, p);
+                    else if (cell == Cell.AIR) {
+                        bill.missing.add(point);
+                        if (point.target == Cell.GLOW) bill.lamps++;
+                    } else return bill.fail(Issue.FLOOR, p);
                 }
             }
         }

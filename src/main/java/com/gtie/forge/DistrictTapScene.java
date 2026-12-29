@@ -117,11 +117,17 @@ final class DistrictTapScene {
     private void ledge(Part room) {
         CampusTrim trim = new CampusTrim(room);
         if (trim.count[CampusTrim.ALL] == 0) return;
-        PlatformDraft.Finish material = CampusFacade.finish(room.bay, room.slot);
+        PlatformDraft.Finish material = trim.material;
         int color = material == PlatformDraft.Finish.BRICK ? 0x9d6351
             : material == PlatformDraft.Finish.QUARTZ ? IVORY : STEEL;
-        for (int i = 1; i < w - 1; i++)
-            for (int j = 1; j < d - 1; j++) if (trim.side(i, j) >= 0) box(color, i + .01, j + .01, .98, .98, 0, 1);
+        for (int i = 1; i < w - 1; i++) for (int j = 1; j < d - 1; j++) {
+            if (trim.side(i, j) < 0) continue;
+            if (trim.lamp(i, j)) {
+                box(GOLD, i + .01, j + .01, .98, .98, 0, 1);
+                box(LIGHT, i, j, 1, 1, .18, .82);
+                box(LIGHT, i + .12, j + .12, .76, .76, 1, 1.01);
+            } else box(color, i + .01, j + .01, .98, .98, 0, 1);
+        }
     }
 
     // Preview fittings occupy only the outer half block of the three non-entry walls.

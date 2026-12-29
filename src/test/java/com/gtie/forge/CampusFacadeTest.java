@@ -215,6 +215,98 @@ public final class CampusFacadeTest {
     }
 
     @Test
+    public void savedLampsReplaceSolidsAndKeepTheirPositionsThroughTheNegativeSeam() {
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Works", 80, 5)
+            .style(3, CampusStyle.ATRIUM);
+        Bay original = CampusRooms.layout(levels, 12);
+        Bay updated = original.trim(0, 5, false).bay;
+        levels = levels.patch(12, updated);
+        assertEquals(Finish.QUARTZ, CampusFacade.finish(updated, 0));
+        Map<Pos, Cell> world = new HashMap<>();
+        assertNull(room(levels, trim(CampusTrim.ALL), world));
+        Choice all = new Choice(12, 0, CampusTrim.ALL, Finish.BRICK, Section.TRIM);
+        CampusFacade whole = room(levels, all, world);
+        Bill full = whole.review(SiteReservations.EMPTY, whole::snapshot);
+        assertEquals(13, full.solids());
+        assertEquals(3, full.lamps);
+        for (int side = 0; side < 4; side++) {
+            Choice choice = new Choice(12, 0, side, Finish.BRICK, Section.TRIM);
+            CampusFacade wall = room(levels, choice, world);
+            for (Point p : wall.points) assertNull(world.put(p.pos, p.target));
+        }
+        assertEquals(16, world.size());
+        CampusFacade complete = room(levels, all, world);
+        Bill done = complete.review(SiteReservations.EMPTY, complete::snapshot);
+        assertEquals(16, done.done);
+        assertEquals(0, done.lamps + done.solids());
+        Choice east = new Choice(12, 0, CampusTrim.EAST, Finish.BRICK, Section.TRIM);
+        CampusFacade face = room(levels, east, world);
+        Pos lamp = face.points.get(1).pos;
+        assertEquals(-65, lamp.z);
+        assertEquals(Cell.GLOW, world.remove(lamp));
+        assertEquals(Cell.BRICK, world.remove(face.points.get(2).pos));
+        CampusFacade partial = room(levels, east, world);
+        Bill remaining = partial.review(SiteReservations.EMPTY, partial::snapshot);
+        assertEquals(2, remaining.done);
+        assertEquals(1, remaining.lamps);
+        assertEquals(1, remaining.solids());
+        Bill lights = partial.trim.visible(remaining, CampusTrim.EAST, CampusTrim.Pass.LIGHTS);
+        Bill blocks = partial.trim.visible(remaining, CampusTrim.EAST, CampusTrim.Pass.BLOCKS);
+        assertEquals(0, lights.done + lights.solids() + blocks.lamps);
+        assertEquals(1, lights.lamps);
+        assertEquals(lamp, lights.missing.get(0).pos);
+        assertEquals(2, blocks.done);
+        assertEquals(1, blocks.solids());
+        assertEquals(face.points.get(2).pos, blocks.missing.get(0).pos);
+        assertEquals(2, remaining.missing.size());
+        assertEquals(
+            CampusTrim.Pass.ALL,
+            CampusTrim.Pass.ALL.next()
+                .next()
+                .next());
+        Pos last = face.points.get(3).pos;
+        Bill stale = partial
+            .review(SiteReservations.EMPTY, p -> p.equals(last) ? Cell.AIR.ordinal() : partial.snapshot(p));
+        assertEquals(Issue.RESCAN, stale.issue);
+        assertEquals(0, stale.lamps + stale.solids() + stale.done);
+        for (CampusTrim.Pass pass : CampusTrim.Pass.values()) {
+            assertEquals(stale, partial.trim.visible(stale, CampusTrim.EAST, pass));
+        }
+        world.put(lamp, Cell.BRICK);
+        CampusFacade blocked = room(levels, east, world);
+        Bill refused = blocked.review(SiteReservations.EMPTY, blocked::snapshot);
+        assertEquals(Issue.FLOOR, refused.issue);
+        assertEquals(0, refused.done + refused.lamps + refused.solids());
+    }
+
+    @Test
+    public void independentLedgePreservesTheStreetWallAndEveryExistingGlazingBit() {
+        CampusFloors base = CampusFloors.EMPTY.edit(0, "Works", 80, 6);
+        Bay windows = CampusRooms.layout(base, 30)
+            .window(0, 1).bay.edit(0, Action.INTERIOR).bay;
+        Bay lit = windows.trim(0, 6, false).bay;
+        assertTrue(
+            windows.room(0)
+                .withTrim(6)
+                .same(lit.room(0)));
+        CampusFloors before = base.patch(30, windows.edit(0, Action.PIN).bay);
+        CampusFloors after = base.patch(30, lit.edit(0, Action.PIN).bay);
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFacade a = wall(before, WEST, world), b = wall(after, WEST, world);
+        assertEquals(a.points.size(), b.points.size());
+        for (int i = 0; i < a.points.size(); i++) {
+            assertEquals(a.points.get(i).pos, b.points.get(i).pos);
+            assertEquals(a.points.get(i).target, b.points.get(i).target);
+        }
+        Bill old = a.review(SiteReservations.EMPTY, a::snapshot);
+        Bill now = b.review(SiteReservations.EMPTY, b::snapshot);
+        assertEquals(Issue.CLEAR, now.issue);
+        assertEquals(old.solids(), now.solids());
+        assertEquals(old.glass, now.glass);
+        assertEquals(old.lamps, now.lamps);
+    }
+
+    @Test
     public void changedBlockedOrUnseenLedgeNeverKeepsPartialCredit() {
         CampusFloors floors = CampusFloors.EMPTY.edit(0, "Works", 80, 5)
             .style(3, CampusStyle.ATRIUM);

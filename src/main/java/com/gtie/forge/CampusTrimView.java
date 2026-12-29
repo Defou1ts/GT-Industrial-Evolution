@@ -13,8 +13,9 @@ import com.gtie.forge.CampusFacade.Choice;
 import com.gtie.forge.CampusFacade.Section;
 import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusLayout.Part;
-import com.gtie.forge.CampusRooms.Action;
+import com.gtie.forge.CampusRooms.Change;
 import com.gtie.forge.PlatformDraft.Finish;
+import com.gtie.forge.Survey.Cell;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -30,11 +31,14 @@ final class CampusTrimView {
     private CampusTrim trim;
     private CampusFloors levels;
     private CampusInterior eye;
-    private Part preview;
+    private CampusTrim preview;
+    private Change proposal;
+    private int setting;
+    private boolean walls;
     private boolean before;
     private CampusPlan plan;
     private CampusFacade wall;
-    private Finish original, material;
+    private Finish material;
     private int phase, x, z;
     private final int[] sectors = new int[CampusPlan.COUNT];
 
@@ -55,10 +59,10 @@ final class CampusTrimView {
         plan = layout.plan;
         levels = layout.floors;
         trim = new CampusTrim(room);
-        original = CampusFacade.finish(room.bay, room.slot);
+        walls = false;
         x = plan.west + room.x;
         z = plan.north + room.z;
-        return select(CampusTrim.ALL, original);
+        return select(CampusTrim.ALL, room.roomData().trim);
     }
 
     boolean close() {
@@ -68,23 +72,29 @@ final class CampusTrimView {
         plan = null;
         eye = null;
         preview = null;
+        proposal = null;
         wall = null;
         return true;
     }
 
-    private boolean select(int side, Finish finish) {
+    private boolean select(int side, int value) {
         if (phase != side) eye = null;
         phase = side;
-        material = finish;
         guide.cancel();
         Part room = trim.room;
         before = false;
-        preview = room;
-        if (material != original) {
-            CampusRooms.Change proposal = room.bay.edit(room.slot, finishAction());
-            if (proposal.error == null) preview = proposal.bay.part(levels, room.slot, false);
-            else material = original;
+        setting = value;
+        preview = trim;
+        proposal = null;
+        if (!room.roomData()
+            .pinned()) {
+            Change next = room.bay.trim(room.slot, setting, walls);
+            if (next.error == null && !next.bay.same(room.bay)) {
+                proposal = next;
+                preview = new CampusTrim(next.bay.part(levels, room.slot, false));
+            }
         }
+        material = preview.material;
         wall = reviewable()
             ? CampusFacade.select(plan, page, new Choice(room.bay.id, room.slot, phase, material, Section.TRIM))
             : null;
@@ -100,21 +110,22 @@ final class CampusTrimView {
     }
 
     private boolean reviewable() {
-        return material == original && saved.getAsBoolean();
+        return proposal == null && saved.getAsBoolean();
     }
 
     private boolean ready() {
         return wall != null && wall.frame != null && reviewable();
     }
 
-    private Action finishAction() {
-        return material == Finish.BRICK ? Action.BRICK : material == Finish.QUARTZ ? Action.QUARTZ : Action.GRAPHITE;
+    private boolean editable() {
+        return trim.count[phase] > 0 && !trim.room.roomData()
+            .pinned();
     }
 
-    private boolean apply(Function<Action, Boolean> change) {
-        Action action = finishAction();
+    private boolean apply(Function<Change, Boolean> change) {
+        Change next = proposal;
         close();
-        return change.apply(action);
+        return change.apply(next);
     }
 
     private static String label(String key) {
@@ -143,42 +154,53 @@ final class CampusTrimView {
                 .setEnabledIf(w -> open()));
     }
 
-    void attach(ModularPanel panel, Function<Action, Boolean> change) {
+    void attach(ModularPanel panel, Function<Change, Boolean> change) {
         for (int i = 0; i < SIDES.length; i++) {
             int side = i;
             button(
                 panel,
                 206,
-                20 + i * 20,
+                20 + i * 19,
                 96,
                 () -> (side == phase ? "> " : "") + label(SIDES[side]) + "  " + trim.count[side],
                 () -> trim.count[side] > 0 && phase != side,
                 () -> false,
-                () -> select(side, material));
+                () -> select(side, setting));
         }
         button(
             panel,
             206,
-            123,
+            115,
             96,
-            () -> block(material) + " >",
-            () -> trim.count[phase] > 0 && !trim.room.roomData()
-                .pinned(),
+            () -> label(walls ? "trimBoth" : "trimOnly") + " >",
+            this::editable,
             () -> false,
-            () -> select(phase, material.next()));
+            () -> {
+                walls = !walls;
+                return select(phase, setting);
+            });
         button(
             panel,
             206,
-            143,
+            134,
+            96,
+            () -> block(material) + " >",
+            this::editable,
+            () -> false,
+            () -> select(phase, (setting & CampusTrim.LIT) | CampusTrim.code(material.next())));
+        button(
+            panel,
+            206,
+            153,
             96,
             () -> label("apply"),
-            () -> material != original && !before,
+            () -> proposal != null && !before,
             () -> true,
             () -> apply(change));
         button(
             panel,
             206,
-            166,
+            173,
             96,
             () -> deck("quote"),
             () -> eye == null && ready(),
@@ -187,7 +209,7 @@ final class CampusTrimView {
         button(
             panel,
             206,
-            186,
+            192,
             96,
             () -> deck("guide"),
             () -> eye == null && ready() && canLeave.getAsBoolean() && guide.canProject(wall),
@@ -212,14 +234,26 @@ final class CampusTrimView {
             154,
             193,
             48,
-            () -> label(before ? "trimAfter" : "trimBefore"),
-            () -> eye != null && material != original,
+            () -> label(eye == null ? "trimMatch" : before ? "trimAfter" : "trimBefore"),
+            () -> eye == null ? editable() && (setting & 3) != 0 : proposal != null,
             () -> false,
             () -> {
+                if (eye == null) {
+                    walls = false;
+                    return select(phase, setting & CampusTrim.LIT);
+                }
                 before = !before;
                 return true;
             });
-        button(panel, 87, 2, 49, () -> "90° >", () -> eye != null, () -> false, () -> eye.turn(1));
+        button(
+            panel,
+            87,
+            2,
+            49,
+            () -> eye != null ? "90° >" : label("trimLight") + ((setting & CampusTrim.LIT) != 0 ? " -" : " +"),
+            () -> eye != null || editable(),
+            () -> false,
+            () -> eye != null ? eye.turn(1) : select(phase, setting ^ CampusTrim.LIT));
     }
 
     private void map(Bill bill) {
@@ -239,7 +273,12 @@ final class CampusTrimView {
             else if (selected(side)) color = Scada.ACTION;
             int a = left + i * pitch, b = top + j * pitch;
             GuiDraw.drawRect(a, b, pitch - 1, pitch - 1, color);
-            if (side >= 0) GuiDraw.drawRect(a + 1, b + 1, pitch - 3, pitch - 3, Scada.CANVAS);
+            if (side >= 0) GuiDraw.drawRect(
+                a + 1,
+                b + 1,
+                pitch - 3,
+                pitch - 3,
+                selected(side) && preview.lamp(i, j) ? Scada.WARN : Scada.CANVAS);
         }
         if (bill != null) for (CampusFlight.Point point : wall.points) {
             if (Survey.type(wall.snapshot(point.pos)) == point.target) GuiDraw.drawRect(
@@ -249,14 +288,16 @@ final class CampusTrimView {
                 pitch - 1,
                 Scada.GOOD);
         }
-        Scada.text(room.width + " × " + room.depth, 112, 7, Scada.TEXT);
-        Scada.text("Y " + (room.y + 1), 112, 21, Scada.INCOMING);
+        Scada.text(room.width + "×" + room.depth + "   Y " + (room.y + 1), 112, 7, Scada.TEXT);
+        Scada
+            .text(label((preview.room.roomData().trim & 3) == 0 ? "trimLinked" : "trimFixed"), 112, 21, Scada.INCOMING);
         int row = 36;
         for (int s = 0; s < sectors.length; s++) if (sectors[s] > 0) {
             Scada.text(CampusPlan.label(s), 112, row, Scada.TEXT);
             Scada.alignRight("" + sectors[s], 185, row, Scada.ACTION);
             row += 13;
         }
+        if (preview.lamps[phase] > 0) Scada.text(glow() + " ×" + preview.lamps[phase], 112, 79, Scada.WARN);
         if (trim.door >= 0) Scada.text(I18n.format("gtie.facade.door") + " 2×2", 112, 91, Scada.WARN);
     }
 
@@ -264,13 +305,41 @@ final class CampusTrimView {
         Scada.text(Scada.fit(value, 188), 4, y, color);
     }
 
+    private static String glow() {
+        return I18n.format("gtie.plan." + WorkshopBay.key(Cell.GLOW));
+    }
+
+    private static String signed(int value) {
+        return value > 0 ? "+" + value : Integer.toString(value);
+    }
+
+    private void delta() {
+        int total = trim.count[CampusTrim.ALL];
+        int oldLights = trim.lamps[CampusTrim.ALL], lights = preview.lamps[CampusTrim.ALL];
+        line(label(walls ? "trimChange" : "trimOnlyRoom"), 113, Scada.INCOMING);
+        int row = 127;
+        if (trim.material != material) {
+            line(block(trim.material) + "  " + signed(oldLights - total), row, Scada.TEXT);
+            row += 14;
+        }
+        line(
+            block(material) + "  " + signed((trim.material == material ? oldLights : total) - lights),
+            row,
+            Scada.ACTION);
+        if (lights != oldLights) line(glow() + "  " + signed(lights - oldLights), row + 14, Scada.WARN);
+        else line(label("trimCost"), 157, Scada.TEXT);
+    }
+
     void draw() {
         Part room = trim.room;
         if (eye != null) {
-            eye.draw(before ? room : preview);
-            line(block(before ? original : material) + "  × " + trim.count[CampusTrim.ALL], 157, Scada.TEXT);
-            if (material != original)
-                Scada.alignRight(label(before ? "trimBefore" : "trimAfter"), 193, 157, Scada.ACTION);
+            CampusTrim shown = before ? trim : preview;
+            eye.draw(shown.room);
+            int lights = shown.lamps[CampusTrim.ALL];
+            String cost = block(shown.material) + "×" + (shown.count[CampusTrim.ALL] - lights);
+            if (lights > 0) cost += "  " + glow() + "×" + lights;
+            Scada.text(Scada.fit(cost, 148), 4, 157, Scada.TEXT);
+            if (proposal != null) Scada.alignRight(label(before ? "trimBefore" : "trimAfter"), 193, 157, Scada.ACTION);
             return;
         }
         Bill bill = ready() ? guide.result(wall) : null;
@@ -283,15 +352,13 @@ final class CampusTrimView {
             return;
         }
         if (guide.waiting()) line(I18n.format("gtie.campus.checking"), 115, Scada.TEXT);
-        else if (material != original) {
-            line(label("trimChange"), 113, Scada.INCOMING);
-            line(block(original) + "  -" + total, 127, Scada.TEXT);
-            line(block(material) + "  +" + total, 141, Scada.ACTION);
-            line(label("trimCost"), 157, Scada.TEXT);
+        else if (proposal != null) {
+            delta();
         } else if (bill != null) {
             if (clear) {
                 line(deck("done") + "  " + bill.done + " / " + trim.count[phase], 113, Scada.GOOD);
                 line(block(material) + "  +" + bill.solids(), 127, Scada.TEXT);
+                if (bill.lamps > 0) line(glow() + "  +" + bill.lamps, 157, Scada.WARN);
                 line(
                     bill.missing.isEmpty() ? deck("complete")
                         : !canLeave.getAsBoolean() ? deck("local") : deck("manual"),
@@ -312,7 +379,6 @@ final class CampusTrimView {
             line("Z " + (z - 1) + " .. " + (z + room.depth), 141, Scada.TEXT);
             line("Y " + room.y + " .. " + (room.y + 2), 157, Scada.TEXT);
         }
-        if (material == original && bill != null)
-            Scada.alignRight(label(SIDES[phase]) + "  × " + trim.count[phase], 194, 157, Scada.ACTION);
+        if (bill != null) Scada.alignRight(label(SIDES[phase]) + "  × " + trim.count[phase], 194, 157, Scada.ACTION);
     }
 }

@@ -124,9 +124,10 @@ final class CampusFacade {
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
         if (choice.section == Section.TRIM) {
-            if (!bay.valid(plan.floors) || choice.material != finish(bay, choice.slot)) return null;
+            if (!bay.valid(plan.floors)) return null;
             CampusTrim trim = new CampusTrim(room);
-            return trim.count[choice.phase] == 0 ? null : new CampusFacade(plan, page, choice, trim);
+            if (trim.material != choice.material || trim.count[choice.phase] == 0) return null;
+            return new CampusFacade(plan, page, choice, trim);
         }
         if (choice.phase > 0 && choice.phase * choice.band() >= room.height - 1) return null;
         return new CampusFacade(plan, page, choice, room);

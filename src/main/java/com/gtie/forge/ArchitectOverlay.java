@@ -648,7 +648,9 @@ public final class ArchitectOverlay {
         CampusDeck deck;
         CampusFlight flight;
         CampusFacade facade;
-        CampusFlight.Bill progress;
+        CampusFlight.Bill progress, visible;
+        CampusTrim.Pass pass = CampusTrim.Pass.ALL;
+        boolean held;
         boolean stopped;
         Cell next;
         int nx, ny, nz;
@@ -682,12 +684,29 @@ public final class ArchitectOverlay {
             }
         }
 
+        boolean canFilter() {
+            if (stopped || facade == null || facade.trim == null || progress == null) return false;
+            int lamps = facade.trim.lamps[facade.choice.phase];
+            return lamps > 0 && lamps < facade.points.size();
+        }
+
+        void filter(Minecraft mc) {
+            if (facade == null || facade.trim == null) return;
+            boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
+            if (key && !held && mc.currentScreen == null && canFilter()) {
+                pass = pass.next();
+                visible = facade.trim.visible(progress, facade.choice.phase, pass);
+            }
+            held = key;
+        }
+
         void refresh() {
             if (stopped) return;
             add = done = blocked = low = missing = 0;
             if (flight != null || facade != null) {
                 progress = facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
+                visible = canFilter() ? facade.trim.visible(progress, facade.choice.phase, pass) : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -887,7 +906,10 @@ public final class ArchitectOverlay {
             || active.player.getDistanceSq(c.x + active.plan.width * .5, c.y, c.z + active.plan.depth * .5) > 64 * 64
             || mc.currentScreen == null && active.player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H))
             active = null;
-        else if (active.ticks++ % 10 == 0) active.refresh();
+        else {
+            active.filter(mc);
+            if (active.ticks++ % 10 == 0) active.refresh();
+        }
     }
 
     @SubscribeEvent
@@ -968,7 +990,7 @@ public final class ArchitectOverlay {
     }
 
     private void flightLegend(RenderGameOverlayEvent.Post event) {
-        CampusFlight.Bill b = active.progress;
+        CampusFlight.Bill b = active.visible;
         if (b == null) return;
         int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
         String side = active.facade != null ? I18n.format("gtie.facade." + active.facade.choice.section.key)
@@ -980,7 +1002,8 @@ public final class ArchitectOverlay {
         else if (active.stopped && active.facade != null && b.issue == CampusDeck.Issue.ANCHOR)
             next = I18n.format("gtie.facade.rim");
         else if (active.stopped) next = CampusDeckView.problem(b.issue);
-        else if (b.missing.isEmpty()) next = I18n.format("gtie.deck.complete");
+        else if (b.missing.isEmpty()) next = active.progress.missing.isEmpty() ? I18n.format("gtie.deck.complete")
+            : I18n.format("gtie.model.trimPassDone", active.progress.missing.size());
         else {
             CampusFlight.Point point = b.missing.get(0);
             pos = point.pos;
@@ -994,22 +1017,19 @@ public final class ArchitectOverlay {
         if (pos != null) routeLine(side + "   " + pos.x + " / " + pos.y + " / " + pos.z, center, y - 26, Scada.TEXT);
         routeLine(next, center, y - 13, active.stopped ? BLOCKED : ADD);
         String status = active.stopped ? I18n.format("gtie.deck.retry")
-            : I18n.format("gtie.deck.done") + " "
-                + active.done
-                + " / "
-                + (active.facade == null ? active.flight.points.size() : active.facade.points.size())
-                + "    +"
-                + active.add;
+            : I18n.format(
+                "gtie.deck.done") + " " + b.done + " / " + (b.done + b.missing.size()) + "    +" + b.missing.size();
+        if (active.canFilter()) status += "   " + I18n.format("gtie.model." + active.pass.key) + " H >";
         routeLine(status + "    Shift+H", center, y, Scada.TEXT);
     }
 
     private void drawFlight(Tessellator mesh) {
-        if (active.progress == null || active.progress.missing.isEmpty()) return;
-        CampusFlight.Point first = active.progress.missing.get(0);
+        if (active.visible == null || active.visible.missing.isEmpty()) return;
+        CampusFlight.Point first = active.visible.missing.get(0);
         Pos c = active.plan.corner;
         boolean shell = active.facade != null && active.facade.shell != null;
         int drawn = 0;
-        for (CampusFlight.Point p : active.progress.missing) {
+        for (CampusFlight.Point p : active.visible.missing) {
             if (shell && drawn >= 96) break;
             if (active.player.isSneaking() && p.pos.y != first.pos.y) continue;
             drawn++;

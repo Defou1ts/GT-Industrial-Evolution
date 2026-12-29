@@ -323,6 +323,10 @@ public final class CampusRoomsTest {
     public void designChoicesRemainLocalAndCopiesCanDiverge() {
         CampusFloors next = LEVELS;
         for (int i = 0; i < 10; i++) next = change(next, 1, Action.NARROW);
+        next = next.patch(
+            0,
+            next.rooms.find(0)
+                .trim(1, 6, false).bay);
         for (Action a : new Action[] { Action.WALL, Action.LIGHT, Action.LIGHT, Action.GLASS, Action.PLANTS,
             Action.TURN, Action.MIRROR, Action.COPY }) next = change(next, 1, a);
         Bay bay = next.rooms.find(0);
@@ -334,6 +338,9 @@ public final class CampusRoomsTest {
         Bay restored = CampusFloors.decode(next.encode()).rooms.find(0);
         assertEquals(57, restored.room(1).finish);
         assertEquals(58, restored.room(2).finish);
+        assertEquals(6, restored.room(1).trim);
+        assertEquals(6, restored.room(2).trim);
+        assertEquals(0, restored.room(0).trim);
         assertTrue(
             restored.room(2)
                 .pinned());
@@ -347,6 +354,85 @@ public final class CampusRoomsTest {
                     + (decorated.glass() ? 16 : 0)
                     + (decorated.planted() ? 32 : 0));
         }
+    }
+
+    @Test
+    public void trimIsIndependentOfFittingsAndFollowsTheWallOnlyAfterReset() {
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusFloors initial = change(LEVELS.style(0, style), 0, Action.INTERIOR);
+            Bay original = initial.rooms.find(0);
+            byte[] legacy = initial.encode();
+            assertArrayEquals(
+                legacy,
+                CampusFloors.decode(legacy)
+                    .encode());
+            for (int code = 0; code < 8; code++) {
+                Bay changed = original.trim(0, code, false).bay;
+                CampusFloors edited = initial.patch(0, changed);
+                assertEquals(legacy.length, edited.encode().length);
+                Bay saved = CampusFloors.decode(edited.encode()).rooms.find(0);
+                assertTrue(saved.same(changed));
+                assertEquals(code, saved.room(0).trim);
+                assertTrue(
+                    original.room(0)
+                        .withTrim(code)
+                        .same(saved.room(0)));
+                assertTrue(
+                    original.room(1)
+                        .same(saved.room(1)));
+                assertEquals(
+                    CampusAvenue.entrance(original.part(initial, 0, false)).access,
+                    CampusAvenue.entrance(saved.part(edited, 0, false)).access);
+                Bay painted = saved.edit(0, Action.WALL).bay;
+                assertEquals(code, painted.room(0).trim);
+                CampusTrim ledge = new CampusTrim(painted.part(edited, 0, false));
+                if ((code & 3) == 0) assertEquals(CampusFacade.finish(painted, 0), ledge.material);
+                else assertEquals(code & 3, CampusTrim.code(ledge.material));
+                Bay reset = saved.trim(0, 0, false).bay;
+                assertArrayEquals(
+                    legacy,
+                    initial.patch(0, reset)
+                        .encode());
+            }
+            Bay shared = original.trim(0, 6, true).bay;
+            assertEquals(
+                2,
+                shared.room(0)
+                    .wall());
+            assertEquals(4, shared.room(0).trim);
+        }
+    }
+
+    @Test
+    public void trimTagIsCanonicalAndChangesCannotSlipPastPinsOrProtectedColumns() {
+        CampusFloors base = change(LEVELS, 0, Action.WALL);
+        Bay bay = base.rooms.find(0);
+        assertEquals("edge", bay.trim(0, 8, false).error);
+        assertEquals("edge", bay.trim(0, -1, false).error);
+        CampusFloors painted = base.patch(0, bay.trim(0, 6, false).bay);
+        byte[] old = base.encode(), next = painted.encode();
+        int changes = 0;
+        for (int i = 0; i < old.length; i++) if (old[i] != next[i]) {
+            changes++;
+            byte[] broken = next.clone();
+            broken[i] = old[i];
+            assertNull(CampusFloors.decode(broken));
+        }
+        assertEquals(2, changes);
+        CampusFloors locked = change(base, 0, Action.PIN);
+        assertEquals(
+            "pinned",
+            locked.rooms.find(0)
+                .trim(0, 6, false).error);
+        Survey page = local(63, 66, Cell.ACTIVE);
+        assertFalse(
+            CampusLayout.allowed(
+                PLAN.attach(page, "Works", locked),
+                page,
+                SiteReservations.EMPTY,
+                change(painted, 0, Action.PIN)));
+        for (Cell c : new Cell[] { Cell.ACTIVE, Cell.CABLE, Cell.PRIVATE, Cell.UNKNOWN }) assertFalse(
+            CampusLayout.allowed(PLAN.attach(page, "Works", base), local(5, 5, c), SiteReservations.EMPTY, painted));
     }
 
     @Test
@@ -408,6 +494,12 @@ public final class CampusRoomsTest {
             buf.writeLong(42);
             PlatformBook.writeName(buf, "ABCDEFGHIJKL");
             painted = change(painted, 0, Action.INTERIOR);
+            for (int i = 0; i < 24; i++) {
+                int id = i / 4 * 36 + i % 4;
+                Bay lit = painted.rooms.find(id);
+                for (int slot = 0; slot < 4; slot++) lit = lit.trim(slot, 7, false).bay;
+                painted = painted.patch(id, lit);
+            }
             painted.write(buf);
             assertEquals(1005, buf.readableBytes());
             assertArrayEquals(painted.encode(), CampusSync.decode(2, buf).floors.encode());
