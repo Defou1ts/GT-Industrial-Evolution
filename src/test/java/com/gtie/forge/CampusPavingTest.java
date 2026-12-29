@@ -228,7 +228,9 @@ public final class CampusPavingTest {
     private static Request packet(int action, int partner, Branch branch, int sector, int point, int delta, int layer,
         int mask, int pad, int phase) {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
-        boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
+        boolean scan = action == CampusPassageSync.SCAN_ME_A || action == CampusPassageSync.SCAN_ME_B;
+        boolean show = !scan && action != CampusPassageSync.PAVING
+            && action != CampusPassageSync.RIM
             && action != CampusPassageSync.HALLS
             && action != CampusPassageSync.LINK
             && action != CampusPassageSync.HALL_ME
@@ -238,12 +240,12 @@ public final class CampusPavingTest {
         boolean rim = action >= CampusPassageSync.RIM;
         try {
             boolean pinMe = action == CampusPassageSync.PIN_ME_A || action == CampusPassageSync.PIN_ME_B;
-            if (pinMe) {
+            if (pinMe || scan) {
                 buf.writeByte(phase);
                 buf.writeShort(pad);
             }
             if (action >= CampusPassageSync.HALL_ME) {
-                buf.writeShort(pinMe ? 0 : pad);
+                buf.writeShort(pinMe || scan ? 0 : pad);
                 buf.writeByte(sector);
             }
             if (action == CampusPassageSync.PIN_POWER_A || action == CampusPassageSync.PIN_POWER_B) {
@@ -272,7 +274,7 @@ public final class CampusPavingTest {
             buf.writeByte(link ? 8 : 0);
             buf.writeLong(5);
             buf.writeInt(show ? 2 : 1);
-            buf.writeInt(7);
+            buf.writeInt(scan ? 1 : 7);
             buf.writeByte(30);
             buf.writeByte(0);
             buf.writeShort(1);
@@ -679,6 +681,37 @@ public final class CampusPavingTest {
         NBTTagCompound owner, int pad) {
         CampusService street = link.span.journey.street;
         CampusPlan plan = street.layout.plan;
+        int scan = CampusPassageSync.SCAN_ME_A;
+        for (int delta : new int[] { -1, 1 })
+            assertNull(packet(scan, address, Branch.HALL_FOUR, 20, 5, delta, 1, 15, pad, 49));
+        for (int scope : new int[] { -2, 81 })
+            assertNull(packet(scan, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, scope));
+        assertNull(packet(scan, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, 65535, 49));
+        Request refresh = packet(scan, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, 49);
+        assertEquals(0, refresh.prior);
+        assertEquals(-1, refresh.meChoice);
+        assertEquals(-1, refresh.powerSector);
+        Survey page = street.layout.page;
+        assertNull(refresh.returnTarget(START, page, SiteReservations.EMPTY));
+        assertNull(
+            packet(scan, address, Branch.HALL_FOUR, 20, 5, 0, 1, 15, pad, 0)
+                .returnTarget(plan, page, SiteReservations.EMPTY));
+        CampusMePin cursor = refresh.returnTarget(plan, page, SiteReservations.EMPTY);
+        assertNotNull(cursor);
+        assertEquals(GT, cursor.endpoint(plan, 0));
+        assertEquals(new Pos(0, GT.x, GT.y, GT.z - 5), cursor.endpoint(plan, 1));
+        assertEquals(drive, cursor.endpoint(plan, 2));
+        assertNull(refresh.savedMe);
+        assertNull(refresh.jointReport);
+        assertNull(refresh.approvedMe);
+        Request alternate = packet(CampusPassageSync.SCAN_ME_B, address, Branch.HALL_FOUR, 28, 5, 0, 1, 15, pad, -1);
+        CampusMePin other = alternate.returnTarget(plan, page, SiteReservations.EMPTY);
+        assertNotNull(other);
+        CampusJoint lower = other.address.reopen(street);
+        CampusFeed otherLine = other.reopen(lower, CampusPowerStage.reopen(lower, other.address.trace));
+        assertTrue(otherLine.focusEast);
+        assertTrue(otherLine.hallCable.deep);
+        assertNull(otherLine.sheet());
         int action = CampusPassageSync.PIN_ME_A;
         assertNull(CampusMePin.read(plan, owner));
         for (int delta : new int[] { -1, 1 })
@@ -701,6 +734,7 @@ public final class CampusPavingTest {
         CampusMePin pin = CampusMePin.read(plan, owner);
         assertNotNull(pin);
         assertEquals(49, pin.address.sector);
+        org.junit.Assert.assertArrayEquals(pin.encode(), cursor.encode());
         assertNull(CampusMePin.read(START, owner));
         PacketBuffer data = new PacketBuffer(Unpooled.buffer());
         try {

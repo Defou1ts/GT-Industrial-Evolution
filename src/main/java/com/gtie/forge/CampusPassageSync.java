@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.PacketBuffer;
 
+import com.cleanroommc.modularui.factory.GuiManager;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Part;
@@ -56,6 +57,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int ME_REPLY = 69, ME_GUIDE = 70;
     static final int PIN_ME_A = 71, PIN_ME_B = 72;
     private static final int ME_SAVED = 73;
+    static final int SCAN_ME_A = 74, SCAN_ME_B = 75;
+    private boolean scanningMe;
     private CampusFeed checkingMe, checkedMe;
     private boolean savingPower;
     private CampusFeed checkingPower, checkedPower;
@@ -114,7 +117,20 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int point = -1, wallPoint = -1;
         CampusJoint.Report jointReport;
         CampusHallCable glass;
-        int meChoice = -1;
+        int meChoice = -1, scanBend = -1;
+        Survey.Scan resurvey;
+        CampusMePin cursor;
+
+        CampusMePin returnTarget(CampusPlan plan, Survey page, SiteReservations sites) {
+            if (scanBend < 0 || plan == null || plan.revision != revision) return null;
+            CampusJourney j = CampusJourney
+                .select(CampusPassage.street(plan, page, sites, bay, slot), upper, destination);
+            CampusJoint link = CampusJoint.link(CampusRim.design(j, flags, finish, partner, branch, layer, mask));
+            if (!CampusPowerStage.eligible(link)) return null;
+            link.returnPad = wallPoint;
+            return CampusMePin.cursor(link, power.resolve(link), glass.resolve(link), scanBend == 1, sector);
+        }
+
         private CampusJoint pendingMe;
         private CampusFeed mvRoute;
         CampusFeed.Bill[] meBills;
@@ -303,6 +319,18 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id == SCAN_ME_A || id == SCAN_ME_B) {
+            if (in.readableBytes() != 41) return null;
+            int sector = in.readByte(), pad = in.readUnsignedShort();
+            if (sector < -1 || sector >= CampusPlan.COUNT
+                || pad >= CampusSpan.LIMIT + CampusPaving.MAX_FLOORS + 4 * CampusRim.MAX) return null;
+            Request r = decode(HALL_ME, in);
+            if (r == null) return null;
+            r.scanBend = id - SCAN_ME_A;
+            r.sector = sector;
+            r.wallPoint = pad;
+            return r;
+        }
         if (id == PIN_ME_A || id == PIN_ME_B) {
             if (in.readableBytes() != 41) return null;
             int sector = in.readUnsignedByte(), pad = in.readUnsignedShort();
@@ -544,6 +572,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             return;
         }
         boolean small = sites == null || check != null
+            || r.resurvey != null
             || r.cable() && r.room < 0
             || r.pendingPower != null
             || r.pendingMe != null;
@@ -560,7 +589,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 finish(r, CampusPassage.RESCAN);
                 return;
             }
+            if (r.scanBend >= 0) return;
             check = new CampusSync.Check(display.page);
+        }
+        if (r.scanBend >= 0) {
+            resurvey(player, plan, r);
+            return;
         }
         if (check != null) {
             if (check.advance(pos -> sample(player, pos))) {
@@ -731,6 +765,41 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         }
         r.spanBill = span.bill;
         return CampusPassage.RESCAN;
+    }
+
+    // One geometry grant followed by ordinary 256-cell grants. The stale page supplies
+    // only the identity of the requested route, never a price or evidence of free space.
+    private void resurvey(EntityPlayerMP player, CampusPlan plan, Request r) {
+        if (!current(player, display, plan, sites, r)) {
+            finish(r, CampusPassage.RESCAN);
+            return;
+        }
+        if (r.resurvey == null) {
+            reviewed = null;
+            r.cursor = r.returnTarget(plan, display.page, sites);
+            r.resurvey = Survey.begin(display.source.first, display.source.last);
+            if (r.cursor == null || r.resurvey == null || !r.resurvey.sameBounds(display.page))
+                finish(r, CampusPassage.RESCAN);
+            return;
+        }
+        Survey page = r.resurvey.sample(pos -> sample(player, pos), 256);
+        if (page == null) return;
+        SurveyUI.INSTANCE.afterChecks(() -> {
+            if (player.playerNetServerHandler == null || !player.playerNetServerHandler.netManager.isChannelOpen()
+                || !isValid()
+                || player.openContainer != getSyncManager().getContainer()
+                || pending.get() != r) return;
+            if (campus.deckPlan(r.ticket) != plan || !current(player, display, plan, sites, r)) {
+                finish(r, CampusPassage.RESCAN);
+                return;
+            }
+            pending.set(null);
+            sites = null;
+            GuiManager.open(
+                SurveyUI.INSTANCE,
+                new SurveyUI.Display(player, page, display.source, r.cursor.encode(), r.sector < 0),
+                player);
+        });
     }
 
     private static boolean current(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan,
@@ -1079,6 +1148,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && campus.plan() == line.service.layout.plan;
     }
 
+    CampusMePin glassFor(CampusPowerPin saved) {
+        return campus.cursor != null && saved == campus.cursor.address ? campus.cursor : campus.lastMe;
+    }
+
+    boolean allGlass(CampusMePin pin) {
+        return pin == campus.cursor && campus.cursorAll;
+    }
+
     CampusMePin lastMe() {
         return campus.lastMe;
     }
@@ -1089,9 +1166,19 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     boolean requestMe(CampusJoint joint, CampusFeed mv, CampusFeed line, int scope, boolean save,
         BooleanSupplier view) {
+        return requestMe(joint, mv, line, scope, save, view, false);
+    }
+
+    boolean resurveyMe(CampusJoint joint, CampusFeed mv, CampusFeed line, int scope) {
+        return requestMe(joint, mv, line, scope, false, null, true);
+    }
+
+    private boolean requestMe(CampusJoint joint, CampusFeed mv, CampusFeed line, int scope, boolean save,
+        BooleanSupplier view, boolean scan) {
         if (!CampusPowerStage.eligible(joint) || busy()
             || !isValid()
             || !campus.ready()
+            || scan && joint.returnPad < 0
             || CampusPowerStage.of(mv) == null
             || line == null
             || !line.valid()
@@ -1108,8 +1195,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         startPhase = Phase.ALL;
         savingPower = save;
         checkingPower = mv;
+        scanningMe = scan;
         checkingMe = line;
         if (requestJoint(joint, -1, view, false)) return true;
+        scanningMe = false;
         checkingMe = null;
         checkingPower = null;
         savingPower = false;
@@ -1309,10 +1398,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (power != null) action = prior == 0 ? POWER
             : savingPower ? checkingPower.focusEast ? PIN_POWER_B : PIN_POWER_A
                 : checkingPower.focusEast ? SHOW_POWER_B : SHOW_POWER_A;
-        if (checkingMe != null) action = prior == 0 ? HALL_ME
-            : savingPower ? checkingMe.focusEast ? PIN_ME_B : PIN_ME_A : checkingMe.focusEast ? SHOW_ME_B : SHOW_ME_A;
+        if (checkingMe != null) action = scanningMe ? checkingMe.focusEast ? SCAN_ME_B : SCAN_ME_A
+            : prior == 0 ? HALL_ME
+                : savingPower ? checkingMe.focusEast ? PIN_ME_B : PIN_ME_A
+                    : checkingMe.focusEast ? SHOW_ME_B : SHOW_ME_A;
         syncToServer(action, out -> {
-            if (savingPower) {
+            if (savingPower || scanningMe) {
                 out.writeByte(sector);
                 if (checkingMe == null) out.writeByte(startPhase.ordinal());
                 out.writeShort(checkingJoint.returnPad);
@@ -1405,6 +1496,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 run.bills = null;
             }
             if (line != null && view != null) line.bills = null;
+            scanningMe = false;
             checkingMe = null;
             checkingPower = null;
             savingPower = false;

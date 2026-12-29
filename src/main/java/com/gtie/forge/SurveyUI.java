@@ -38,6 +38,12 @@ public final class SurveyUI implements UIFactory<GuiData> {
     private WeakReference<PlayerInteractEvent> air;
     private final Map<EntityPlayer, CampusPlan> previews = new WeakHashMap<>();
     private int checks;
+    private final ArrayList<Runnable> returns = new ArrayList<>();
+
+    // Switch containers only after the old one's sync handlers have all finished.
+    void afterChecks(Runnable reopen) {
+        returns.add(reopen);
+    }
 
     CampusPlan preview(EntityPlayer player, Pos first) {
         CampusPlan anchor = previews.get(player);
@@ -176,6 +182,8 @@ public final class SurveyUI implements UIFactory<GuiData> {
     // As for StockUI, wait until the placement packet has finished its inventory resync.
     void finishTick() {
         // Round robin. At most eight 256-cell slices per tick across all players.
+        for (Runnable reopen : returns) reopen.run();
+        returns.clear();
         int budget = 8 - checks;
         checks = 0;
         for (EntityPlayerMP player : new ArrayList<>(pending.keySet())) {
@@ -195,6 +203,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
     }
 
     void clear() {
+        returns.clear();
         pending.clear();
         selections.clear();
         cooldown.clear();
@@ -208,8 +217,17 @@ public final class SurveyUI implements UIFactory<GuiData> {
         final Survey page;
         final Selection source;
 
+        final int[] cursor;
+        final boolean all;
+
         Display(EntityPlayer player, Survey page, Selection source) {
+            this(player, page, source, null, false);
+        }
+
+        Display(EntityPlayer player, Survey page, Selection source, int[] cursor, boolean all) {
             super(player);
+            this.cursor = cursor;
+            this.all = all;
             this.page = page;
             this.source = source;
         }
@@ -231,13 +249,20 @@ public final class SurveyUI implements UIFactory<GuiData> {
     @Override
     public void writeGuiData(GuiData data, PacketBuffer buffer) {
         Display display = (Display) data;
-        if (display.source != null && canInteractWith(display.getPlayer(), display)) display.page.write(buffer);
+        if (display.source == null || !canInteractWith(display.getPlayer(), display)) return;
+        display.page.write(buffer);
+        if (display.cursor != null) {
+            buffer.writeBoolean(display.all);
+            for (int word : display.cursor) buffer.writeInt(word);
+        }
     }
 
     @Override
     public GuiData readGuiData(EntityPlayer player, PacketBuffer buffer) {
         // MUI can also dispatch client-originated open requests. Never accept their data on a server.
-        return new Display(player, player.worldObj.isRemote ? Survey.read(buffer) : null, null);
+        Survey.Window window = player.worldObj.isRemote ? Survey.Window.read(buffer) : null;
+        return window == null ? new Display(player, null, null)
+            : new Display(player, window.page, null, window.cursor, window.all);
     }
 
     @Override

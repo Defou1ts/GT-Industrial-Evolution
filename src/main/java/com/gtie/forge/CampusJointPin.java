@@ -170,10 +170,11 @@ final class CampusJointPin {
 
     // The return address remains meaningful even after the last block of its course is installed.
     static CampusJointPin pad(CampusSpan span, int index) {
-        if (span.paving == null || index < 0
-            || index >= span.pads.size()
-            || span.bill == null
-            || !span.includes(index, -1)) return null;
+        return span.bill == null ? null : cursorPad(span, index);
+    }
+
+    static CampusJointPin cursorPad(CampusSpan span, int index) {
+        if (span.paving == null || index < 0 || index >= span.pads.size() || !span.includes(index, -1)) return null;
         CampusJourney j = span.journey;
         CampusPlan plan = j.street.layout.plan;
         Part room = j.street.approach.room;

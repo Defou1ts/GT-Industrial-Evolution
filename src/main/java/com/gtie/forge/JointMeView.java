@@ -68,12 +68,14 @@ final class JointMeView {
     boolean restore(CampusJoint link, CampusFeed power, CampusMePin pin) {
         if (!idle()) return false;
         CampusFeed next = pin.reopen(link, power);
+        int scope = host.passage()
+            .allGlass(pin) ? -1 : pin.address.sector;
         if (next == null || !host.passage()
-            .requestMe(link, power, next, pin.address.sector, null)) return false;
+            .requestMe(link, power, next, scope, null)) return false;
         joint = link;
         mv = power;
         line = next;
-        sector = pin.address.sector;
+        sector = scope;
         page = -1;
         return true;
     }
@@ -210,7 +212,22 @@ final class JointMeView {
         return true;
     }
 
+    private boolean canResurvey() {
+        return open() && idle() && joint.returnPad >= 0 && (!quoted() || page >= 0 || sector < 0);
+    }
+
     private void sections(ModularPanel panel) {
+        host.viewButton(
+            panel,
+            104,
+            174,
+            98,
+            () -> model("meResurvey"),
+            this::canResurvey,
+            () -> canResurvey() && host.passage()
+                .resurveyMe(joint, mv, line, sector),
+            this::canResurvey,
+            () -> !quoted());
         for (int i = 0; i < ROWS; i++) {
             int row = i;
             host.viewButton(
@@ -244,7 +261,7 @@ final class JointMeView {
             this::canPin,
             () -> canPin() && host.passage()
                 .requestMe(joint, mv, line, sector, true, null),
-            () -> open() && sector >= 0 && page < 0);
+            () -> quoted() && sector >= 0 && page < 0);
     }
 
     void attach(CampusModelView modelView, ModularPanel panel, BooleanSupplier back) {
@@ -265,13 +282,23 @@ final class JointMeView {
             line.focusFirst(!line.focusEast);
             return true;
         }, this::open);
+        host.viewButton(
+            panel,
+            6,
+            193,
+            96,
+            () -> model("mePorts"),
+            this::idle,
+            () -> open() && idle()
+                && host.ports(CampusMePin.cursor(joint, mv, line, line.focusEast, sector), sector < 0),
+            () -> open() && joint.returnPad >= 0 && (sector < 0 || !quoted()));
         host.viewButton(panel, 6, 193, 96, () -> model("floorAll"), () -> quoted() && sector >= 0, () -> {
             if (!quoted()) return false;
             line.focusFirst(line.focusEast);
             sector = -1;
             page = -1;
             return true;
-        }, this::open);
+        }, () -> open() && (joint.returnPad < 0 || sector >= 0 && quoted()));
         host.viewButton(panel, 104, 193, 98, () -> {
             int next = nextSector();
             return next < 0 ? model("nextSector") : CampusPlan.label(next) + " >";
@@ -296,6 +323,11 @@ final class JointMeView {
 
     private static String xyz(Pos p) {
         return p.x + "  " + p.y + "  " + p.z;
+    }
+
+    private static void endpoint(String label, Pos pos, int y) {
+        Scada.text(label, 3, y, Scada.INCOMING);
+        Scada.text(xyz(pos), 3, y + 12, Scada.TEXT);
     }
 
     private void row(boolean second, int y) {
@@ -324,11 +356,20 @@ final class JointMeView {
         Scada.text(Scada.fit(hall() + "  /  " + model("meGlass"), 192), 3, 3, Scada.TEXT);
         Scada.text(mv.shaft.east ? "F6" : "D6", 205, 3, Scada.INCOMING);
         Scada.alignRight("MV " + (mv.focusEast ? "B" : "A"), 293, 3, Scada.INCOMING);
-        Scada.text(Scada.fit("Drive   " + xyz(line.service.position(line.target)), 192), 3, 18, Scada.MUTED);
         if (!quoted()) {
-            Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 192), 3, 46, Scada.WARN);
+            if (!idle()) {
+                Scada.text(Scada.fit(model("checkWait"), 192), 3, 46, Scada.MUTED);
+                return;
+            }
+            Scada.text(Scada.fit(I18n.format("gtie.campus.scanEnds"), 192), 3, 20, Scada.WARN);
+            endpoint("MV", mv.service.position(mv.target), 38);
+            endpoint("MV 1×1", mv.supply.output, 66);
+            endpoint("ME Drive", line.service.position(line.target), 94);
+            Scada.text(Scada.fit(model("meCorners"), 192), 3, 131, Scada.WARN);
+            if (sector >= 0) Scada.alignRight(CampusPlan.label(sector), 193, 38, Scada.INCOMING);
             return;
         }
+        Scada.text(Scada.fit("Drive   " + xyz(line.service.position(line.target)), 192), 3, 18, Scada.MUTED);
         boolean rows = page >= 0 && sheetOpen();
         int header = rows ? 30 : 36;
         Scada.text(rows ? line.focusEast ? "ME B" : "ME A" : "ME", 3, header, Scada.INCOMING);

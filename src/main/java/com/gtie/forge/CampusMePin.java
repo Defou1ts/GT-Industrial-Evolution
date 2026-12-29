@@ -58,6 +58,33 @@ final class CampusMePin {
         return null;
     }
 
+    // A one-window return target, derived from the old page before its port indices can change.
+    // No bill, save or guide authority. Reopening must resolve the three faces on the new page.
+    static CampusMePin cursor(CampusJoint joint, CampusFeed mv, CampusFeed line, boolean second, int scope) {
+        if (!CampusPowerStage.eligible(joint) || CampusPowerStage.of(mv) == null
+            || line == null
+            || line.hallCable == null
+            || !line.valid()
+            || line.service != joint.span.journey.street
+            || mv.service.layout != line.service.layout) return null;
+        CampusPlan plan = line.service.layout.plan;
+        for (Pos p : (second ? line.east : line.west).cells) {
+            int sector = plan.sector(p.x, p.z);
+            if (scope != -1 && sector != scope) continue;
+            CampusPowerPin address = CampusPowerPin.cursor(joint, mv, line.hallCable.mvEast, sector);
+            return address == null ? null
+                : new CampusMePin(address, line.target.x, line.target.z, line.target.code, selection(line, second));
+        }
+        return null;
+    }
+
+    Pos endpoint(CampusPlan plan, int row) {
+        CampusTrace trace = address.trace;
+        if (row == 0) return new Pos(plan.dimension, plan.west + trace.x, trace.floor + 1, plan.north + trace.z);
+        if (row == 1) return new Pos(plan.dimension, plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz);
+        return new Pos(plan.dimension, plan.west + x, trace.floor + 1, plan.north + z);
+    }
+
     int[] encode() {
         int[] words = Arrays.copyOf(address.encode(), WORDS);
         words[WORDS - 4] = x;

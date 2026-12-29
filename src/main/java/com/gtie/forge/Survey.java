@@ -122,6 +122,13 @@ final class Survey {
             return index == page.cells.length ? page : null;
         }
 
+        boolean sameBounds(Survey prior) {
+            return prior != null && page.origin.equals(prior.origin)
+                && page.width == prior.width
+                && page.height == prior.height
+                && page.depth == prior.depth;
+        }
+
         int remaining() {
             return page.cells.length - index;
         }
@@ -242,11 +249,38 @@ final class Survey {
         out.writeBytes(cells);
     }
 
+    // Unchanged ordinary pages, or exactly one fixed-size navigation hint for this window.
+    static final class Window {
+
+        final Survey page;
+        final int[] cursor;
+        final boolean all;
+
+        private Window(Survey page, int[] cursor, boolean all) {
+            this.page = page;
+            this.cursor = cursor;
+            this.all = all;
+        }
+
+        static Window read(PacketBuffer in) {
+            Survey page = Survey.read(in, 1 + 4 * CampusMePin.WORDS);
+            if (page == null) return null;
+            if (!in.isReadable()) return new Window(page, null, false);
+            int all = in.readUnsignedByte();
+            return all > 1 ? null : new Window(page, CampusJointPin.readWords(in, CampusMePin.WORDS), all == 1);
+        }
+    }
+
     static Survey read(PacketBuffer in) {
+        return read(in, 0);
+    }
+
+    private static Survey read(PacketBuffer in, int extra) {
         if (in == null || in.readableBytes() < 19) return null;
         Pos min = new Pos(in.readInt(), in.readInt(), in.readInt(), in.readInt());
         int w = in.readUnsignedByte(), h = in.readUnsignedByte(), d = in.readUnsignedByte();
-        if (!valid(min.x, min.y, min.z, w, h, d) || in.readableBytes() != w * h * d) return null;
+        int trailer = in.readableBytes() - w * h * d;
+        if (!valid(min.x, min.y, min.z, w, h, d) || trailer != 0 && trailer != extra) return null;
         Survey result = new Survey(min, w, h, d);
         in.readBytes(result.cells);
         for (byte cell : result.cells) {

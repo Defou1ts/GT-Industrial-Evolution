@@ -99,7 +99,7 @@ final class JointPowerView {
 
     boolean restore(CampusPowerPin saved) {
         CampusMePin glass = host.passage()
-            .lastMe();
+            .glassFor(saved);
         if (glass != null && saved == glass.address) {
             CampusFeed power = CampusPowerStage.reopen(joint, saved.trace);
             if (power == null || !me.restore(joint, power, glass)) return false;

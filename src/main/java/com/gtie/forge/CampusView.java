@@ -15,6 +15,7 @@ import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusPlan.Mark;
 import com.gtie.forge.CampusPlan.Slice;
 
@@ -43,8 +44,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final Mark[] detail = new Mark[256];
     private boolean open, zoom;
     private CampusTrace traceHelp;
+    private Pos port;
+    private boolean inspecting;
     private CampusJointPin card;
-    private boolean retry;
+    private boolean retry, returning;
 
     CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity, CampusDeckSync guide,
         BooleanSupplier canLeave) {
@@ -55,6 +58,23 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         this.floors = new CampusFloorView(sync, elevation -> level(elevation - y));
         this.deck = new CampusDeckView(page, sync, guide, canLeave);
         this.model = new CampusModelView(this, page, platform, sync, floors);
+        if (sync.returning()) {
+            open = returning = true;
+            y = page.origin.y + page.height - 1;
+        }
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!returning || !map()) return;
+        sync.open();
+        if (!sync.ready() || platform.saved() == null) return;
+        returning = false;
+        CampusMePin target = sync.cursor;
+        if (target == null) return;
+        locate(target.address.sector, target.address.trace.floor);
+        if (!model.resume(target.address)) traceHelp = target.address.trace;
     }
 
     private static String label(String key) {
@@ -200,9 +220,42 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return hasDeck() && sync.lastMe != null && sync.passage != null;
     }
 
+    void inspect(CampusMePin target, boolean all) {
+        sync.cursor = target;
+        sync.cursorAll = all;
+        card = null;
+        inspecting = true;
+        traceHelp = target.address.trace;
+        focusPort(2);
+    }
+
+    private CampusMePin ports() {
+        if (traceHelp == null) return null;
+        if (sync.cursor != null && traceHelp == sync.cursor.address.trace) return sync.cursor;
+        return sync.lastMe != null && traceHelp == sync.lastMe.address.trace ? sync.lastMe : null;
+    }
+
+    private boolean focusPort(int row) {
+        CampusMePin pin = ports();
+        if (pin == null || !hasDeck()) return false;
+        port = pin.endpoint(sync.plan(), row);
+        locate(
+            sync.plan()
+                .sector(port.x, port.z),
+            port.y);
+        zoom = true;
+        return true;
+    }
+
+    private boolean canReturn() {
+        return inspecting && hasDeck() && ports() != null && ports() == sync.cursor;
+    }
+
     private boolean resumeGlass() {
         card = null;
         CampusMePin pin = sync.lastMe;
+        port = null;
+        inspecting = false;
         traceHelp = traceHelp != null || model.resume(pin.address) ? null : pin.address.trace;
         return true;
     }
@@ -271,6 +324,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             deck.close();
             if (floors.open()) floors.show(y);
             model.close();
+            returning = false;
             open = false;
             return true;
         })
@@ -365,6 +419,33 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     .pos(273, 131)
                     .size(28, 18)
                     .setEnabledIf(w -> hasGlass()));
+        for (int i = 0; i < 3; i++) {
+            int row = i;
+            panel.child(Scada.button(() -> {
+                if (ports() == null || !sync.ready()) return "";
+                Pos pos = ports().endpoint(sync.plan(), row);
+                return "> " + CampusPlan.label(
+                    sync.plan()
+                        .sector(pos.x, pos.z));
+            }, this::hasDeck, () -> false, () -> focusPort(row))
+                .pos(269, 45 + 32 * row)
+                .size(32, 17)
+                .setEnabledIf(w -> hasDeck() && ports() != null));
+        }
+        panel.child(
+            Scada.button(
+                () -> I18n.format("gtie.model.meReturn"),
+                () -> canReturn() && !sync.passage.busy(),
+                () -> true,
+                () -> {
+                    if (!canReturn() || !model.resume(sync.cursor.address)) return false;
+                    traceHelp = null;
+                    inspecting = false;
+                    return true;
+                })
+                .pos(187, 194)
+                .size(114, 18)
+                .setEnabledIf(w -> canReturn()));
         for (int dy : new int[] { -1, 1 }) {
             for (boolean compact : new boolean[] { false, true }) {
                 panel.child(
@@ -402,7 +483,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     () -> sync.attach(project(), floors.levels()))
                 .pos(187, 194)
                 .size(compact ? 56 : 114, 18)
-                .setEnabledIf(w -> map() && sync.plan() != null && hasJoint() == compact));
+                .setEnabledIf(w -> map() && sync.plan() != null && !canReturn() && hasJoint() == compact));
         panel.child(
             Scada
                 .button(
@@ -412,7 +493,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     this::showPin)
                 .pos(245, 194)
                 .size(56, 18)
-                .setEnabledIf(w -> hasJoint()));
+                .setEnabledIf(w -> hasJoint() && !canReturn()));
         panel.child(
             Scada.button(() -> pinTitle(otherCard()) + " >", this::activeCard, () -> false, () -> showCard(otherCard()))
                 .pos(187, 86)
@@ -537,14 +618,16 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         }
     }
 
-    private void drawPin(CampusJointPin p, int here) {
-        if (zoom) {
-            int x = GRID_X + (p.x & 15) * INSET, z = GRID_Y + (p.z & 15) * INSET;
-            for (int offset : new int[] { -1, 9 }) {
-                GuiDraw.drawRect(x - 1, z + offset, 11, 1, Scada.ACTION);
-                GuiDraw.drawRect(x + offset, z - 1, 1, 11, Scada.ACTION);
-            }
+    private static void outline(int worldX, int worldZ) {
+        int x = GRID_X + (worldX & 15) * INSET, z = GRID_Y + (worldZ & 15) * INSET;
+        for (int offset : new int[] { -1, 9 }) {
+            GuiDraw.drawRect(x - 1, z + offset, 11, 1, Scada.ACTION);
+            GuiDraw.drawRect(x + offset, z - 1, 1, 11, Scada.ACTION);
         }
+    }
+
+    private void drawPin(CampusJointPin p, int here) {
+        if (zoom) outline(p.x, p.z);
         GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
         String side = p.side == 0 ? "D6" : "F6";
         String door = p.door == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry";
@@ -665,14 +748,22 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Mark.UNSEEN,
             99,
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
-        if (traceHelp != null && (hasTrace() || hasPower() || hasGlass())) {
+        CampusMePin glass = ports();
+        if (traceHelp != null && (hasTrace() || hasPower() || glass != null)) {
             CampusTrace trace = traceHelp;
             GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
-            Scada.text(label("scanEnds"), 189, 3, Scada.WARN);
-            if (hasGlass() && trace == sync.lastMe.address.trace) {
+            boolean showPorts = canReturn();
+            Scada.text(
+                showPorts ? I18n.format("gtie.model.mePorts") : label("scanEnds"),
+                189,
+                3,
+                showPorts ? Scada.TEXT : Scada.WARN);
+            if (glass != null && zoom && port != null && port.y == y && plan.sector(port.x, port.z) == selected)
+                outline(port.x, port.z);
+            if (glass != null && trace == glass.address.trace) {
                 compactEndpoint("MV", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 16);
                 compactEndpoint("MV 1×1", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 48);
-                compactEndpoint("ME Drive", plan.west + sync.lastMe.x, trace.floor + 1, plan.north + sync.lastMe.z, 80);
+                compactEndpoint("ME Drive", plan.west + glass.x, trace.floor + 1, plan.north + glass.z, 80);
             } else {
                 endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
                 if (trace.face != 0)

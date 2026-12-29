@@ -52,6 +52,14 @@ final class CampusPowerPin {
         return create(CampusTrace.of(run, second), wall, sector, phase.ordinal());
     }
 
+    static CampusPowerPin cursor(CampusJoint joint, CampusFeed run, boolean second, int sector) {
+        return create(
+            CampusTrace.of(run, second),
+            CampusJointPin.cursorPad(joint.approach, joint.returnPad),
+            sector,
+            Phase.ALL.ordinal());
+    }
+
     private static CampusPowerPin create(CampusTrace trace, CampusJointPin wall, int sector, int phase) {
         if (trace == null || trace.face == 0
             || wall == null

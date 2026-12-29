@@ -31,7 +31,13 @@ final class CampusSync extends SyncHandler<CampusSync> {
     volatile CampusTrace lastRoute;
     volatile CampusBuild lastBuild;
     volatile CampusPowerPin lastPower;
-    volatile CampusMePin lastMe;
+    volatile CampusMePin lastMe, cursor;
+    volatile boolean cursorAll;
+
+    boolean returning() {
+        return display.cursor != null;
+    }
+
     volatile CampusJointPin lastJoint, lastLink;
     private volatile int state;
 
@@ -241,6 +247,8 @@ final class CampusSync extends SyncHandler<CampusSync> {
             ticket = in.readLong();
             plan = read(in);
             lastMe = CampusMePin.decode(plan, glass);
+            cursor = CampusMePin.decode(plan, display.cursor);
+            cursorAll = display.all;
             lastPower = CampusPowerPin.decode(plan, power);
             lastJoint = CampusJointPin.decode(plan, pin);
             lastLink = CampusJointPin.decodeLink(plan, link);

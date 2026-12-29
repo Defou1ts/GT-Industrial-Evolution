@@ -38,6 +38,45 @@ public final class SurveyTest {
     }
 
     @Test
+    public void resurveyCarriesOnlyAnExactCursorAlongsideAFreshPage() {
+        Pos low = new Pos(-1, -16, 70, -1), high = new Pos(-1, -9, 74, 8);
+        Survey prior = Survey.capture(low, high, p -> Cell.ACTIVE);
+        Survey.Scan scan = Survey.begin(high, low);
+        org.junit.Assert.assertTrue(scan.sameBounds(prior));
+        org.junit.Assert.assertFalse(
+            Survey.begin(low, new Pos(-1, -9, 74, 7))
+                .sameBounds(prior));
+        assertNull(scan.advance(p -> Cell.PRIVATE, 256));
+        Survey page = scan.advance(p -> Cell.UNKNOWN, 256);
+        assertEquals(Cell.ACTIVE, prior.at(0, 0, 0));
+        PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(out);
+            int n = out.writerIndex();
+            assertNull(Survey.Window.read(out).cursor);
+            out.readerIndex(0);
+            out.writeByte(1);
+            for (int i = 0; i < CampusMePin.WORDS; i++) out.writeInt(i);
+            assertEquals(n + 117, out.readableBytes());
+            Survey.Window result = Survey.Window.read(out);
+            assertEquals(Cell.PRIVATE, result.page.at(0, 0, 0));
+            assertEquals(Cell.UNKNOWN, result.page.at(7, 4, 9));
+            assertEquals(28, result.cursor[28]);
+            org.junit.Assert.assertTrue(result.all);
+            assertEquals(0, out.readableBytes());
+            out.readerIndex(0);
+            out.setByte(n, 2);
+            assertNull(Survey.Window.read(out));
+            out.readerIndex(0);
+            out.setByte(n, 0);
+            out.writerIndex(n + 116);
+            assertNull(Survey.Window.read(out));
+        } finally {
+            out.release();
+        }
+    }
+
+    @Test
     public void reversedCornersAndOneBoundedPage() {
         Pos min = new Pos(-1, -16, 252, -2);
         Survey page = Survey.capture(

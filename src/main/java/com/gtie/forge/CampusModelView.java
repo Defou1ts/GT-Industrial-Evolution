@@ -122,8 +122,16 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return false;
     }
 
+    boolean ports(CampusMePin target, boolean all) {
+        if (target == null || changed() || !sync.ready()) return false;
+        close();
+        map.inspect(target, all);
+        return true;
+    }
+
     boolean resume(CampusPowerPin pin) {
-        if (pin == null || pin != sync.lastPower && (sync.lastMe == null || pin != sync.lastMe.address)) return false;
+        if (pin == null || pin != sync.lastPower && (sync.lastMe == null || pin != sync.lastMe.address)
+            && (sync.cursor == null || pin != sync.cursor.address)) return false;
         CampusService street = reopen(pin.trace.bay, pin.trace.slot, pin.trace.floor);
         if (street == null) return false;
         CampusJoint joint = pin.reopen(street);
