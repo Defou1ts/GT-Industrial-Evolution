@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Pin one entrance or both](docs/demo-ru.md#закрепление-входов) without losing the other room’s automatic door, fittings or ledge. Slide a pinned doorway one block along the facade and undo each move. Back up before saving pins on generated parcels. Older builds reject this combination.
 - [Compare two neighboring rooms](docs/demo-ru.md#разрез-двух-комнат) in a rotatable cutaway. Lift either front, enter the selected doorway and split draft ledge materials by room and sector. Installed blocks still require a fresh server check.
 - [Set a contrasting ledge](docs/demo-ru.md#бордюр-комнаты) without changing the walls, restore the wall finish or inset glowstone. Use H to guide lights and solid blocks separately while checking the entire selected run. Back up before saving custom ledges for the first time. Older builds reject the new room tag.
 - [Compare interior ledges](docs/demo-ru.md#бордюр-комнаты) per wall and sector. Preview the material change for one room, apply it to the walls and ledge, undo or save. A separate server check counts installed blocks and guides the missing course across chunk boundaries.
