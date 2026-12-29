@@ -22,6 +22,8 @@ final class CampusCopy {
     int mapRank;
     boolean moving;
     private boolean fullHeight;
+    private final int replacement;
+    final boolean refit;
     Bay destination;
     int slot;
     private List<Bay> options;
@@ -35,6 +37,8 @@ final class CampusCopy {
     int solid, missing;
 
     CampusCopy(CampusLayout layout, Part source) {
+        replacement = -1;
+        refit = false;
         this.layout = layout;
         this.source = source;
         parcels = new Bay[36 * layout.floors.size()];
@@ -47,6 +51,19 @@ final class CampusCopy {
         fullHeight = source.roomData().tall;
         destination = source.bay;
         locate();
+        recalculate();
+    }
+
+    // The parcel index is immutable for the life of this preview. Neither half may be accepted alone.
+    CampusCopy(CampusCopy base, Part from, Part to, boolean refit) {
+        layout = base.layout;
+        parcels = base.parcels;
+        source = from;
+        destination = to.bay;
+        this.refit = refit;
+        replacement = to.slot;
+        fullHeight = from.roomData().tall;
+        if (!refit && destination.template == CampusStyle.HYBRID) door = CopyDoor.X;
         recalculate();
     }
 
@@ -79,12 +96,16 @@ final class CampusCopy {
         return cell >= 0 && cell < 36 ? parcels[36 * mapLevel() + cell] : null;
     }
 
-    String moveIssue() {
+    private String sourceIssue() {
         if (source.roomData()
             .pinned()) return "movePinned";
-        if (source.bay.size() == 1) return "moveLast";
-        if (parcels[36 * source.level + cell(source.bay)] == null) return "guard";
-        return null;
+        Bay original = parcels[36 * source.level + cell(source.bay)];
+        return original == null || !original.same(source.bay) ? "guard" : null;
+    }
+
+    String moveIssue() {
+        String issue = sourceIssue();
+        return issue != null ? issue : source.bay.size() == 1 ? "moveLast" : null;
     }
 
     void toggleMove() {
@@ -157,7 +178,19 @@ final class CampusCopy {
     }
 
     private void recalculate() {
-        slot = destination.size();
+        slot = replacement < 0 ? destination.size() : replacement;
+        if (replacement >= 0) {
+            String issue = sourceIssue();
+            if (issue != null || destination.id == source.bay.id || destination.room(slot) == null) {
+                refuse(issue != null ? issue : "movePick");
+                return;
+            }
+            if (destination.room(slot)
+                .pinned()) {
+                refuse("swapPinned");
+                return;
+            }
+        }
         if (moving) {
             String issue = moveIssue();
             if (issue != null || destination.id == source.bay.id) {
@@ -185,7 +218,17 @@ final class CampusCopy {
             }
             pattern = pattern.decorate(pattern.finish | fittings.code << 6);
         }
-        options = destination.copies(pattern, turns, door, layout::copyClear);
+        if (refit) {
+            Bay dressed = destination.refit(slot, pattern);
+            if (dressed == null || !layout.clearSlot(dressed, slot)) {
+                refuse("guard");
+                return;
+            }
+            options = Collections.singletonList(dressed);
+        } else {
+            options = destination
+                .placements(slot, pattern, turns, door, candidate -> layout.clearSlot(candidate, slot));
+        }
         // Keep the same center when possible, even if changing the entrance reorders the options.
         if (target == null || options.isEmpty()) select(0);
         else nearest(target.centerX() - destination.left, target.centerZ() - destination.north);
@@ -229,6 +272,10 @@ final class CampusCopy {
         lane = bay.part(layout.floors, slot, true);
         review(target);
         if (lane != null) review(lane);
+        if (replacement >= 0) {
+            error = lane == null ? "swapDoor" : null;
+            return;
+        }
         CampusFloors next = layout.floors.patch(bay.id, bay);
         if (moving && next != null) {
             // Both edits must survive the same validation and one undo. Never publish the intermediate copy.

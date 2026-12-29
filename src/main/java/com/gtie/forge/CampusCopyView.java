@@ -1,7 +1,7 @@
 package com.gtie.forge;
 
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.client.resources.I18n;
@@ -22,6 +22,7 @@ final class CampusCopyView {
 
     private static final int LEFT = 14, TOP = 17, UNIT = 6;
     private CampusCopy copy;
+    private CampusExchange exchange;
     private GalleryRenderer section;
     private CampusInterior eye;
     private int heading;
@@ -34,12 +35,14 @@ final class CampusCopyView {
     }
 
     void show(CampusLayout layout, Part source) {
+        exchange = null;
         copy = new CampusCopy(layout, source);
         heading = neighbor = 0;
         plan();
     }
 
     boolean close() {
+        exchange = null;
         copy = null;
         return plan();
     }
@@ -53,8 +56,9 @@ final class CampusCopyView {
 
     private boolean change(Runnable edit) {
         edit.run();
+        if (exchange != null) exchange.check();
         section = null;
-        if (copy.target == null) plan();
+        if (copy.target == null || cut && !canCut()) plan();
         return true;
     }
 
@@ -69,7 +73,8 @@ final class CampusCopyView {
             neighbor = 0;
             return plan();
         }
-        if (cut || eye != null
+        if (copy.refit || cut
+            || eye != null
             || x < LEFT
             || x >= LEFT + 20 * UNIT
             || y < TOP
@@ -83,11 +88,12 @@ final class CampusCopyView {
     }
 
     String title() {
+        if (exchange != null) return label(copy.refit ? "swapFinish" : "swapRooms");
         return label(copy.moving ? "moveSite" : "copySite");
     }
 
     private String targetLabel() {
-        return label(copy.moving ? "moveTo" : "clone");
+        return label(exchange != null || copy.moving ? "moveTo" : "clone");
     }
 
     private String door() {
@@ -118,7 +124,7 @@ final class CampusCopyView {
                 .setEnabledIf(w -> visible.getAsBoolean()));
     }
 
-    void attach(ModularPanel panel, BooleanSupplier ready, Predicate<CampusCopy> accept) {
+    void attach(ModularPanel panel, BooleanSupplier ready, BiPredicate<CampusCopy, CampusFloors> accept) {
         current = ready;
         button(panel, 80, 2, 57, () -> label(atlas ? "copyPlan" : "copyArea"), () -> true, () -> {
             boolean show = !atlas;
@@ -126,7 +132,27 @@ final class CampusCopyView {
             if (show) copy.locate();
             atlas = show;
             return true;
-        }, () -> true);
+        }, () -> exchange == null);
+        button(
+            panel,
+            80,
+            2,
+            57,
+            () -> label("swapPair") + " " + (exchange.partner.slot + 1) + "/" + exchange.base.destination.size() + ">",
+            () -> exchange.base.destination.size() > 1,
+            () -> start(exchange.next()),
+            () -> exchange != null);
+        for (boolean returning : new boolean[] { false, true }) {
+            button(
+                panel,
+                returning ? 106 : 6,
+                193,
+                96,
+                () -> direction(returning ? exchange.back : exchange.forward),
+                () -> true,
+                () -> showArrival(returning ? exchange.back : exchange.forward),
+                () -> exchange != null);
+        }
         for (int step : new int[] { -1, 1 }) {
             button(
                 panel,
@@ -150,7 +176,35 @@ final class CampusCopyView {
             this::switchTitle,
             () -> true,
             this::switchMode,
-            () -> !atlas && !cut && eye == null);
+            () -> !atlas && !cut && eye == null && exchange == null && !away());
+        BooleanSupplier remote = () -> !atlas && !cut && eye == null && exchange == null && away();
+        button(
+            panel,
+            206,
+            120,
+            50,
+            () -> label(copy.moving ? "clone" : "swapMove"),
+            () -> true,
+            this::switchMode,
+            remote);
+        button(
+            panel,
+            258,
+            120,
+            44,
+            () -> label("swapOpen"),
+            () -> true,
+            () -> start(new CampusExchange(copy, 0, false)),
+            remote);
+        button(
+            panel,
+            206,
+            120,
+            96,
+            () -> label(copy.refit ? "swapSize" : "swapDress"),
+            () -> true,
+            () -> start(new CampusExchange(exchange.base, exchange.partner.slot, !copy.refit)),
+            () -> exchange != null && !cut && eye == null);
         button(panel, 6, 193, 196, () -> {
             if (eye != null) {
                 CampusStyle active = copy.target.bay.interior(copy.slot);
@@ -180,9 +234,10 @@ final class CampusCopyView {
                 20,
                 () -> delta < 0 ? "<" : ">",
                 () -> copy.count() > 1,
-                () -> change(() -> copy.step(delta)));
+                () -> change(() -> copy.step(delta)),
+                () -> !atlas && !copy.refit);
         }
-        button(panel, 206, 40, 96, this::door, () -> true, () -> change(copy::cycleDoor));
+        button(panel, 206, 40, 96, this::door, () -> true, () -> change(copy::cycleDoor), () -> !atlas && !copy.refit);
         button(
             panel,
             206,
@@ -191,7 +246,7 @@ final class CampusCopyView {
             () -> label("turn") + " " + 90 * copy.turns + "°",
             () -> true,
             () -> change(copy::turn),
-            () -> !atlas && !copy.canRaise());
+            () -> !atlas && !copy.refit && !copy.canRaise());
         button(
             panel,
             206,
@@ -200,7 +255,7 @@ final class CampusCopyView {
             () -> 90 * copy.turns + "° >",
             () -> true,
             () -> change(copy::turn),
-            () -> !atlas && copy.canRaise());
+            () -> !atlas && !copy.refit && copy.canRaise());
         button(
             panel,
             257,
@@ -209,14 +264,14 @@ final class CampusCopyView {
             () -> label("roomHeight") + " " + copy.height() + " >",
             () -> true,
             () -> change(copy::toggleHeight),
-            () -> !atlas && copy.canRaise());
+            () -> !atlas && !copy.refit && copy.canRaise());
         BooleanSupplier tall = () -> copy.target != null && copy.target.height >= 3;
-        button(panel, 206, 80, 96, () -> label(cut ? "copyPlan" : "cutPair"), tall, () -> {
+        button(panel, 206, 80, 96, () -> label(cut ? "copyPlan" : "cutPair"), this::canCut, () -> {
             if (cut) return plan();
             eye = null;
             cut = true;
             return true;
-        });
+        }, () -> !atlas && (exchange == null || canCut()));
         button(panel, 206, 100, 96, () -> label(eye != null ? "copyPlan" : "eyeLevel"), tall, () -> {
             if (eye != null) return plan();
             plan();
@@ -228,20 +283,70 @@ final class CampusCopyView {
             heading = (heading + 1) & 3;
             return true;
         }, () -> !atlas && (cut || eye != null));
-        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, () -> atlas ? plan() : close(), () -> true);
+        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, this::cancel, () -> true);
         button(
             panel,
             206,
             193,
             96,
-            () -> label(copy.moving ? "moveApply" : "copyApply"),
-            () -> current.getAsBoolean() && copy.proposal != null,
+            () -> label(exchange != null ? "swapApply" : copy.moving ? "moveApply" : "copyApply"),
+            () -> current.getAsBoolean() && proposal() != null,
             () -> {
-                if (accept.test(copy)) return close();
-                copy.error = "guard";
-                copy.proposal = null;
+                CampusFloors draft = proposal();
+                if (draft != null && current.getAsBoolean()
+                    && accept.test(exchange == null ? copy : exchange.forward, draft)) return close();
+                if (exchange != null) {
+                    exchange.error = "guard";
+                    exchange.proposal = null;
+                } else {
+                    copy.error = "guard";
+                    copy.proposal = null;
+                }
                 return true;
             });
+    }
+
+    private CampusFloors proposal() {
+        return exchange == null ? copy.proposal : exchange.proposal;
+    }
+
+    private boolean canCut() {
+        if (copy.target == null || copy.target.height < 3) return false;
+        if (exchange == null) return true;
+        Part other = exchange.other(copy).target;
+        return other != null && other.height >= 3 && other.y == copy.target.y;
+    }
+
+    private boolean start(CampusExchange next) {
+        exchange = next;
+        heading = 0;
+        plan();
+        return showArrival(next.forward);
+    }
+
+    private boolean showArrival(CampusCopy arrival) {
+        copy = arrival;
+        section = null;
+        if (copy.target == null || copy.target.height < 3) plan();
+        else if (eye != null) eye = new CampusInterior();
+        return true;
+    }
+
+    private String direction(CampusCopy leg) {
+        Part to = leg == exchange.forward ? exchange.partner : exchange.base.source;
+        return (leg == copy ? "> " : "") + (leg.error != null ? "! " : "")
+            + CampusCopy.address(CampusCopy.cell(to.bay))
+            + " #"
+            + to.number
+            + "  Y "
+            + to.y;
+    }
+
+    private boolean cancel() {
+        if (exchange == null) return atlas ? plan() : close();
+        copy = exchange.base;
+        exchange = null;
+        return plan();
     }
 
     private String switchTitle() {
@@ -263,7 +368,8 @@ final class CampusCopyView {
     }
 
     private boolean comparing() {
-        return !atlas && away()
+        return exchange == null && !atlas
+            && away()
             && current.getAsBoolean()
             && copy.error == null
             && (cut || eye != null && copy.canAdapt());
@@ -278,7 +384,7 @@ final class CampusCopyView {
         if (cut) {
             if (section == null) section = new GalleryRenderer(
                 new CampusSection(
-                    away() ? copy.neighbor(neighbor) : copy.source,
+                    exchange != null ? exchange.other(copy).target : away() ? copy.neighbor(neighbor) : copy.source,
                     target,
                     target,
                     CampusSection.Walls.OPEN));
@@ -286,9 +392,34 @@ final class CampusCopyView {
         } else if (eye != null) eye.draw(target);
         else grid();
         String count = (target == null ? 0 : copy.index() + 1) + "/" + copy.count();
-        Scada.text(count, 248 - Scada.width(count) / 2, 5, Scada.TEXT);
+        if (!copy.refit) Scada.text(count, 248 - Scada.width(count) / 2, 5, Scada.TEXT);
+        else {
+            Scada.text(label("swapFixed"), 202, 6, Scada.MUTED);
+            if (target != null) {
+                Scada.text(label("copyFit"), 202, 26, Scada.TEXT);
+                Scada.text(
+                    copy.destination.interior(copy.slot).symbol + " > " + target.bay.interior(copy.slot).symbol,
+                    202,
+                    40,
+                    Scada.ACTION);
+            }
+        }
         // The comparison button begins at local y=174, directly below the two rows of coordinates.
-        boolean compare = comparing();
+        boolean compare = comparing() || exchange != null;
+        if (exchange != null) {
+            String issue = current.getAsBoolean() ? exchange.error : "guard";
+            if (issue != null) {
+                Scada.text(Scada.fit(label(issue), 192), 2, 155, Scada.BLOCKED);
+                Scada.text(
+                    Scada.fit(
+                        label(exchange.other(copy).error != null && copy.error == null ? "swapOther" : "swapTip"),
+                        192),
+                    2,
+                    165,
+                    Scada.MUTED);
+                return;
+            }
+        }
         if (target != null) {
             int xRow = compare ? 155 : 158, zRow = compare ? 165 : 169;
             Scada.text(copy.bounds(true), 2, xRow, Scada.TEXT);
@@ -361,15 +492,19 @@ final class CampusCopyView {
             GuiDraw.drawRect(LEFT, TOP + UNIT * i, 120, 1, Scada.RULE);
         }
         for (int i = 0; i < bay.size(); i++) {
+            if (exchange != null && i == copy.slot && copy.target != null) continue;
             Part room = bay.part(copy.layout.floors, i, false);
-            plot(room, !away() && i == copy.source.slot ? Scada.INCOMING : Scada.MUTED);
+            plot(
+                room,
+                (exchange != null && i == copy.slot || !away() && i == copy.source.slot) ? Scada.INCOMING
+                    : Scada.MUTED);
         }
         if (copy.target != null) plot(copy.target, Scada.ACTION);
         for (int i = 1; i < 20; i++) {
             if ((bay.left + i) % 16 == 0) GuiDraw.drawRect(LEFT + i * UNIT, TOP, 1, 120, Scada.TEXT);
             if ((bay.north + i) % 16 == 0) GuiDraw.drawRect(LEFT, TOP + i * UNIT, 120, 1, Scada.TEXT);
         }
-        for (int i = 0; i < copy.count(); i++) {
+        for (int i = 0; !copy.refit && i < copy.count(); i++) {
             Room r = copy.option(i);
             int x = LEFT + UNIT * (r.x + r.w / 2) + 3, z = TOP + UNIT * (r.z + r.d / 2) + 3;
             boolean active = i == copy.index();

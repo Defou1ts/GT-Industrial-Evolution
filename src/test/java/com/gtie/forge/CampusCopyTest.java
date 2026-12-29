@@ -588,6 +588,171 @@ public final class CampusCopyTest {
         assertNull(CampusFloors.decode(dup));
     }
 
+    private static CampusCopy atC4(CampusFloors initial) {
+        CampusCopy preview = preview(initial, PAGE, SiteReservations.EMPTY);
+        assertTrue(preview.choose(13));
+        return preview;
+    }
+
+    @Test
+    public void exchangeBothShapesAtOnceAndRecoverThePinnedHall() {
+        CampusFloors initial = pair();
+        CampusCopy base = atC4(initial);
+        byte[] original = initial.encode(), pending = base.proposal.encode();
+        CampusExchange swap = new CampusExchange(base, 0, false);
+        assertNull(swap.forward.proposal);
+        assertNull(swap.back.proposal);
+        assertNotNull(swap.proposal);
+        assertEquals(6, swap.back.target.width);
+        assertEquals(10, swap.back.target.depth);
+        assertEquals(8, swap.forward.target.width);
+        swap.forward.nearest(9, 16);
+        swap.forward.turn();
+        swap.forward.cycleDoor();
+        swap.forward.cycleDoor();
+        swap.forward.toggleHeight();
+        swap.check();
+        assertNotNull(swap.proposal);
+        assertEquals("X -31 … -24", swap.forward.bounds(true));
+        assertEquals("Z -3 … 4", swap.forward.bounds(false));
+        assertEquals(29, swap.forward.target.roomData().access);
+        assertEquals(16, new CampusTrim(swap.forward.target).count[CampusTrim.ALL]);
+        assertEquals(1, swap.forward.target.roomData().pose);
+        assertEquals(CampusStyle.BOULEVARD, swap.forward.target.bay.interior(0));
+        assertEquals(CampusStyle.ATRIUM, swap.back.target.bay.interior(0));
+        assertTrue(
+            swap.back.target.bay.room(1)
+                .same(base.source.bay.room(1)));
+        assertEquals(36, new CampusTrim(swap.back.target.bay.part(initial, 1, false)).count[CampusTrim.ALL]);
+        assertTrue(
+            swap.forward.target.bay.entrance(1)
+                .same(base.destination.entrance(1)));
+        CampusPlan old = PLAN.attach(PAGE, "Works", initial);
+        assertTrue(CampusLayout.allowed(old, PAGE, SiteReservations.EMPTY, swap.proposal));
+        CampusPlan updated = old.attach(PAGE, "Works", swap.proposal);
+        assertTrue(CampusLayout.allowed(updated, PAGE, SiteReservations.EMPTY, initial));
+        NBTTagCompound data = new NBTTagCompound();
+        assertTrue(PLAN.store(data, old));
+        assertTrue(old.store(data, updated));
+        assertFalse(old.store(data, updated));
+        CampusFloors loaded = CampusPlan.read(data, null).floors;
+        assertArrayEquals(swap.proposal.encode(), loaded.encode());
+        assertEquals(base.layout.rooms, new CampusLayout(PLAN, loaded, PAGE, SiteReservations.EMPTY).rooms);
+        assertArrayEquals(original, initial.encode());
+        assertArrayEquals(pending, base.proposal.encode());
+    }
+
+    @Test
+    public void noSpareSlotOrIntermediateCopyNeeded() {
+        CampusFloors initial = pair();
+        Bay c = CampusRooms.generated(initial, 13);
+        Bay three = c.copies(new Room(5, 8, 4, 4, 0, 0), 0, CopyDoor.DEFAULT, v -> true)
+            .get(0);
+        Bay full = three.copies(new Room(5, 14, 4, 4, 0, 0), 0, CopyDoor.DEFAULT, v -> true)
+            .get(0);
+        CampusFloors crowded = initial.patch(13, full);
+        assertNotNull(crowded);
+        CampusCopy base = atC4(crowded);
+        assertEquals("full", base.error);
+        CampusExchange swap = new CampusExchange(base, 0, false);
+        assertNotNull(swap.proposal);
+        assertEquals(
+            4,
+            swap.proposal.rooms.find(13)
+                .size());
+        for (int i = 1; i < 4; i++) assertTrue(
+            full.entrance(i)
+                .same(
+                    swap.proposal.rooms.find(13)
+                        .entrance(i)));
+        CampusExchange small = new CampusExchange(base, 2, true);
+        assertNotNull(small.proposal);
+        assertTrue(
+            small.proposal.rooms.find(13)
+                .room(2)
+                .sameShape(full.room(2)));
+        assertNull(base.proposal);
+        assertEquals("full", base.error);
+    }
+
+    @Test
+    public void refitPreservesDimensionsDoorsAndCeilingsOnBothFloors() {
+        CampusFloors levels = pair().edit(1, "Upper", 90, 6);
+        CampusCopy base = preview(levels, PAGE, SiteReservations.EMPTY);
+        assertTrue(base.browse(1));
+        assertTrue(base.choose(13));
+        CampusExchange swap = new CampusExchange(base, 0, true).next();
+        assertEquals(1, swap.partner.slot);
+        assertEquals(0, swap.next().partner.slot);
+        assertNotNull(swap.proposal);
+        assertEquals(90, swap.forward.target.y);
+        assertEquals(80, swap.back.target.y);
+        assertEquals(6, swap.forward.target.roomData().trim);
+        assertEquals(0, swap.back.target.roomData().trim);
+        for (CampusCopy leg : new CampusCopy[] { swap.forward, swap.back }) {
+            assertEquals(1, leg.count());
+            assertEquals(leg.destination.part(levels, leg.slot, false).height, leg.target.height);
+            assertTrue(
+                leg.destination.room(leg.slot)
+                    .sameShape(leg.target.roomData()));
+            assertEquals(leg.destination.entrance(leg.slot).access, leg.target.bay.entrance(leg.slot).access);
+            assertEquals(leg.source.bay.interior(leg.source.slot), leg.target.bay.interior(leg.slot));
+            assertNotNull(leg.lane);
+        }
+        assertArrayEquals(
+            swap.proposal.encode(),
+            CampusFloors.decode(swap.proposal.encode())
+                .encode());
+    }
+
+    @Test
+    public void exchangeRefusesEitherPinAndChecksBothOriginalAndIncomingApproaches() {
+        CampusFloors initial = pair();
+        CampusPlan old = PLAN.attach(PAGE, "Works", initial);
+        CampusCopy base = atC4(initial);
+        CampusCopy locked = new CampusCopy(base.layout, base.source.bay.part(initial, 1, false));
+        assertTrue(locked.choose(13));
+        CampusCopy blocked = atC4(initial.patch(13, base.destination.edit(0, Action.PIN).bay));
+        for (boolean refit : new boolean[] { false, true }) {
+            assertNull(new CampusExchange(locked, 0, refit).proposal);
+            CampusExchange denied = new CampusExchange(blocked, 0, refit);
+            assertNull(denied.proposal);
+            assertEquals("swapPinned", denied.error);
+            CampusExchange swap = new CampusExchange(base, 0, refit);
+            assertNotNull(swap.proposal);
+            for (CampusCopy leg : new CampusCopy[] { swap.forward, swap.back }) {
+                for (Part part : new Part[] { leg.target, leg.lane, leg.source,
+                    leg.source.bay.part(initial, leg.source.slot, true) }) {
+                    Pos p = new Pos(0, PLAN.west + part.x, part.y, PLAN.north + part.z);
+                    for (Cell cell : new Cell[] { Cell.ACTIVE, Cell.CABLE, Cell.UNKNOWN, Cell.PRIVATE }) {
+                        assertFalse(
+                            CampusLayout
+                                .allowed(old, Survey.capture(p, p, v -> cell), SiteReservations.EMPTY, swap.proposal));
+                    }
+                    Survey area = Survey.capture(p, new Pos(0, p.x + 7, p.y, p.z + 7), v -> Cell.AIR);
+                    assertFalse(
+                        CampusLayout.allowed(
+                            old,
+                            PAGE,
+                            SiteReservations.EMPTY.with(PlatformDraft.local(area, 0, 0, 0, 8, 8), false),
+                            swap.proposal));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void orbitalFittingsDoNotSilentlyChangeOnTheWayBack() {
+        CampusFloors levels = pair().style(0, CampusStyle.ORBITAL);
+        CampusCopy base = preview(levels, PAGE, SiteReservations.EMPTY);
+        assertTrue(base.choose(0));
+        for (boolean refit : new boolean[] { false, true }) {
+            CampusExchange swap = new CampusExchange(base, 0, refit);
+            assertNull(swap.proposal);
+            assertEquals("copyOrbital", swap.back.error);
+        }
+    }
+
     @Test
     public void capacityStopsBeforeAnotherCopy() {
         Bay full = new Bay(

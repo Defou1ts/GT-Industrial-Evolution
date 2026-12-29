@@ -894,9 +894,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         copies.attach(
             panel,
             () -> open() && sync.ready() && sync.plan() == camera.layout.plan,
-            copy -> copy.layout == camera.layout && copy.source == camera.selected
-                && CampusLayout.allowed(sync.plan(), page, platform.sites(), copy.proposal)
-                && change(copy.proposal, false, copy.slot, copy.destination.id));
+            (copy, proposal) -> copy.layout == camera.layout && copy.source == camera.selected
+                && CampusLayout.allowed(sync.plan(), page, platform.sites(), proposal)
+                && change(proposal, false, copy.slot, copy.destination.id));
         roomButton(panel, 254, 134, 48, () -> label("erase"), Action.REMOVE);
         roomButton(
             panel,

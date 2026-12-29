@@ -571,8 +571,17 @@ final class CampusRooms {
         }
 
         List<Bay> copies(Room old, int turns, CopyDoor door, Predicate<Bay> clear) {
+            return placements(size(), old, turns, door, clear);
+        }
+
+        // A replacement searches the vacated slot in place, preserving every other door and number.
+        List<Bay> placements(int slot, Room old, int turns, CopyDoor door, Predicate<Bay> clear) {
             List<Bay> result = new ArrayList<>();
-            if (old == null || size() == CAPACITY || old.panes != 0 && !frontage()) return result;
+            if (slot < 0 || slot > size()
+                || slot >= CAPACITY
+                || slot < size() && rooms[slot].pinned()
+                || old == null
+                || old.panes != 0 && !frontage()) return result;
             Room shape = old;
             for (int i = 0; i < (turns & 3); i++) shape = shape.transform(Action.TURN);
             int w = shape.w, d = shape.d;
@@ -589,15 +598,26 @@ final class CampusRooms {
                     old.panes,
                     old.trim,
                     old.tall && setback() != 0);
-                if (geometryConflict(size(), candidate) != null) continue;
-                Bay bay = replacing(size(), candidate);
+                if (geometryConflict(slot, candidate) != null) continue;
+                Bay bay = replacing(slot, candidate);
                 if (clear.test(bay)) result.add(bay);
             }
+            Room anchor = slot < size() ? rooms[slot] : old;
             result.sort(Comparator.comparingInt(b -> {
-                Room r = b.room(size());
-                return Math.abs(r.x - old.x) + Math.abs(r.z - old.z);
+                Room r = b.room(slot);
+                return Math.abs(r.x - anchor.x) + Math.abs(r.z - anchor.z);
             }));
             return result;
+        }
+
+        Bay refit(int slot, Room pattern) {
+            Room old = room(slot);
+            if (old == null || old.pinned() || pattern.panes != 0 && !frontage()) return null;
+            return decorate(
+                slot,
+                old.decorate(pattern.finish)
+                    .windows(pattern.panes)
+                    .withTrim(pattern.trim)).bay;
         }
 
         Change edit(int slot, Action action) {

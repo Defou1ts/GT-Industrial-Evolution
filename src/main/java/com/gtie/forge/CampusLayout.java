@@ -228,7 +228,10 @@ final class CampusLayout {
     }
 
     boolean copyClear(CampusRooms.Bay bay) {
-        int slot = bay.size() - 1;
+        return clearSlot(bay, bay.size() - 1);
+    }
+
+    boolean clearSlot(CampusRooms.Bay bay, int slot) {
         if (protectedArea(bay.part(floors, slot, false))) return false;
         Part lane = bay.part(floors, slot, true);
         return lane == null || !protectedArea(lane);
