@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Find a room by floor and door](docs/demo-ru.md#комнаты-по-этажам) even under a gallery. Pick its footprint, compare interiors upstairs and downstairs, open that room in the editor or preview an exchange with the exact room you chose.
 - [Exchange two rooms or just their finishes](docs/demo-ru.md#обмен-комнатами-и-отделкой). Preview both doorways, fit the rooms into occupied slots or keep the existing walls, then accept or undo both together. Back up before saving.
 - [Move a room across the avenue or to another floor](docs/demo-ru.md#перенос-на-другой-участок-или-этаж). Choose a floor by name for moves and copies. Raise just the arriving room to the full floor height to keep its lit ledge. One undo restores both parcels. Back up before saving. Earlier versions reject custom heights and gaps in room numbering.
 - [Copy a room to another parcel on the same floor](docs/demo-ru.md#копия-на-другом-участке). Check the new entrance and neighbors, try local fittings from the doorway and undo the addition in one step. Keep a backup before saving custom footprints or pins on an older world.
