@@ -228,8 +228,9 @@ final class CampusDirectoryView {
         Scada.text(Scada.fit(label(hint), 192), 2, 165, issue == null || list.cell < 0 ? Scada.MUTED : Scada.WARN);
         if (list.source == null) {
             if (detail && target != null) {
-                Scada.text(CampusCopy.bounds(list.layout.plan, target, true), 2, 176, Scada.TEXT);
-                Scada.text(CampusCopy.bounds(list.layout.plan, target, false), 2, 187, Scada.TEXT);
+                // Keep both coordinates clear of the compact inventory buttons at the lower left.
+                Scada.alignRight(CampusCopy.bounds(list.layout.plan, target, true), 194, 176, Scada.TEXT);
+                Scada.alignRight(CampusCopy.bounds(list.layout.plan, target, false), 194, 187, Scada.TEXT);
             } else Scada
                 .text(Scada.fit(label(target == null ? "doorLegend" : "roomIndexHint"), 192), 2, 181, Scada.INCOMING);
         }
