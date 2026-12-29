@@ -18,7 +18,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     private static final int QUOTE = 1, GUIDE = 2, ANSWER = 3, STAIR_QUOTE = 4, STAIR_GUIDE = 5, STAIR_ANSWER = 6,
-        WALL_QUOTE = 7, WALL_GUIDE = 8, WALL_ANSWER = 9;
+        WALL_QUOTE = 7, WALL_GUIDE = 8, WALL_ANSWER = 9, PAIR_QUOTE = 10, PAIR_GUIDE = 11, PAIR_ANSWER = 12;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -37,6 +37,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     private volatile CampusFlight selectedFlight;
     private volatile CampusFlight.Bill bill;
     private volatile CampusFacade selectedFacade;
+    private volatile CampusTrimPair selectedPair;
 
     static final class Request {
 
@@ -44,7 +45,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         final int serial;
         final CampusDeck deck;
         final CampusFlight.Choice flight;
-        final CampusFacade.Choice wall;
+        final CampusFacade.Choice wall, peer;
         final boolean project;
 
         Request(long ticket, int serial, CampusDeck deck, boolean project) {
@@ -57,6 +58,12 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
         Request(long ticket, int serial, CampusDeck deck, CampusFlight.Choice flight, CampusFacade.Choice wall,
             boolean project) {
+            this(ticket, serial, deck, flight, wall, null, project);
+        }
+
+        Request(long ticket, int serial, CampusDeck deck, CampusFlight.Choice flight, CampusFacade.Choice wall,
+            CampusFacade.Choice peer, boolean project) {
+            this.peer = peer;
             this.wall = wall;
             this.flight = flight;
             this.ticket = ticket;
@@ -67,18 +74,24 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
         boolean matches(Request previous) {
             if (previous == null || previous.ticket != ticket) return false;
-            if (wall != null) return wall.same(previous.wall);
+            if (wall != null)
+                return wall.same(previous.wall) && (peer == null ? previous.peer == null : peer.same(previous.peer));
             return flight == null ? deck.same(previous.deck) : flight.same(previous.flight);
+        }
+
+        private static void writeWall(PacketBuffer out, CampusFacade.Choice wall) {
+            out.writeByte(wall.bay)
+                .writeByte(wall.slot | ((wall.bay >>> 8) << 2))
+                .writeByte(wall.encodedPhase())
+                .writeByte(wall.material.code);
         }
 
         void write(PacketBuffer out) {
             out.writeLong(ticket)
                 .writeInt(serial);
             if (wall != null) {
-                out.writeByte(wall.bay)
-                    .writeByte(wall.slot | ((wall.bay >>> 8) << 2))
-                    .writeByte(wall.encodedPhase())
-                    .writeByte(wall.material.code);
+                writeWall(out, wall);
+                if (peer != null) writeWall(out, peer);
                 return;
             }
             if (flight != null) {
@@ -101,23 +114,34 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         allowC2S();
     }
 
+    private static CampusFacade.Choice readWall(PacketBuffer in) {
+        int bay = in.readUnsignedByte(), slot = in.readUnsignedByte(), phase = in.readUnsignedByte();
+        // Only the inset course addresses all eight floors. Slot bits 0..1 are unchanged.
+        if (phase >>> 4 == CampusFacade.Section.TRIM.code && (slot & 4) != 0) {
+            bay |= 256;
+            slot &= ~4;
+        }
+        return new CampusFacade.Choice(
+            bay,
+            slot,
+            phase & 15,
+            Finish.byCode(in.readUnsignedByte()),
+            CampusFacade.Section.decode(phase >>> 4));
+    }
+
     static Request decode(int id, PacketBuffer in) {
-        if (id == WALL_QUOTE || id == WALL_GUIDE) {
-            if (in.readableBytes() != 16) return null;
+        boolean pair = id == PAIR_QUOTE || id == PAIR_GUIDE;
+        if (pair || id == WALL_QUOTE || id == WALL_GUIDE) {
+            if (in.readableBytes() != (pair ? 20 : 16)) return null;
             long token = in.readLong();
             int number = in.readInt();
-            int bay = in.readUnsignedByte(), slot = in.readUnsignedByte(), phase = in.readUnsignedByte();
-            // Only the inset course addresses all eight floors. Slot bits 0..1 are unchanged.
-            if (phase >>> 4 == CampusFacade.Section.TRIM.code && (slot & 4) != 0) {
-                bay |= 256;
-                slot &= ~4;
+            CampusFacade.Choice choice = readWall(in);
+            if (pair) {
+                CampusFacade.Choice peer = readWall(in);
+                return CampusTrimPair.valid(choice, peer)
+                    ? new Request(token, number, null, null, choice, peer, id == PAIR_GUIDE)
+                    : null;
             }
-            CampusFacade.Choice choice = new CampusFacade.Choice(
-                bay,
-                slot,
-                phase & 15,
-                Finish.byCode(in.readUnsignedByte()),
-                CampusFacade.Section.decode(phase >>> 4));
             return choice.valid() ? new Request(token, number, null, null, choice, id == WALL_GUIDE) : null;
         }
         if (id == STAIR_QUOTE || id == STAIR_GUIDE) {
@@ -165,6 +189,13 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     static Issue verifyWall(EntityPlayer player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
         Request request) {
         if (!current(player, display, plan, sites)) return Issue.RESCAN;
+        if (request.peer != null) {
+            CampusTrimPair pair = CampusTrimPair.select(plan, display.page, request.wall, request.peer);
+            if (pair == null) return Issue.RESCAN;
+            CampusFlight.Bill quote = pair.review(sites, pos -> Survey.sample(player, pos));
+            return request.project && quote.issue == Issue.CLEAR && quote.missing.isEmpty() ? Issue.RESCAN
+                : quote.issue;
+        }
         CampusFacade wall = CampusFacade.select(plan, display.page, request.wall);
         if (wall == null) return Issue.RESCAN;
         CampusFlight.Bill quote = wall.review(sites, pos -> Survey.sample(player, pos));
@@ -240,7 +271,8 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     private void finish(Result answer) {
         int id = active.serial;
-        int response = active.wall != null ? WALL_ANSWER : active.flight != null ? STAIR_ANSWER : ANSWER;
+        int response = active.peer != null ? PAIR_ANSWER
+            : active.wall != null ? WALL_ANSWER : active.flight != null ? STAIR_ANSWER : ANSWER;
         next = GtieMod.TELEMETRY.tick() + 10;
         active = null;
         check = null;
@@ -303,6 +335,22 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         return true;
     }
 
+    @SideOnly(Side.CLIENT)
+    boolean request(CampusTrimPair pair, boolean project) {
+        if (!isValid() || sent != null
+            || !campus.ready()
+            || pair == null
+            || pair.first.plan != campus.plan()
+            || pair.first.page != display.page
+            || project && !canProject(pair)) return false;
+        Request r = new Request(campus.ticket(), ++serial, null, null, pair.first.choice, pair.second.choice, project);
+        cancel();
+        selectedPair = pair;
+        sent = r;
+        syncToServer(project ? PAIR_GUIDE : PAIR_QUOTE, r::write);
+        return true;
+    }
+
     static Result read(PacketBuffer in, CampusDeck deck) {
         if (in.readableBytes() != 6) return null;
         int code = in.readUnsignedByte(), row = in.readByte(), bits = in.readInt();
@@ -317,32 +365,36 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     @Override
     public void readOnClient(int id, PacketBuffer in) {
         Request r = sent;
-        if (r == null || id != (r.wall != null ? WALL_ANSWER : r.flight == null ? ANSWER : STAIR_ANSWER)
+        if (r == null || id
+            != (r.peer != null ? PAIR_ANSWER : r.wall != null ? WALL_ANSWER : r.flight == null ? ANSWER : STAIR_ANSWER)
             || in.readableBytes() < 4
             || in.readInt() != r.serial) return;
         if (r.flight != null || r.wall != null) {
-            CampusFacade wall = selectedFacade;
+            CampusTrimPair pair = selectedPair;
+            CampusFacade wall = pair != null ? pair.first : selectedFacade;
             CampusFlight flight = selectedFlight;
             int code = in.readableBytes() == 1 ? in.readUnsignedByte() : -1;
             if ((r.wall != null ? wall != null : flight != null) && campus.ready()
                 && r.ticket == campus.ticket()
                 && isValid()) {
                 Issue status = code >= 0 && code < Issue.values().length ? Issue.values()[code] : Issue.RESCAN;
-                CampusFlight.Bill quote = wall != null ? wall.inspect(wall::snapshot, false)
-                    : flight.inspect(flight::snapshot, false);
+                CampusFlight.Bill quote = pair != null ? pair.snapshot()
+                    : wall != null ? wall.inspect(wall::snapshot, false) : flight.inspect(flight::snapshot, false);
                 if (quote.issue != status) quote.fail(status == Issue.CLEAR ? Issue.RESCAN : status, null);
                 bill = quote;
-                if (r.project && wall != null && canProject(wall)) ArchitectOverlay.showDeck(
-                    display,
-                    this,
-                    r.serial,
-                    wall.frame,
-                    null,
-                    null,
-                    wall,
-                    wall.plan.floors.get(wall.room.level).name);
+                if (r.project && wall != null && (pair != null ? canProject(pair) : canProject(wall)))
+                    ArchitectOverlay.showDeck(
+                        display,
+                        this,
+                        r.serial,
+                        wall.frame,
+                        null,
+                        null,
+                        wall,
+                        pair,
+                        wall.plan.floors.get(wall.room.level).name);
                 else if (r.project && flight != null && canProject(flight)) ArchitectOverlay
-                    .showDeck(display, this, r.serial, flight.frame, null, flight, null, flight.bottom.name);
+                    .showDeck(display, this, r.serial, flight.frame, null, flight, null, null, flight.bottom.name);
             }
             sent = null;
             return;
@@ -353,7 +405,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             CampusPlan plan = campus.plan();
             PlatformDraft strip = r.deck.draft(plan, display.page);
             if (strip != null && response.done() < r.deck.length * 2) ArchitectOverlay
-                .showDeck(display, this, r.serial, strip, r.deck, null, null, plan.floors.get(r.deck.level).name);
+                .showDeck(display, this, r.serial, strip, r.deck, null, null, null, plan.floors.get(r.deck.level).name);
         }
         sent = null;
     }
@@ -372,7 +424,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     }
 
     CampusFlight.Bill result(CampusFlight flight) {
-        return selectedFlight == flight ? bill : null;
+        return flight != null && selectedFlight == flight ? bill : null;
     }
 
     boolean canProject(CampusFlight flight) {
@@ -381,7 +433,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     }
 
     CampusFlight.Bill result(CampusFacade wall) {
-        return selectedFacade == wall ? bill : null;
+        return wall != null && selectedFacade == wall ? bill : null;
     }
 
     boolean canProject(CampusFacade wall) {
@@ -389,8 +441,20 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         return b != null && b.issue == Issue.CLEAR && !b.missing.isEmpty();
     }
 
+    CampusFlight.Bill result(CampusTrimPair pair) {
+        return pair != null && selectedPair == pair && campus.ready() && campus.plan() == pair.first.plan ? bill : null;
+    }
+
+    boolean canProject(CampusTrimPair pair) {
+        CampusFlight.Bill b = result(pair);
+        return b != null && b.issue == Issue.CLEAR && !b.missing.isEmpty();
+    }
+
     boolean current(int request) {
-        return request == serial && (selected != null || selectedFlight != null || selectedFacade != null)
+        return request == serial
+            && (selected != null || selectedFlight != null
+                || selectedFacade != null
+                || selectedPair != null && selectedPair.first.plan == campus.plan())
             && campus.ready();
     }
 
@@ -398,6 +462,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         selected = null;
         selectedFlight = null;
         selectedFacade = null;
+        selectedPair = null;
         bill = null;
         result = null;
     }

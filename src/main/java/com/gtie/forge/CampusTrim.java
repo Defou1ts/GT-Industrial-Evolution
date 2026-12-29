@@ -97,12 +97,16 @@ final class CampusTrim {
 
     // Only narrow the visible list. Every check still inspects the entire approved side or room.
     Bill visible(Bill full, int side, Pass pass) {
+        return visible(full, pass, lamps[side], count[side]);
+    }
+
+    static Bill visible(Bill full, Pass pass, int lightsTotal, int total) {
         if (pass == Pass.ALL || full.issue != Issue.CLEAR) return full;
         boolean lights = pass == Pass.LIGHTS;
         Bill shown = new Bill();
         for (Point p : full.missing) if ((p.target == Cell.GLOW) == lights) shown.missing.add(p);
         shown.lamps = lights ? shown.missing.size() : 0;
-        shown.done = (lights ? lamps[side] : count[side] - lamps[side]) - shown.missing.size();
+        shown.done = (lights ? lightsTotal : total - lightsTotal) - shown.missing.size();
         return shown;
     }
 

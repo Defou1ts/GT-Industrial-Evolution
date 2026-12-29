@@ -100,7 +100,7 @@ public final class ArchitectOverlay {
     }
 
     static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
-        CampusDeck deck, CampusFlight flight, CampusFacade facade, String title) {
+        CampusDeck deck, CampusFlight flight, CampusFacade facade, CampusTrimPair pair, String title) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -113,6 +113,7 @@ public final class ArchitectOverlay {
             guide.deck = deck;
             guide.flight = flight;
             guide.facade = facade;
+            guide.pair = pair;
             INSTANCE.shaft = null;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
@@ -648,6 +649,7 @@ public final class ArchitectOverlay {
         CampusDeck deck;
         CampusFlight flight;
         CampusFacade facade;
+        CampusTrimPair pair;
         CampusFlight.Bill progress, visible;
         CampusTrim.Pass pass = CampusTrim.Pass.ALL;
         boolean held;
@@ -686,8 +688,14 @@ public final class ArchitectOverlay {
 
         boolean canFilter() {
             if (stopped || facade == null || facade.trim == null || progress == null) return false;
+            if (pair != null) return pair.lamps > 0 && pair.lamps < pair.total;
             int lamps = facade.trim.lamps[facade.choice.phase];
             return lamps > 0 && lamps < facade.points.size();
+        }
+
+        private CampusFlight.Bill filtered() {
+            return pair == null ? facade.trim.visible(progress, facade.choice.phase, pass)
+                : CampusTrim.visible(progress, pass, pair.lamps, pair.total);
         }
 
         void filter(Minecraft mc) {
@@ -695,7 +703,7 @@ public final class ArchitectOverlay {
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && canFilter()) {
                 pass = pass.next();
-                visible = facade.trim.visible(progress, facade.choice.phase, pass);
+                visible = filtered();
             }
             held = key;
         }
@@ -704,9 +712,10 @@ public final class ArchitectOverlay {
             if (stopped) return;
             add = done = blocked = low = missing = 0;
             if (flight != null || facade != null) {
-                progress = facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
+                progress = pair != null ? pair.inspect(null, this::surface)
+                    : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
-                visible = canFilter() ? facade.trim.visible(progress, facade.choice.phase, pass) : progress;
+                visible = canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -993,8 +1002,9 @@ public final class ArchitectOverlay {
         CampusFlight.Bill b = active.visible;
         if (b == null) return;
         int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
-        String side = active.facade != null ? I18n.format("gtie.facade." + active.facade.choice.section.key)
-            : active.flight.choice.east ? "F6" : "D6";
+        String side = active.pair != null ? I18n.format("gtie.model.cutList")
+            : active.facade != null ? I18n.format("gtie.facade." + active.facade.choice.section.key)
+                : active.flight.choice.east ? "F6" : "D6";
         String next;
         Pos pos = b.problem;
         if (active.stopped && active.facade != null && b.issue == CampusDeck.Issue.FLOOR)
@@ -1030,7 +1040,7 @@ public final class ArchitectOverlay {
         boolean shell = active.facade != null && active.facade.shell != null;
         int drawn = 0;
         for (CampusFlight.Point p : active.visible.missing) {
-            if (shell && drawn >= 96) break;
+            if ((shell || active.pair != null) && drawn >= 96) break;
             if (active.player.isSneaking() && p.pos.y != first.pos.y) continue;
             drawn++;
             int x = p.pos.x - c.x, y = p.pos.y - c.y, z = p.pos.z - c.z;

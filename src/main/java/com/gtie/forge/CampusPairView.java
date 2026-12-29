@@ -21,7 +21,14 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class CampusPairView {
 
     private static final String[] DIRECTIONS = { "northView", "east", "south", "west" };
+    private final CampusPairLedger ledger;
+    private CampusLayout layout;
     private CampusPair pair;
+
+    CampusPairView(CampusPairLedger ledger) {
+        this.ledger = ledger;
+    }
+
     private Part focus;
     private Walls walls;
     private CampusSection section;
@@ -45,6 +52,7 @@ final class CampusPairView {
         CampusPair selection = new CampusPair(camera.layout, camera.selected);
         if (selection.other() == null) return false;
         pair = selection;
+        layout = camera.layout;
         focus = pair.anchor;
         walls = Walls.OPEN;
         heading = (CampusPair.inward(focus) + from.offset()) % 4;
@@ -52,6 +60,8 @@ final class CampusPairView {
     }
 
     boolean close() {
+        ledger.close();
+        layout = null;
         pair = null;
         warning = null;
         edits = 0;
@@ -79,7 +89,7 @@ final class CampusPairView {
     boolean pick(double x, double y) {
         if (x < 0 || y < 0 || x >= CampusCamera.WIDTH || y >= CampusCamera.HEIGHT) return false;
         if (list) {
-            if (sector >= 0 || y < 32) return false;
+            if (ledger.detail() || sector >= 0 || y < 32) return false;
             int row = (int) (y - 32) / 13;
             int current = -1;
             do {
@@ -149,6 +159,8 @@ final class CampusPairView {
         if (next == null) return false;
         focus = focus == pair.anchor ? next.anchor : next.other();
         pair = next;
+        this.layout = layout;
+        if (list) ledger.show(pair, layout);
         edits = undo ? edits - 1 : Math.min(edits + 1, 32);
         warning = null;
         section = null;
@@ -229,7 +241,7 @@ final class CampusPairView {
                 96,
                 () -> name(item.get()),
                 () -> true,
-                () -> open() && focus == item.get(),
+                () -> open() && !list && focus == item.get(),
                 () -> focus(item.get()));
         }
         button(
@@ -243,7 +255,9 @@ final class CampusPairView {
             () -> {
                 sector = -1;
                 edits = 0;
-                return pair.next() && focus(pair.other());
+                if (!pair.next()) return false;
+                if (list) ledger.show(pair, layout);
+                return focus(pair.other());
             });
         button(
             panel,
@@ -251,7 +265,7 @@ final class CampusPairView {
             81,
             96,
             () -> label(list ? "cutAll" : walls == Walls.OPEN ? "cutOne" : walls == Walls.ONE ? "cutClose" : "cutBoth"),
-            () -> list ? sector >= 0 : eye == null,
+            () -> list ? sector >= 0 && !ledger.bounds : eye == null,
             () -> false,
             () -> {
                 if (list) {
@@ -263,22 +277,36 @@ final class CampusPairView {
                 renderer = null;
                 return true;
             });
-        button(panel, 206, 100, 96, () -> label(eye == null ? "eyeLevel" : "cutPair"), () -> !list, () -> false, () -> {
-            eye = eye == null ? viewpoint() : null;
-            return true;
-        });
+        button(
+            panel,
+            206,
+            100,
+            96,
+            () -> list ? I18n.format("gtie.deck.quote") : label(eye == null ? "eyeLevel" : "cutPair"),
+            () -> !list || ledger.ready(false),
+            () -> list && !ledger.ready(true),
+            () -> {
+                if (list) return ledger.request(false);
+                eye = eye == null ? viewpoint() : null;
+                return true;
+            });
         button(
             panel,
             206,
             119,
             96,
-            () -> I18n.format(
-                CampusAvenue.entrance(focus)
-                    .pinned() ? "gtie.district.atDoor" : "gtie.district.noEntry"),
-            () -> !list && CampusAvenue.entrance(focus)
+            () -> list ? label(ledger.bounds ? "cutList" : "pairSurvey")
+                : I18n.format(
+                    CampusAvenue.entrance(focus)
+                        .pinned() ? "gtie.district.atDoor" : "gtie.district.noEntry"),
+            () -> list || CampusAvenue.entrance(focus)
                 .pinned(),
             () -> false,
             () -> {
+                if (list) {
+                    ledger.bounds = !ledger.bounds;
+                    return true;
+                }
                 heading = CampusPair.inward(focus);
                 eye = new CampusInterior();
                 return true;
@@ -286,8 +314,20 @@ final class CampusPairView {
         button(panel, 206, 138, 96, () -> label(list ? "cutBack" : "cutList"), () -> true, () -> false, () -> {
             warning = null;
             list = !list;
+            if (list) ledger.show(pair, layout);
+            else ledger.close();
             return true;
         });
+        button(
+            panel,
+            206,
+            156,
+            96,
+            () -> label("pairGuide"),
+            () -> !ledger.bounds && ledger.ready(true),
+            () -> true,
+            () -> ledger.request(true),
+            () -> list);
         button(panel, 206, 174, 96, () -> label("cutSelect"), () -> true, () -> false, choose);
         button(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::close);
         for (int delta : new int[] { -1, 1 }) button(
@@ -296,7 +336,8 @@ final class CampusPairView {
             193,
             24,
             () -> delta < 0 ? "<" : ">",
-            () -> true,
+            () -> !list || !ledger.bounds && pair.schedule()
+                .hasLedges(),
             () -> false,
             () -> turn(delta));
     }
@@ -312,8 +353,11 @@ final class CampusPairView {
     }
 
     void draw(CampusPlan plan) {
-        if (list) schedule(plan);
-        else if (eye != null) eye.draw(focus);
+        if (list) {
+            if (!ledger.detail()) schedule(plan);
+            ledger.draw(sector);
+            return;
+        } else if (eye != null) eye.draw(focus);
         else {
             if (section == null) {
                 section = new CampusSection(pair.anchor, pair.other(), focus, walls);
@@ -335,18 +379,17 @@ final class CampusPairView {
             2,
             160,
             Scada.TEXT);
-        String info = list ? label("cutEstimate")
-            : label("fitting" + focus.bay.interior(focus.slot).code) + "   "
-                + focus.width
-                + "×"
-                + focus.depth
-                + "   "
-                + label(DIRECTIONS[heading]);
+        String info = label("fitting" + focus.bay.interior(focus.slot).code) + "   "
+            + focus.width
+            + "×"
+            + focus.depth
+            + "   "
+            + label(DIRECTIONS[heading]);
         if (warning != null) {
             GuiDraw.drawRect(1, 1, 194, 12, Scada.CANVAS);
             Scada.text(Scada.fit(label(warning), 188), 4, 3, Scada.BLOCKED);
         }
-        if (!cutaway()) Scada.text(Scada.fit(info, 138), 55, 180, list ? Scada.WARN : Scada.INCOMING);
+        if (!cutaway()) Scada.text(Scada.fit(info, 138), 55, 180, Scada.INCOMING);
         else {
             GuiDraw.drawRect(1, 140, Scada.width(info) + 6, 12, Scada.CANVAS);
             Scada.text(info, 4, 142, Scada.INCOMING);

@@ -345,6 +345,155 @@ public final class CampusFacadeTest {
         assertNull(CampusFacade.select(f.plan, shortPage, choice).frame);
     }
 
+    private static CampusTrimPair pair(Map<Pos, Cell> changes) {
+        CampusPlan start = CampusPlan.start(new Pos(0, 8, 80, 8));
+        CampusFloors base = CampusFloors.EMPTY.edit(0, "Works", 80, 7)
+            .style(3, CampusStyle.ATRIUM);
+        Bay bay = CampusRooms.layout(base, 13)
+            .trim(1, 6, false).bay.trim(0, 1, false).bay;
+        CampusFloors floors = base.patch(13, bay);
+        CampusLayout.Part a = bay.part(floors, 1, false), b = bay.part(floors, 0, false);
+        CampusTrimPair.Bounds bounds = new CampusTrimPair.Bounds(
+            new CampusTrimPair.Bounds(start, a),
+            new CampusTrimPair.Bounds(start, b));
+        assertTrue(bounds.fits());
+        assertEquals(-36, bounds.x);
+        assertEquals(4, bounds.south);
+        Survey page = Survey.capture(
+            new Pos(0, bounds.x, 80, bounds.z),
+            new Pos(0, bounds.east, 82, bounds.south),
+            p -> changes.getOrDefault(p, p.y == 80 ? Cell.EARTH : Cell.AIR));
+        NBTTagCompound data = new NBTTagCompound();
+        assertTrue(start.store(data, start.attach(page, "Works", floors)));
+        return CampusTrimPair
+            .select(CampusPlan.read(data, null), page, CampusTrimPair.choice(a), CampusTrimPair.choice(b));
+    }
+
+    @Test
+    public void oneLampIsCreditedOnceAcrossBothLedgesAndThreeSectors() {
+        Map<Pos, Cell> changes = new HashMap<>();
+        CampusTrimPair empty = pair(changes);
+        assertEquals(48, empty.total);
+        assertEquals(7, empty.lamps);
+        Pos installed = empty.first.points.stream()
+            .filter(p -> p.target == Cell.GLOW)
+            .findFirst()
+            .get().pos;
+        changes.put(installed, Cell.GLOW);
+        CampusTrimPair live = pair(changes);
+        java.util.Set<Pos> reads = new java.util.HashSet<>();
+        Bill quote = live.review(SiteReservations.EMPTY, p -> {
+            assertTrue(reads.add(p));
+            return live.first.snapshot(p);
+        });
+        assertTrue(reads.size() <= 1024);
+        assertEquals(Issue.CLEAR, quote.issue);
+        assertEquals(1, quote.done);
+        assertEquals(47, quote.missing.size());
+        assertEquals(6, quote.lamps);
+        int[][] gaps = CampusPairLedger.missing(live, quote);
+        assertEquals(2, gaps[29][Finish.QUARTZ.code]);
+        assertEquals(23, gaps[30][Finish.QUARTZ.code]);
+        assertEquals(12, gaps[30][Finish.BRICK.code]);
+        assertEquals(4, gaps[39][Finish.BRICK.code]);
+        assertEquals(31, gaps[0][4]);
+        assertEquals(16, gaps[0][5]);
+        for (int j = 0; j < 6; j++) assertEquals(gaps[0][j], gaps[29][j] + gaps[30][j] + gaps[39][j]);
+        Bill lamps = CampusTrim.visible(quote, CampusTrim.Pass.LIGHTS, live.lamps, live.total);
+        assertEquals(1, lamps.done);
+        assertEquals(6, lamps.missing.size());
+        assertEquals(41, CampusTrim.visible(quote, CampusTrim.Pass.BLOCKS, live.lamps, live.total).missing.size());
+        for (Point point : quote.missing) assertNull(changes.put(point.pos, point.target));
+        CampusTrimPair complete = pair(changes);
+        assertEquals(48, complete.snapshot().done);
+        assertTrue(complete.snapshot().missing.isEmpty());
+    }
+
+    @Test
+    public void secondDoorAndReservationInvalidateTheEntirePair() {
+        Map<Pos, Cell> world = new HashMap<>();
+        Point point = pair(world).first.points.get(0);
+        world.put(point.pos, point.target);
+        CampusTrimPair original = pair(world);
+        Pos door = new Pos(0, -20, 82, 3);
+        for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.CABLE, Cell.ACTIVE, Cell.BLOCK }) {
+            world.put(door, cell);
+            CampusTrimPair blocked = pair(world);
+            Bill quote = blocked.review(SiteReservations.EMPTY, blocked.first::snapshot);
+            assertEquals(cell == Cell.BLOCK ? Issue.HEIGHT : Issue.LOCK, quote.issue);
+            assertEquals(0, quote.done + quote.missing.size());
+            assertNull(CampusPairLedger.missing(blocked, quote));
+            assertEquals(Issue.RESCAN, original.review(SiteReservations.EMPTY, blocked.first::snapshot).issue);
+            assertEquals(0, original.inspect(null, blocked.first::snapshot).done);
+        }
+        Survey page = original.first.page;
+        SiteReservations sites = SiteReservations.EMPTY
+            .with(PlatformDraft.local(page, door.x - page.origin.x, 0, door.z - page.origin.z, 1, 1), false);
+        assertEquals(Issue.LOCK, original.review(sites, original.first::snapshot).issue);
+        assertNull(
+            CampusTrimPair.select(
+                original.first.plan,
+                Survey.capture(page.origin, door, p -> Cell.AIR),
+                original.first.choice,
+                original.second.choice));
+        assertNull(CampusTrimPair.select(original.first.plan, page, original.first.choice, original.first.choice));
+    }
+
+    @Test
+    public void largePairsOfferTwoIndividualScansWithoutExpandingTheServerBudget() {
+        CampusPlan start = CampusPlan.start(new Pos(0, -1, 80, -1));
+        CampusTrimPair.Bounds a = new CampusTrimPair.Bounds(
+            start,
+            new CampusLayout.Part(CampusLayout.Kind.HALL, 0, 0, 1, 2, 2, 14, 20, 80, 5));
+        CampusTrimPair.Bounds b = new CampusTrimPair.Bounds(
+            start,
+            new CampusLayout.Part(CampusLayout.Kind.HALL, 0, 0, 2, 17, 2, 14, 20, 80, 5));
+        assertTrue(a.fits() && b.fits());
+        CampusTrimPair.Bounds both = new CampusTrimPair.Bounds(a, b);
+        assertEquals(31, both.east - both.x + 1);
+        assertTrue(both.reads > 1024);
+        assertFalse(both.fits());
+        CampusTrimPair.Bounds far = new CampusTrimPair.Bounds(
+            start,
+            new CampusLayout.Part(CampusLayout.Kind.HALL, 1, 0, 3, 60, 2, 6, 6, 80, 5));
+        assertTrue(far.fits());
+        assertFalse(new CampusTrimPair.Bounds(a, far).fits());
+    }
+
+    @Test
+    public void pairWireBindsBothWholeCoursesAndRejectsPartialOrReorderedGuides() {
+        Choice a = new Choice(268, 2, CampusTrim.ALL, Finish.BRICK, Section.TRIM);
+        Choice b = new Choice(269, 1, CampusTrim.ALL, Finish.QUARTZ, Section.TRIM);
+        Request quote = new Request(7, 1, null, null, a, b, false);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        quote.write(data);
+        assertEquals(20, data.readableBytes());
+        Request decoded = CampusDeckSync.decode(10, data);
+        assertFalse(decoded.project);
+        assertTrue(quote.matches(decoded));
+        new Request(7, 2, null, null, a, b, true).write(data);
+        Request guide = CampusDeckSync.decode(11, data);
+        assertTrue(guide.project);
+        assertTrue(guide.matches(decoded));
+        assertFalse(guide.matches(new Request(8, 1, null, null, a, b, false)));
+        assertFalse(guide.matches(new Request(7, 1, null, null, b, a, false)));
+        assertFalse(guide.matches(new Request(7, 1, null, null, a, false)));
+        assertFalse(new Request(7, 1, null, null, a, true).matches(quote));
+        for (Choice invalid : new Choice[] { a, new Choice(12, 2, 4, Finish.BRICK, Section.TRIM),
+            new Choice(269, 1, 1, Finish.BRICK, Section.TRIM), new Choice(269, 1, 4, Finish.QUARTZ, Section.FRONT) }) {
+            data.clear();
+            new Request(7, 1, null, null, a, invalid, true).write(data);
+            assertNull(CampusDeckSync.decode(11, data));
+        }
+        data.clear();
+        quote.write(data);
+        assertNull(CampusDeckSync.decode(7, data));
+        data.writeByte(0);
+        assertNull(CampusDeckSync.decode(10, data));
+        data.writerIndex(19);
+        assertNull(CampusDeckSync.decode(11, data));
+    }
+
     @Test
     public void ledgeWireBindsSideAndNinthBayBitWithoutIncreasingPacketSize() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());

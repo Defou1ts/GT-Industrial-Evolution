@@ -53,7 +53,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final Deque<Undo> undo = new ArrayDeque<>();
     private final CampusTrimView trim;
     private final CampusCopyView copies = new CampusCopyView();
-    private final CampusPairView pair = new CampusPairView();
+    private final CampusPairView pair;
     private final DistrictView styles = new DistrictView();
     private Runnable afterWiringCheck;
     private CampusCamera camera;
@@ -68,15 +68,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     CampusModelView(CampusView map, Survey page, PlatformSync platform, CampusSync sync, CampusFloorView floors,
         CampusDeckSync guide, BooleanSupplier canLeave) {
-        trim = new CampusTrimView(
-            guide,
-            page,
-            this::open,
-            () -> sync.ready() && camera.layout.plan == sync.plan()
-                && sync.plan().revision > 0
-                && !changed()
-                && !floors.changed(),
-            canLeave);
+        BooleanSupplier saved = () -> sync.ready() && camera.layout.plan == sync.plan()
+            && sync.plan().revision > 0
+            && !changed()
+            && !floors.changed();
+        pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave));
+        trim = new CampusTrimView(guide, page, this::open, saved, canLeave);
         this.map = map;
         this.page = page;
         this.platform = platform;
