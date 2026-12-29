@@ -23,7 +23,7 @@ import com.gtie.forge.GalleryScene.Box;
 final class DistrictTapScene {
 
     final List<Box> boxes = new ArrayList<>();
-    private final int w, d, lamp;
+    private final int w, d, lamp, cut;
     private final double top;
     final int inward, doorX, doorZ;
     final boolean alongX;
@@ -41,9 +41,19 @@ final class DistrictTapScene {
     }
 
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings) {
+        this(room, linked, fittings, -1);
+    }
+
+    // A nonnegative mask opens the roof and optionally the two walls nearest the section camera.
+    DistrictTapScene(Part room, int mask) {
+        this(room, null, room.bay.interior(room.slot), mask);
+    }
+
+    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask) {
+        cut = mask;
         w = room.width;
         d = room.depth;
-        top = Math.min(6, room.height);
+        top = Math.min(cut < 0 ? 6 : 4, room.height);
         lamp = CampusRenderer.light(room);
         int wall = CampusRenderer.color(room);
         Room door = CampusAvenue.entrance(room);
@@ -56,10 +66,14 @@ final class DistrictTapScene {
         doorX = alongX ? face == CampusWalk.WEST ? 0 : w - 1 : opening - 1;
         doorZ = alongX ? opening - 1 : face == CampusWalk.NORTH ? 0 : d - 1;
         box(STEEL, 0, 0, w, d, -.2, 0);
-        box(DARK, 0, 0, w, d, top, top + .12);
+        if (cut < 0) box(DARK, 0, 0, w, d, top, top + .12);
+        else {
+            box(DARK, 0, 0, w, d, -.55, -.2);
+            if (inward >= 0) box(GOLD, doorX, doorZ, alongX ? 1 : 2, alongX ? 2 : 1, .02, .07);
+        }
         for (int i = 0; i < w; i++) {
             box(DARK, i, 0, .035, d, 0, .01);
-            if (i % 3 == 1) {
+            if (cut < 0 && i % 3 == 1) {
                 box(STEEL, i, 0, .5, d, top - .18, top);
                 box(LIGHT, i + .1, .3, .3, d - .6, top - .20, top - .18);
             }
@@ -74,6 +88,25 @@ final class DistrictTapScene {
                 double x = across ? i : side == CampusWalk.WEST ? 0 : w - .14;
                 double z = across ? (side == CampusWalk.NORTH ? 0 : d - .14) : i;
                 double dx = across ? 1 : .14, dz = across ? .14 : 1;
+                if (cut >= 0) {
+                    if ((cut & (1 << side)) != 0) {
+                        if (!entry) box(wall, x, z, dx, dz, 0, .23);
+                        else box(GOLD, x, z, dx, dz, .07, .14);
+                        continue;
+                    }
+                    box(lamp, x, z, dx, dz, top, top + .10);
+                    if (entry) {
+                        double end = i == opening ? .88 : 0;
+                        box(
+                            GOLD,
+                            x + (across ? end : 0),
+                            z + (across ? 0 : end),
+                            across ? .12 : dx,
+                            across ? dz : .12,
+                            0,
+                            2.2);
+                    }
+                }
                 box(rib ? DARK : wall, x, z, dx, dz, entry ? 2.2 : 0, top);
                 box(entry ? GOLD : lamp, x - .04, z - .04, dx + .08, dz + .08, 2.2, 2.32);
                 if (entry) continue;
@@ -228,6 +261,7 @@ final class DistrictTapScene {
     }
 
     private void wall(int side, int color, double u, double length, double low, double high, double depth) {
+        if (cut >= 0 && (cut & (1 << side)) != 0) return;
         if (side % 2 == 0) box(color, u, side == CampusWalk.NORTH ? 0 : d - depth, length, depth, low, high);
         else box(color, side == CampusWalk.WEST ? 0 : w - depth, u, depth, length, low, high);
     }

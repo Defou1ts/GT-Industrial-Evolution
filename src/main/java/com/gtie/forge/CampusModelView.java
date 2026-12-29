@@ -39,6 +39,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusRenderer renderer = new CampusRenderer();
     private final Deque<CampusFloors> undo = new ArrayDeque<>();
     private final CampusTrimView trim;
+    private final CampusPairView pair = new CampusPairView();
     private final DistrictView styles = new DistrictView();
     private Runnable afterWiringCheck;
     private CampusCamera camera;
@@ -87,6 +88,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     String title() {
+        if (pair.open()) return label("cutPair");
         if (trim.open()) return I18n.format("gtie.facade.trim");
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
         if (gallery.active()) return gallery.title();
@@ -304,6 +306,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     void close() {
+        pair.close();
         interior = null;
         afterWiringCheck = null;
         trim.close();
@@ -632,7 +635,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier show, BooleanSupplier primary) {
-        BooleanSupplier visible = () -> !trim.open() && !styles.open() && show.getAsBoolean();
+        BooleanSupplier visible = () -> !pair.open() && !trim.open() && !styles.open() && show.getAsBoolean();
         panel.child(
             // ModularUI may draw these buttons once more after the camera was closed.
             Scada
@@ -675,6 +678,13 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private void finishControls(ModularPanel panel) {
+        pair.attach(panel, () -> {
+            interior = pair.viewpoint();
+            camera.select(pair.selected());
+            camera.project();
+            warning = null;
+            return pair.close();
+        });
         trim.attach(panel, result -> arranging && inBay() && sync.ready() && applyRoom(result, true));
         BooleanSupplier showTrim = () -> {
             pressed = false;
@@ -734,13 +744,26 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         finishes(panel, 54, () -> label(detail().glass() ? "glazed" : "windows") + " >", Action.GLASS);
         finishes(panel, 74, () -> label("light" + detail().light()) + " >", Action.LIGHT);
         finishes(panel, 94, () -> label(detail().planted() ? "plants" : "plain") + " >", Action.PLANTS);
-        control(panel, 206, 114, 96, () -> label(camera.facade ? "insideView" : "facade"), () -> true, () -> {
-            interior = null;
-            camera.facade = !camera.facade;
-            if (camera.facade) showEntrance();
-            warning = null;
-            return true;
-        }, this::decorating);
+        control(
+            panel,
+            206,
+            114,
+            96,
+            () -> label(inspecting() ? "cutPair" : camera.facade ? "insideView" : "facade"),
+            () -> true,
+            () -> {
+                if (inspecting()) {
+                    pressed = false;
+                    warning = pair.show(camera, interior) ? null : "single";
+                    return true;
+                }
+                interior = null;
+                camera.facade = !camera.facade;
+                if (camera.facade) showEntrance();
+                warning = null;
+                return true;
+            },
+            this::decorating);
         control(
             panel,
             206,
@@ -1304,7 +1327,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 return styles.showCampus(camera);
             },
             () -> !arranging && !editing);
-        BooleanSupplier finishVisible = () -> open() && !trim.open() && !styles.open() && !gallery.usesActionSlot();
+        BooleanSupplier finishVisible = () -> open() && !pair.open()
+            && !trim.open()
+            && !styles.open()
+            && !gallery.usesActionSlot();
         panel.child(
             Scada
                 .button(
@@ -1344,6 +1370,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     @Override
     public Result onMousePressed(int button) {
         if (!open() || button != 0) return Result.IGNORE;
+        if (pair.open()) return pair.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (trim.open()) return Result.IGNORE;
         if (styles.open()) return styles.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (gallery.active()) return gallery.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
@@ -1444,6 +1471,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
+        if (pair.open()) {
+            pair.draw(camera.layout.plan);
+            return;
+        }
         if (trim.open()) {
             trim.draw();
             return;

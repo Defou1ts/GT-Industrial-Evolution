@@ -1,0 +1,118 @@
+package com.gtie.forge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.PlatformDraft.Finish;
+
+/** A read-only pair of actual rooms on one floor. No synthetic neighbours for omitted areas. */
+final class CampusPair {
+
+    final Part anchor;
+    final List<Part> neighbours = new ArrayList<>(7);
+    private int index;
+    private Schedule schedule;
+
+    CampusPair(CampusLayout layout, Part anchor) {
+        this.anchor = anchor;
+        Part[] nearest = new Part[4];
+        for (Part p : layout.parts) {
+            if (p == anchor || p.bay == null
+                || !p.room()
+                || p.level != anchor.level
+                || p.y != anchor.y
+                || p.height < 3
+                || p.meets(anchor.x, anchor.z, anchor.width, anchor.depth)) continue;
+            if (p.bay.id == anchor.bay.id) {
+                neighbours.add(p);
+                continue;
+            }
+            // One facing room per direction across the street, within twelve blocks of the wall.
+            int dx = Math.max(p.x - anchor.x - anchor.width, anchor.x - p.x - p.width);
+            int dz = Math.max(p.z - anchor.z - anchor.depth, anchor.z - p.z - p.depth);
+            if (dx >= 0 && dz >= 0 || Math.max(dx, dz) > 12) continue;
+            int side = dx >= 0 ? (p.x > anchor.x ? CampusWalk.EAST : CampusWalk.WEST)
+                : (p.z > anchor.z ? CampusWalk.SOUTH : CampusWalk.NORTH);
+            if (nearest[side] == null || distance(p) < distance(nearest[side])) nearest[side] = p;
+        }
+        neighbours.sort((a, b) -> Integer.compare(distance(a), distance(b)));
+        for (Part p : nearest) if (p != null) neighbours.add(p);
+    }
+
+    static int inward(Part p) {
+        CampusRooms.Room door = CampusAvenue.entrance(p);
+        if (!door.pinned() || door.alongX()) return (p.bay.q & 1) == 0 ? CampusWalk.WEST : CampusWalk.EAST;
+        return p.bay.q < 2 ? CampusWalk.NORTH : CampusWalk.SOUTH;
+    }
+
+    private int distance(Part p) {
+        int dx = p.centerX() - anchor.centerX(), dz = p.centerZ() - anchor.centerZ();
+        return dx * dx + dz * dz;
+    }
+
+    int index() {
+        return index;
+    }
+
+    Part other() {
+        return neighbours.isEmpty() ? null : neighbours.get(index);
+    }
+
+    boolean next() {
+        if (neighbours.size() < 2) return false;
+        index = (index + 1) % neighbours.size();
+        schedule = null;
+        return true;
+    }
+
+    Schedule schedule() {
+        if (schedule == null && other() != null) schedule = new Schedule(anchor, other());
+        return schedule;
+    }
+
+    /** Design quantities only. Each room owns its inset independently, including on the sector boundary. */
+    static final class Schedule {
+
+        final Finish first, second;
+        final int[][] quantities = new int[CampusPlan.COUNT][3];
+        final int[][][] byRoom = new int[2][CampusPlan.COUNT][3];
+        final int[] total = new int[3];
+        final int[] rooms = new int[2];
+
+        private Schedule(Part a, Part b) {
+            CampusTrim left = new CampusTrim(a), right = new CampusTrim(b);
+            first = left.material;
+            second = first == right.material ? null : right.material;
+            add(left, 0);
+            add(right, 1);
+        }
+
+        int step(int sector, int delta) {
+            // One extra position displays the combined sheet.
+            do {
+                sector = Math.floorMod(sector + 1 + delta, CampusPlan.COUNT + 1) - 1;
+            } while (sector >= 0 && empty(sector));
+            return sector;
+        }
+
+        private boolean empty(int sector) {
+            int[] counts = quantities[sector];
+            return counts[0] + counts[1] + counts[2] == 0;
+        }
+
+        private void add(CampusTrim trim, int room) {
+            Part p = trim.room;
+            rooms[room] = trim.count[CampusTrim.ALL];
+            if (rooms[room] == 0) return;
+            for (int z = 1; z < p.depth - 1; z++) for (int x = 1; x < p.width - 1; x++) {
+                if (trim.side(x, z) < 0) continue;
+                int sector = (p.z + z) / 16 * 9 + (p.x + x) / 16;
+                int item = trim.lamp(x, z) ? 2 : trim.material == first ? 0 : 1;
+                byRoom[room][sector][item]++;
+                quantities[sector][item]++;
+                total[item]++;
+            }
+        }
+    }
+}

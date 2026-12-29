@@ -23,6 +23,10 @@ final class CampusInterior {
         return true;
     }
 
+    int offset() {
+        return offset;
+    }
+
     boolean standard() {
         return standard;
     }

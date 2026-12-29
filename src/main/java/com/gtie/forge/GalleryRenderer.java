@@ -33,7 +33,14 @@ final class GalleryRenderer {
     private int dir = -1;
     private int[] pixels;
     private ServiceScene service;
+    private CampusSection section;
     private int generation = -1;
+
+    GalleryRenderer(CampusSection section) {
+        this.section = section;
+        boxes = java.util.Collections.emptyList();
+        horizon = focal = 0;
+    }
 
     GalleryRenderer(CampusWalk walk) {
         boxes = new GalleryScene(walk).boxes;
@@ -115,6 +122,10 @@ final class GalleryRenderer {
         x = cx;
         z = cz;
         dir = facing;
+        if (section != null) {
+            section.paint(buffer, depth, facing);
+            return;
+        }
         pixels = buffer;
         Arrays.fill(depth, Float.POSITIVE_INFINITY);
         for (int row = 0; row < H; row++) {
