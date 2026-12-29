@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Copy a room to another parcel on the same floor](docs/demo-ru.md#копия-на-другом-участке). Check the new entrance and neighbors, try local fittings from the doorway and undo the addition in one step. Keep a backup before saving custom footprints or pins on an older world.
 - [Choose where to copy a room](docs/demo-ru.md#место-копии) inside its parcel. Compare positions and approaches, turn the copy, inspect both rooms in section or look in from the new door. Add it in one undo step or return without changing the draft.
 - [Move either room in a cutaway](docs/demo-ru.md#перенос-комнаты) and undo in place. Generated rooms keep their automatic entrances and fittings during reshaping. Restore one original footprint without resetting the other room or its finishes. Back up before saving changed shapes. Older builds reject them.
 - [Pin one entrance or both](docs/demo-ru.md#закрепление-входов) without losing the other room’s automatic door, fittings or ledge. Slide a pinned doorway one block along the facade and undo each move. Back up before saving pins on generated parcels. Older builds reject this combination.
