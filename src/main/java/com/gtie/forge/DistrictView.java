@@ -29,7 +29,10 @@ final class DistrictView {
     private enum Sheet {
         PLANS,
         PAVING,
-        GALLERY
+        GALLERY,
+        WIRING,
+        X_FIRST,
+        Z_FIRST
     }
 
     private Sheet sheet = Sheet.PLANS;
@@ -200,8 +203,8 @@ final class DistrictView {
                 .size(96, 15)
                 .setEnabledIf(w -> campus()));
         panel.child(Scada.button(this::nextSheet, () -> open() && comparing, () -> false, () -> {
-            sheet = sheet == Sheet.PLANS ? Sheet.PAVING
-                : sheet == Sheet.PAVING && campus() ? Sheet.GALLERY : Sheet.PLANS;
+            Sheet[] pages = Sheet.values();
+            sheet = sheet == Sheet.PAVING && !campus() ? Sheet.PLANS : pages[(sheet.ordinal() + 1) % pages.length];
             return true;
         })
             .pos(136, 173)
@@ -294,6 +297,9 @@ final class DistrictView {
     private String nextSheet() {
         if (sheet == Sheet.PLANS) return label("paving");
         if (sheet == Sheet.PAVING && campus()) return I18n.format("gtie.model.walk");
+        if (sheet == Sheet.GALLERY) return label("trays");
+        if (sheet == Sheet.WIRING) return "X > Z";
+        if (sheet == Sheet.X_FIRST) return "Z > X";
         return label("shapes");
     }
 
@@ -317,6 +323,81 @@ final class DistrictView {
                 number(right, y + 45, CampusPlan.label(walk.sector), walk.stop < 0 ? Scada.MUTED : Scada.BLOCKED);
             }
         }
+    }
+
+    private void drawWiring() {
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
+        Scada.text(label("trays"), 3, 4, Scada.TEXT);
+        Scada.text(label("served"), 3, 18, Scada.MUTED);
+        Scada.text(label("longest"), 3, 32, Scada.MUTED);
+        for (int i = 0; i < columns.length; i++) {
+            DistrictScene scene = columns[i];
+            DistrictWiring w = scene.wiring(false);
+            int right = 116 + 38 * i, color = scene == preview ? Scada.ACTION : Scada.TEXT;
+            GuiDraw.drawRect(right - 33, 0, 34, 2, color);
+            number(right, 4, scene.style.symbol, color);
+            number(right, 18, w.outlets.cardinality() + "/" + scene.count, w.isolated.isEmpty() ? color : Scada.WARN);
+            number(right, 32, w.longest == 0 ? "—" : w.longest + " m", Scada.MUTED);
+        }
+        for (int row = 0; row < 2; row++) {
+            int y = 51 + row * 52;
+            GuiDraw.drawRect(3, y - 6, 190, 1, Scada.RULE);
+            Scada.text(row == 0 ? "X > Z" : "Z > X", 3, y, Scada.TEXT);
+            Scada.text(label("obstacles"), 3, y + 15, Scada.BLOCKED);
+            Scada.text(label("unseen"), 3, y + 30, Scada.WARN);
+            for (int i = 0; i < columns.length; i++) {
+                DistrictScene scene = columns[i];
+                DistrictWiring w = scene.wiring(row != 0);
+                int right = 116 + 38 * i, color = scene == preview ? Scada.ACTION : Scada.TEXT;
+                boolean routed = !w.path.isEmpty();
+                number(right, y, routed ? w.path.cardinality() + " m" : "—", color);
+                number(
+                    right,
+                    y + 15,
+                    routed ? Integer.toString(w.blocked.cardinality()) : "—",
+                    w.blocked.isEmpty() ? Scada.MUTED : Scada.BLOCKED);
+                number(right, y + 30, routed ? Integer.toString(w.unseen.cardinality()) : "—", Scada.WARN);
+            }
+        }
+    }
+
+    private static void dots(java.util.BitSet cells, int color) {
+        for (int i = cells.nextSetBit(0); i >= 0; i = cells.nextSetBit(i + 1)) {
+            GuiDraw.drawRect(1 + i % DistrictWiring.SIDE, 4 + i / DistrictWiring.SIDE, 3, 3, color);
+        }
+    }
+
+    private void drawTrays(boolean zFirst) {
+        DistrictWiring wire = preview.wiring(zFirst);
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
+        GuiDraw.drawRect(2, 5, 144, 144, Scada.CANVAS);
+        for (Part p : preview.parts) {
+            if (p.room() && p.bay != null) GuiDraw.drawRect(2 + p.x, 5 + p.z, p.width, p.depth, Scada.RULE);
+        }
+        for (int n = 48; n < 144; n += 48) {
+            GuiDraw.drawRect(2 + n, 5, 1, 144, Scada.SURFACE);
+            GuiDraw.drawRect(2, 5 + n, 144, 1, Scada.SURFACE);
+        }
+        for (DistrictWiring.Stroke s : wire.strokes)
+            GuiDraw.drawRect(2 + s.x, 5 + s.z, s.width, s.depth, Scada.INCOMING);
+        dots(wire.outlets, Scada.ACTION);
+        dots(wire.sources, Scada.TEXT);
+        dots(wire.isolated, Scada.BLOCKED);
+        for (int i = wire.conflicts.nextSetBit(0); i >= 0; i = wire.conflicts.nextSetBit(i + 1)) {
+            int x = 2 + i % 9 * 16, z = 5 + i / 9 * 16;
+            GuiDraw.drawRect(x, z, 16, 1, Scada.BLOCKED);
+            GuiDraw.drawRect(x, z, 1, 16, Scada.BLOCKED);
+            GuiDraw.drawRect(x, z + 15, 16, 1, Scada.BLOCKED);
+            GuiDraw.drawRect(x + 15, z, 1, 16, Scada.BLOCKED);
+        }
+        number(193, 6, preview.style.symbol, Scada.ACTION);
+        number(193, 21, zFirst ? "Z > X" : "X > Z", Scada.TEXT);
+        number(193, 36, wire.path.isEmpty() ? "—" : wire.path.cardinality() + " m", Scada.INCOMING);
+        number(193, 61, label("shaft"), Scada.TEXT);
+        number(193, 76, label("tap"), Scada.ACTION);
+        number(193, 91, label("conflict"), Scada.BLOCKED);
+        number(193, 117, label("unseenShort"), Scada.WARN);
+        number(193, 132, wire.path.isEmpty() ? "—" : Integer.toString(wire.unseen.cardinality()), Scada.WARN);
     }
 
     private void drawPaving() {
@@ -420,7 +501,9 @@ final class DistrictView {
     }
 
     void draw(CampusRenderer renderer, int x, int y) {
-        if (comparing && sheet == Sheet.GALLERY) drawGallery();
+        if (comparing && sheet == Sheet.WIRING) drawWiring();
+        else if (comparing && (sheet == Sheet.X_FIRST || sheet == Sheet.Z_FIRST)) drawTrays(sheet == Sheet.Z_FIRST);
+        else if (comparing && sheet == Sheet.GALLERY) drawGallery();
         else if (comparing && sheet == Sheet.PAVING) drawPaving();
         else if (comparing) chart();
         else if (campus()) {
@@ -446,6 +529,11 @@ final class DistrictView {
         } else {
             Scada.text(label("rooms") + "  " + original.count + " > " + preview.count, 202, 119, Scada.TEXT);
             Scada.text(label("area") + "  " + original.area + " > " + preview.area, 202, 133, Scada.INCOMING);
+        }
+        if (comparing && (sheet == Sheet.WIRING || sheet == Sheet.X_FIRST || sheet == Sheet.Z_FIRST)) {
+            int shelf = preview.wiring(false).y;
+            Scada.text(shelf < 0 ? label("noShelf") : "Y " + shelf + "  " + label("traysOnly"), 1, 159, Scada.WARN);
+            return;
         }
         Scada.text(
             "Y " + (campus() && eyes && !comparing ? site.elevation(stop) : preview.layout.floors.get(preview.level).y)

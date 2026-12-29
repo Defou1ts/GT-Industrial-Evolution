@@ -275,6 +275,71 @@ public final class DistrictTest {
     }
 
     @Test
+    public void wiringCountsSharedShelvesOnceAndKeepsTheSameFourShafts() {
+        CampusLayout source = layout(D);
+        byte[] before = source.floors.encode();
+        Set<Integer> choices = new HashSet<>();
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusLayout draft = new CampusLayout(source, 4, 0, style);
+            DistrictScene scene = new DistrictScene(draft, 4, 0);
+            DistrictScene full = new DistrictScene(source.expand(draft.floors), 4, 0);
+            for (boolean zFirst : new boolean[] { false, true }) {
+                DistrictWiring wire = scene.wiring(zFirst);
+                assertSame(wire, scene.wiring(zFirst));
+                assertEquals(full.wiring(zFirst).path, wire.path);
+                assertEquals(4, wire.sources.cardinality());
+                assertEquals(64, wire.y);
+                assertEquals(wire.unseen, wire.path);
+                assertEquals(scene.count, wire.outlets.cardinality());
+                assertTrue(wire.isolated.isEmpty());
+                assertTrue(wire.longest > 0);
+                java.util.BitSet expected = new java.util.BitSet();
+                int sum = 0;
+                for (Part part : scene.parts) if (part.room() && part.bay != null) {
+                    int x = part.centerX() < 72 ? 49 : 94, z = part.centerZ() < 72 ? 53 : 89;
+                    assertTrue(wire.sources.get(z * 144 + x));
+                    while (true) {
+                        expected.set(z * 144 + x);
+                        sum++;
+                        if (x == part.centerX() && z == part.centerZ()) break;
+                        if (x != part.centerX() && (!zFirst || z == part.centerZ()))
+                            x += Integer.signum(part.centerX() - x);
+                        else z += Integer.signum(part.centerZ() - z);
+                    }
+                }
+                assertEquals(expected, wire.path);
+                assertTrue(sum > expected.cardinality());
+                if (!zFirst) choices.add(expected.cardinality());
+            }
+        }
+        assertTrue(choices.size() >= 2);
+        assertArrayEquals(before, source.floors.encode());
+    }
+
+    @Test
+    public void wiringReportsBlockedTraysWithoutGuessingMissingShaftsOrCells() {
+        Pos source = new Pos(0, PLAN.west + 49, 64, PLAN.north + 53);
+        for (Cell value : new Cell[] { Cell.AIR, Cell.BLOCK, Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE }) {
+            Survey page = Survey.capture(source, source, pos -> value);
+            DistrictWiring wire = new DistrictScene(new CampusLayout(PLAN, D, page, SiteReservations.EMPTY), 4, 0)
+                .wiring(false);
+            if (value == Cell.AIR || value == Cell.BLOCK) {
+                assertEquals(wire.path.cardinality() - 1, wire.unseen.cardinality());
+                assertEquals(value == Cell.AIR ? 0 : 1, wire.blocked.cardinality());
+                assertEquals(value == Cell.BLOCK, wire.conflicts.get(30));
+            } else {
+                assertEquals(3, wire.sources.cardinality());
+                assertFalse(wire.isolated.isEmpty());
+                assertEquals(wire.unseen, wire.path);
+            }
+        }
+        CampusFloors low = CampusFloors.EMPTY.edit(0, "Low", 4, 5);
+        DistrictWiring absent = new DistrictScene(layout(low), 4, 0).wiring(false);
+        assertTrue(absent.path.isEmpty());
+        assertFalse(absent.isolated.isEmpty());
+    }
+
+    @Test
     public void threeE6WalksMatchFullGalleryAndDoNotHideBlockedOrLowPaths() {
         CampusFloors floors = CampusFloors.EMPTY.edit(0, "Ground", 70, 5)
             .edit(1, "Upper", 75, 5);

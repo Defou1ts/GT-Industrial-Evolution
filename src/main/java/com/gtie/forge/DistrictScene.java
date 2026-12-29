@@ -23,6 +23,13 @@ final class DistrictScene {
     private boolean detailed;
     private Footprint footprint;
     private WalkSummary[] walks;
+    private final DistrictWiring[] trays = new DistrictWiring[2];
+
+    DistrictWiring wiring(boolean zFirst) {
+        int slot = zFirst ? 1 : 0;
+        if (trays[slot] == null) trays[slot] = new DistrictWiring(this, zFirst);
+        return trays[slot];
+    }
 
     // Same two-wide E6 gallery as the editor. Keep only the readings once the player leaves this tab.
     static final class WalkSummary {
