@@ -289,8 +289,7 @@ final class JointMeView {
             96,
             () -> model("mePorts"),
             this::idle,
-            () -> open() && idle()
-                && host.ports(CampusMePin.cursor(joint, mv, line, line.focusEast, sector), sector < 0),
+            () -> open() && idle() && host.ports(joint, mv, line, sector),
             () -> open() && joint.returnPad >= 0 && (sector < 0 || !quoted()));
         host.viewButton(panel, 6, 193, 96, () -> model("floorAll"), () -> quoted() && sector >= 0, () -> {
             if (!quoted()) return false;

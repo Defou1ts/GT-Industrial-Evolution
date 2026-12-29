@@ -46,6 +46,56 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private CampusTrace traceHelp;
     private Pos port;
     private boolean inspecting;
+    private static final int COPPER = 0xfff0ab77;
+    private Route copper, glassRun;
+
+    // Keep positions only. Neither an old quote nor a route object can be used for a projection.
+    // Prefer the longest stretch at a single elevation in each crossed chunk over a short riser.
+    private static final class Route {
+
+        final Pos[] cells;
+        final Pos[] stops = new Pos[CampusPlan.COUNT];
+        final int[] order = new int[CampusPlan.COUNT];
+        int count, next;
+
+        Route(CampusPlan plan, CampusFeed branch) {
+            cells = branch.selected().cells.toArray(new Pos[0]);
+            int[] longest = new int[CampusPlan.COUNT];
+            int start = 0, last = -1;
+            for (int i = 0; i < cells.length; i++) {
+                Pos p = cells[i];
+                int sector = plan.sector(p.x, p.z);
+                if (sector < 0 || p.dimension != plan.dimension || p.y < 0 || p.y >= 256) {
+                    count = 0;
+                    return;
+                }
+                if (last != sector || cells[start].y != p.y) start = i;
+                last = sector;
+                if (stops[sector] == null) order[count++] = sector;
+                int length = i - start + 1;
+                if (length <= longest[sector]) continue;
+                longest[sector] = length;
+                stops[sector] = cells[start + length / 2];
+            }
+        }
+
+        void draw(CampusPlan plan, int selected, int y, boolean zoom, int color) {
+            for (Pos p : cells) {
+                int sector = plan.sector(p.x, p.z);
+                if (zoom) {
+                    if (sector != selected || p.y != y) continue;
+                    int left = GRID_X + (p.x & 15) * INSET, top = GRID_Y + (p.z & 15) * INSET;
+                    GuiDraw.drawRect(left + 1, top + 1, 7, 7, Scada.CANVAS);
+                    GuiDraw.drawRect(left + 2, top + 2, 5, 5, color);
+                } else {
+                    int left = GRID_X + sector % 9 * PITCH + (p.x & 15);
+                    int top = GRID_Y + sector / 9 * PITCH + (p.z & 15);
+                    GuiDraw.drawRect(left, top, 2, 2, color);
+                }
+            }
+        }
+    }
+
     private CampusJointPin card;
     private boolean retry, returning;
 
@@ -220,13 +270,32 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return hasDeck() && sync.lastMe != null && sync.passage != null;
     }
 
-    void inspect(CampusMePin target, boolean all) {
+    void inspect(CampusMePin target, boolean all, CampusFeed mv, CampusFeed line) {
+        copper = path(mv);
+        glassRun = path(line);
         sync.cursor = target;
         sync.cursorAll = all;
         card = null;
         inspecting = true;
         traceHelp = target.address.trace;
         focusPort(2);
+    }
+
+    private Route path(CampusFeed branch) {
+        if (branch == null || branch.selected().cells.size() > 256) return null;
+        Route route = new Route(sync.plan(), branch);
+        return route.count > 0 ? route : null;
+    }
+
+    private boolean wiring() {
+        return canReturn() && copper != null && glassRun != null;
+    }
+
+    private boolean jump(Route route) {
+        if (!wiring()) return false;
+        int sector = route.order[route.next];
+        route.next = (route.next + 1) % route.count;
+        return focus(route.stops[sector]);
     }
 
     private CampusMePin ports() {
@@ -238,7 +307,11 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private boolean focusPort(int row) {
         CampusMePin pin = ports();
         if (pin == null || !hasDeck()) return false;
-        port = pin.endpoint(sync.plan(), row);
+        return focus(pin.endpoint(sync.plan(), row));
+    }
+
+    private boolean focus(Pos point) {
+        port = point;
         locate(
             sync.plan()
                 .sector(port.x, port.z),
@@ -267,7 +340,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean toggleZoom() {
-        traceHelp = null;
+        if (!wiring()) traceHelp = null;
         zoom = !zoom;
         return true;
     }
@@ -512,16 +585,26 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(187, 106)
                 .size(114, 18)
                 .setEnabledIf(w -> activeCard()));
+        for (boolean mv : new boolean[] { true, false }) {
+            panel.child(Scada.button(() -> {
+                if (!wiring()) return "";
+                Route route = mv ? copper : glassRun;
+                return (mv ? "MV " : "ME ") + CampusPlan.label(route.order[route.next]) + " >";
+            }, this::wiring, () -> false, () -> jump(mv ? copper : glassRun))
+                .pos(mv ? 187 : 245, 173)
+                .size(56, 18)
+                .setEnabledIf(w -> wiring()));
+        }
         panel.child(
             Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
                 .pos(187, 173)
                 .size(56, 18)
-                .setEnabledIf(w -> hasDeck()));
+                .setEnabledIf(w -> hasDeck() && !wiring()));
         panel.child(
             Scada.button(() -> I18n.format("gtie.facade.open"), () -> true, () -> false, () -> deck.showFacade(y))
                 .pos(245, 173)
                 .size(56, 18)
-                .setEnabledIf(w -> hasDeck()));
+                .setEnabledIf(w -> hasDeck() && !wiring()));
         deck.attach(panel);
         floors.attach(panel);
         model.attach(panel);
@@ -546,6 +629,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         if (!map() || button != 0 || sync.plan() == null || zoom) return Result.IGNORE;
         int cell = hovered();
         if (cell < 0) return Result.IGNORE;
+        if (wiring()) {
+            Pos at = glassRun.stops[cell] != null ? glassRun.stops[cell] : copper.stops[cell];
+            if (at != null) {
+                focus(at);
+                return Result.SUCCESS;
+            }
+        }
         traceHelp = null;
         card = null;
         selected = cell;
@@ -724,6 +814,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         int here = player.dimension == plan.dimension ? plan.sector(px, pz) : -1;
         if (zoom) blocks(plan, px, pz, here, hovered());
         else overview(here, hovered());
+        if (wiring()) {
+            copper.draw(plan, selected, y, zoom, COPPER);
+            glassRun.draw(plan, selected, y, zoom, Scada.ACTION);
+        }
         GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
         int x = plan.x(selected), z = plan.z(selected);
         boolean split = Scada.width(range("X", x)) > 110 || Scada.width(range("Z", z)) > 110;
@@ -754,10 +848,14 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
             boolean showPorts = canReturn();
             Scada.text(
-                showPorts ? I18n.format("gtie.model.mePorts") : label("scanEnds"),
+                showPorts ? I18n.format(wiring() ? "gtie.model.preview" : "gtie.model.mePorts") : label("scanEnds"),
                 189,
                 3,
                 showPorts ? Scada.TEXT : Scada.WARN);
+            if (wiring()) {
+                Scada.text("MV", 266, 3, COPPER);
+                Scada.text("ME", 285, 3, Scada.ACTION);
+            }
             if (glass != null && zoom && port != null && port.y == y && plan.sector(port.x, port.z) == selected)
                 outline(port.x, port.z);
             if (glass != null && trace == glass.address.trace) {

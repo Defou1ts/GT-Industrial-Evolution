@@ -122,10 +122,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return false;
     }
 
-    boolean ports(CampusMePin target, boolean all) {
-        if (target == null || changed() || !sync.ready()) return false;
+    boolean ports(CampusJoint joint, CampusFeed mv, CampusFeed line, int sector) {
+        CampusMePin target = CampusMePin.cursor(joint, mv, line, line.focusEast, sector);
+        if (target == null || passage() == null) return false;
+        boolean checked = passage().canMe(joint, mv, line);
         close();
-        map.inspect(target, all);
+        map.inspect(target, sector < 0, checked ? mv : null, checked ? line : null);
         return true;
     }
 
