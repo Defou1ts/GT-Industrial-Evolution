@@ -48,6 +48,12 @@ final class GalleryRenderer {
         focal = 173;
     }
 
+    GalleryRenderer(DistrictTapScene scene) {
+        boxes = scene.boxes;
+        horizon = H / 2 - 20;
+        focal = 167;
+    }
+
     GalleryRenderer(JointScene scene) {
         boxes = scene.boxes;
         horizon = 82;

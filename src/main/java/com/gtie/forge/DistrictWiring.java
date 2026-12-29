@@ -20,6 +20,40 @@ final class DistrictWiring {
     final List<Stroke> strokes = new ArrayList<>();
     final BitSet conflicts = new BitSet();
     int longest;
+    final List<Loss> losses = new ArrayList<>();
+
+    /** A proposed room and its assigned riser. Never retain a world sample or infer why access was denied. */
+    static final class Loss {
+
+        final Part room;
+        final int tap, source, shaftSector;
+        final String reason;
+
+        Loss(Part room, int source, int reserve, BitSet hits) {
+            this.room = room;
+            this.source = source;
+            tap = index(room.centerX(), room.centerZ());
+            // D4, F4, D6, F6 remain useful labels even when a design omits the riser.
+            int group = quadrant(room);
+            shaftSector = source < 0 ? 30 + 2 * (group % 2) + 18 * (group / 2) : sector(source);
+            if (source < 0) reason = "noRiser";
+            else if (shaftSector == reserve) reason = "heldRiser";
+            else if (sector(tap) == reserve) reason = "heldTap";
+            else if (hits.get(source)) reason = "noRiser";
+            else if (hits.get(tap)) reason = "noTap";
+            else reason = "noPath";
+        }
+    }
+
+    private static int quadrant(Part room) {
+        return (room.centerX() < SIDE / 2 ? 0 : 1) + (room.centerZ() < SIDE / 2 ? 0 : 2);
+    }
+
+    private void isolate(Part room, int source, int reserve, BitSet hits) {
+        Loss loss = new Loss(room, source, reserve, hits);
+        losses.add(loss);
+        isolated.set(loss.tap);
+    }
 
     static final class Stroke {
 
@@ -62,16 +96,16 @@ final class DistrictWiring {
         for (Part p : scene.parts) {
             if (!p.room() || p.bay == null) continue;
             int x = p.centerX(), z = p.centerZ();
-            Part shaft = shafts[(x < SIDE / 2 ? 0 : 1) + (z < SIDE / 2 ? 0 : 2)];
+            Part shaft = shafts[quadrant(p)];
             if (shaft == null) {
-                isolated.set(index(x, z));
+                isolate(p, -1, reserve, hits);
                 continue;
             }
             int sx = shaft.centerX(), sz = shaft.z + 2;
             int tap = index(x, z), source = index(sx, sz), bend = zFirst ? index(sx, z) : index(x, sz);
             if (detour != null && (crosses(hits, source, bend) || crosses(hits, bend, tap))) {
                 if (detour.connect(source, tap)) outlets.set(tap);
-                else isolated.set(tap);
+                else isolate(p, source, reserve, hits);
                 continue;
             }
             outlets.set(tap);

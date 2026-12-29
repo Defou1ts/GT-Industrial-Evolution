@@ -359,6 +359,70 @@ public final class DistrictTest {
     }
 
     @Test
+    public void compareExcludedOutletsWithReleaseAndInspectEachRoomWithoutRewritingThePreview() {
+        DistrictScene scene = new DistrictScene(new CampusLayout(layout(D), 4, 0, CampusStyle.ORBITAL), 4, 0);
+        byte[] saved = scene.layout.floors.encode();
+        for (boolean zFirst : new boolean[] { false, true }) {
+            DistrictWiring direct = scene.wiring(zFirst);
+            for (int reserve : new int[] { 28, 30 }) {
+                DistrictWiring changed = direct.bypass(scene, reserve);
+                assertFalse(changed.losses.isEmpty());
+                assertEquals(changed.isolated.cardinality(), changed.losses.size());
+                DistrictInspection inspection = new DistrictInspection(scene, changed, reserve);
+                Set<Integer> seen = new HashSet<>();
+                DistrictWiring.Loss first = inspection.current();
+                for (int i = 0; i < changed.losses.size(); i++) {
+                    DistrictWiring.Loss loss = inspection.current();
+                    assertTrue(seen.add(loss.tap));
+                    assertTrue(changed.isolated.get(loss.tap));
+                    assertEquals(loss.tap, loss.room.centerZ() * 144 + loss.room.centerX());
+                    assertTrue(scene.parts.contains(loss.room));
+                    assertEquals(30, loss.shaftSector);
+                    assertTrue(direct.sources.get(loss.source));
+                    assertEquals(reserve == 28 ? "heldTap" : "heldRiser", loss.reason);
+                    inspection.release();
+                    assertSame(direct, inspection.route());
+                    assertTrue(inspection.route().outlets.get(loss.tap));
+                    inspection.release();
+                    assertSame(changed, inspection.route());
+                    inspection.advance();
+                }
+                assertSame(first, inspection.current());
+                assertFalse(inspection.turn());
+                assertTrue(inspection.switchView());
+                assertTrue(inspection.turn());
+                assertTrue(inspection.switchView());
+            }
+        }
+        assertArrayEquals(saved, scene.layout.floors.encode());
+    }
+
+    @Test
+    public void lostOutletEyeViewIsBoundedAndUsesTheSameRoomCenterInAllHeadings() {
+        DistrictScene scene = new DistrictScene(new CampusLayout(layout(D), 4, 0, CampusStyle.ORBITAL), 4, 0);
+        Part room = scene.wiring(false)
+            .bypass(scene, 28).losses.get(0).room;
+        int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
+        Set<Integer> views = new HashSet<>();
+        for (boolean connected : new boolean[] { false, true }) {
+            DistrictTapScene tap = new DistrictTapScene(room, connected);
+            assertTrue(tap.boxes.size() < 512);
+            for (GalleryScene.Box b : tap.boxes) {
+                assertTrue(b.x0 >= 0 && b.z0 >= 0 && b.x1 <= room.width && b.z1 <= room.depth);
+                assertTrue(b.x0 < b.x1 && b.z0 < b.z1 && b.y0 < b.y1);
+            }
+            GalleryRenderer renderer = new GalleryRenderer(tap);
+            for (int i = 0; i < 4; i++) {
+                assertTrue(tap.eyeX(i) > 0 && tap.eyeX(i) < room.width);
+                assertTrue(tap.eyeZ(i) > 0 && tap.eyeZ(i) < room.depth);
+                renderer.paint(pixels, tap.eyeX(i), tap.eyeZ(i), i);
+                assertTrue(views.add(Arrays.hashCode(pixels)));
+            }
+        }
+        assertTrue(scene.boxes.isEmpty());
+    }
+
+    @Test
     public void trayDetourRespectsTheSurveyAndDoesNotCountAnIsolatedShaftAsSavings() {
         for (Cell value : new Cell[] { Cell.PRIVATE, Cell.BLOCK, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.CABLE }) {
             Pos pos = new Pos(0, PLAN.west + 26, 64, PLAN.north + 53);
@@ -379,6 +443,13 @@ public final class DistrictTest {
             .bypass(scene, -1);
         assertFalse(alternate.isolated.isEmpty());
         assertFalse(alternate.path.get(53 * 144 + 49));
+        DistrictWiring held = scene.wiring(false)
+            .bypass(scene, 30);
+        DistrictInspection inspection = new DistrictInspection(scene, held, 30);
+        assertTrue(inspection.release());
+        assertEquals(alternate.isolated, inspection.route().isolated);
+        assertEquals("noRiser", inspection.route().losses.get(0).reason);
+        assertFalse(inspection.route().outlets.get(inspection.current().tap));
     }
 
     @Test
@@ -395,6 +466,8 @@ public final class DistrictTest {
             } else {
                 assertEquals(3, wire.sources.cardinality());
                 assertFalse(wire.isolated.isEmpty());
+                assertEquals(-1, wire.losses.get(0).source);
+                assertEquals("noRiser", wire.losses.get(0).reason);
                 assertEquals(wire.unseen, wire.path);
             }
         }
