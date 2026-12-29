@@ -477,6 +477,98 @@ public final class DistrictTest {
     }
 
     @Test
+    public void locateSharedCellsCompareUsersAndVisitTheirRoomsWithoutChangingTheTable() {
+        CampusLayout source = layout(D);
+        byte[] saved = source.floors.encode();
+        boolean sawEmpty = false, sawChange = false;
+        for (CampusStyle style : CampusStyle.values()) {
+            DistrictScene scene = new DistrictScene(new CampusLayout(source, 4, 0, style), 4, 0);
+            DistrictWiring first = scene.wiring(false)
+                .bypass(scene, 28);
+            DistrictWiring second = scene.wiring(true)
+                .bypass(scene, 28);
+            DistrictInspection card = new DistrictInspection(scene, first, 28);
+            if (!first.losses.isEmpty()) {
+                assertFalse(card.inspectShared());
+                assertTrue(card.release());
+            }
+            DistrictWiring.Tap anchor = card.current();
+            DistrictWiring route = card.route();
+            assertTrue(card.inspectShared());
+            DistrictTrayPoint busiest = card.point;
+            assertTrue(busiest.rooms.size() >= 2);
+            assertFalse(card.pick(-1, 0));
+            assertFalse(card.pick(0, 0));
+            assertSame(busiest, card.point);
+            assertFalse(card.release());
+            Set<Integer> visit = new HashSet<>();
+            java.util.BitSet cells = card.path().shared;
+            for (int i = 0; i < cells.cardinality(); i++) {
+                int cell = card.point.cell;
+                assertTrue(cells.get(cell));
+                assertTrue(visit.add(cell));
+                assertTrue(card.pick(cell % 144, cell / 144));
+                assertEquals(cell, card.point.cell);
+                Set<Part> users = new HashSet<>();
+                for (DistrictWiring.Tap t : route.taps)
+                    if (t.reason == null && route.trace(t.room).cells.get(cell)) users.add(t.room);
+                assertEquals(users.size(), card.point.rooms.size());
+                assertTrue(users.size() <= busiest.rooms.size());
+                for (DistrictWiring.Tap tap : card.point.rooms) assertTrue(users.remove(tap.room));
+                assertTrue(users.isEmpty());
+                assertTrue(card.changeBend(second));
+                assertEquals(cell, card.point.cell);
+                assertTrue(card.point.compared);
+                if (card.point.rooms.isEmpty()) {
+                    sawEmpty = true;
+                    assertFalse(card.switchView());
+                    assertFalse(card.follow());
+                    assertFalse(card.cycleUser());
+                }
+                int joined = card.point.joined.size(), left = card.point.departed.size();
+                if (left + joined > 0) sawChange = true;
+                assertTrue(card.changeBend(first));
+                assertEquals(joined, card.point.departed.size());
+                assertEquals(left, card.point.joined.size());
+                assertTrue(card.nextPoint());
+            }
+            assertEquals(busiest.cell, card.point.cell);
+            assertSame(anchor, card.current());
+            assertFalse(card.toggleInterior());
+            assertTrue(card.switchView());
+            boolean entry = card.entry;
+            assertTrue(card.toggleInterior());
+            assertFalse(card.furnished);
+            assertEquals(entry, card.entry);
+            assertTrue(card.toggleInterior());
+            assertTrue(card.furnished);
+            assertFalse(card.changeBend(second));
+            Set<Part> visited = new HashSet<>();
+            for (int i = 0; i < card.point.rooms.size(); i++) {
+                assertTrue(visited.add(card.visibleRoom().room));
+                assertEquals(card.canEnter(), card.entry);
+                assertTrue(card.cycleUser());
+            }
+            assertTrue(card.switchView());
+            assertTrue(card.step());
+            assertNull(card.point);
+            assertSame(anchor, card.current());
+            assertTrue(card.inspectShared());
+            assertTrue(card.cycleUser());
+            Part chosen = card.visibleRoom().room;
+            assertTrue(card.switchView());
+            assertTrue(card.follow());
+            assertFalse(card.eyes);
+            assertNull(card.point);
+            assertSame(chosen, card.current().room);
+            assertTrue(card.path().cells.get(busiest.cell));
+        }
+        assertTrue(sawChange);
+        assertTrue(sawEmpty);
+        assertArrayEquals(saved, source.floors.encode());
+    }
+
+    @Test
     public void enterOnlyThroughThePlannedTwoCellOpeningFacingIntoTheSameRoom() {
         Set<Integer> directions = new HashSet<>();
         int closed = 0;
@@ -486,6 +578,16 @@ public final class DistrictTest {
                 Part part = tap.room;
                 CampusRooms.Room door = CampusAvenue.entrance(part);
                 DistrictTapScene room = new DistrictTapScene(part, true);
+                DistrictTapScene bare = new DistrictTapScene(part, true, false);
+                assertEquals(bare.inward, room.inward);
+                int extra = room.boxes.size() - bare.boxes.size();
+                assertTrue(extra > 0 && extra < 128);
+                for (GalleryScene.Box b : room.boxes.subList(bare.boxes.size(), room.boxes.size())) {
+                    assertTrue(b.x0 >= 0 && b.z0 >= 0 && b.x1 <= part.width && b.z1 <= part.depth);
+                    assertTrue(b.x1 > b.x0 && b.y1 > b.y0 && b.z1 > b.z0);
+                    if (b.y0 < 2.3)
+                        assertTrue(b.x1 <= .51 || b.x0 >= part.width - .51 || b.z1 <= .51 || b.z0 >= part.depth - .51);
+                }
                 if (!door.pinned()) {
                     assertEquals(-1, room.inward);
                     closed++;

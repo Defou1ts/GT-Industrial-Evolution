@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import static com.gtie.forge.GalleryScene.BLUE;
 import static com.gtie.forge.GalleryScene.COPPER;
 import static com.gtie.forge.GalleryScene.CYAN;
 import static com.gtie.forge.GalleryScene.DARK;
@@ -8,6 +9,7 @@ import static com.gtie.forge.GalleryScene.GOLD;
 import static com.gtie.forge.GalleryScene.IVORY;
 import static com.gtie.forge.GalleryScene.LEAF;
 import static com.gtie.forge.GalleryScene.LIGHT;
+import static com.gtie.forge.GalleryScene.LIME;
 import static com.gtie.forge.GalleryScene.STEEL;
 
 import java.util.ArrayList;
@@ -27,6 +29,10 @@ final class DistrictTapScene {
     final boolean alongX;
 
     DistrictTapScene(Part room, boolean linked) {
+        this(room, linked, true);
+    }
+
+    DistrictTapScene(Part room, boolean linked, boolean furnished) {
         w = room.width;
         d = room.depth;
         top = Math.min(6, room.height);
@@ -93,6 +99,115 @@ final class DistrictTapScene {
         for (int i = 0; i < 3; i++) box(signal, a + .25, b + .25, .5, .5, .76 + i * .25, .81 + i * .25);
         box(STEEL, a, b, 1, 1, top - .38, top);
         box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
+        if (furnished && top >= 3) furnish(room, face);
+    }
+
+    // Preview fittings occupy only the outer half block of the three non-entry walls.
+    // Keep the opening, the player's eye positions and the central outlet clear in every orientation.
+    private void furnish(Part room, int entrance) {
+        CampusStyle style = room.bay.template;
+        if (style == CampusStyle.HYBRID) {
+            if (room.district == 3) style = CampusStyle.BOULEVARD;
+            else if (room.district == 5 || room.district == 6) style = CampusStyle.TERRACES;
+            else style = CampusStyle.ATRIUM;
+        }
+        int rear = (entrance + 2) % 4;
+        double span = rear % 2 == 0 ? w : d;
+        double mid = span / 2, half = Math.min(2.75, mid - .6);
+        wall(rear, DARK, mid - half, half * 2, .35, 2.68, .25);
+        wall(rear, lamp, mid - half, half * 2, 2.52, 2.6, .3);
+        wall(rear, STEEL, mid - half, half * 2, .22, .79, .41);
+        wall(rear, IVORY, mid - half, half * 2, .79, .89, .50);
+        if (style == CampusStyle.BOULEVARD) foundry(rear, mid, half);
+        else if (style == CampusStyle.TERRACES) garden(rear, mid, half);
+        else if (style == CampusStyle.ORBITAL) orbital(rear, mid, half);
+        else terminals(rear, mid, half);
+        for (int side : new int[] { (entrance + 1) % 4, (entrance + 3) % 4 }) {
+            double length = side % 2 == 0 ? w : d;
+            double end = length - 1;
+            int accent = style == CampusStyle.BOULEVARD ? GOLD : style == CampusStyle.TERRACES ? LIME : CYAN;
+            wall(side, DARK, 1, end - 1, .16, .74, .35);
+            wall(side, accent, 1, end - 1, .68, .76, .46);
+            for (int i = 1; i < end; i += 2) {
+                wall(side, IVORY, i + .06, .86, .27, .59, .4);
+                if (style == CampusStyle.TERRACES || room.roomData()
+                    .planted()) {
+                    wall(side, LEAF, i + .04, .9, .76, 1.02, .44);
+                    wall(side, LIME, i + .3, .45, 1, 1.21 + (i % 3) * .13, .4);
+                } else {
+                    wall(side, DARK, i + .09, .82, 1.04, 1.68, .34);
+                    wall(side, i % 3 == 0 ? lamp : accent, i + .18, .64, 1.14, 1.58, .37);
+                }
+            }
+        }
+    }
+
+    private void terminals(int side, double mid, double half) {
+        int racks = half > 2 ? 5 : 3;
+        double pitch = (half * 2 - .32) / racks;
+        for (int i = 0; i < racks; i++) {
+            double x = mid - half + .16 + i * pitch;
+            wall(side, IVORY, x, pitch - .08, .92, 2.39, .34);
+            wall(side, BLUE, x + .05, pitch - .18, 1.03, 2.28, .37);
+            for (int j = 0; j < 4; j++)
+                wall(side, i == racks / 2 ? CYAN : GLASS, x + .1, pitch - .28, 1.1 + .29 * j, 1.26 + .29 * j, .42);
+        }
+    }
+
+    private void foundry(int side, double mid, double half) {
+        for (int row = 0; row < 3; row++) wall(
+            side,
+            row == 1 ? GOLD : COPPER,
+            mid - half + .1,
+            2 * half - .2,
+            1.13 + row * .43,
+            1.36 + row * .43,
+            .39);
+        for (int sign : new int[] { -1, 1 }) {
+            double start = mid + sign * (half - .4) - .09;
+            wall(side, STEEL, start, .18, .93, 2.4, .47);
+            wall(side, LIGHT, start + .03, .12, 1.57, 1.73, .49);
+        }
+        if (top < 4) return;
+        // Suspended gantry and unloaded hook above headroom.
+        double y = Math.min(3.4, top - .52);
+        box(GOLD, .42, d * .33, w - .84, .38, y, y + .25);
+        box(DARK, w * .32, d * .33 - .05, .8, .48, y - .22, y + .3);
+        box(STEEL, w * .32 + .34, d * .33 + .12, .1, .1, 2.53, y - .2);
+        box(GOLD, w * .32 + .32, d * .33 + .1, .42, .15, 2.39, 2.55);
+        box(GOLD, w * .32 + .6, d * .33 + .1, .14, .15, 2.54, 2.7);
+    }
+
+    private void garden(int side, double mid, double half) {
+        wall(side, BLUE, mid - .55, 1.1, .9, 2.38, .29);
+        for (int i = 0; i < 3; i++) {
+            wall(side, i % 2 == 0 ? GLASS : CYAN, mid - .48 + i * .34, .28, .96, 2.35, .34);
+            wall(side, STEEL, mid - .6, 1.2, .9 + i * .47, .98 + i * .47, .45);
+        }
+        for (int i = 0; i < 6; i++) {
+            double width = (half - .68) / 3;
+            double x = (i < 3 ? mid - half : mid + .68) + (i % 3) * width;
+            wall(side, i % 2 == 0 ? LEAF : LIME, x, width, .89, 1.65 + (i * 3 % 5) * .17, .42);
+        }
+    }
+
+    private void orbital(int side, double mid, double half) {
+        wall(side, 0x0b172e, mid - half + .13, 2 * half - .26, .98, 2.42, .31);
+        for (int i = 0; i < 16; i++) {
+            double x = mid - half + .24 + (2 * half - .55) * (i * 7 % 17) / 17;
+            double y = 1.12 + (i * 5 % 13) * .09;
+            wall(side, IVORY, x, .055, y, y + .055, .35);
+        }
+        for (int i = -3; i <= 3; i++) {
+            double width = Math.abs(i) == 3 ? .5 : Math.abs(i) == 2 ? .83 : 1.08;
+            wall(side, i > 0 ? GLASS : BLUE, mid - width / 2, width, 1.61 + i * .16, 1.77 + i * .16, .38);
+        }
+        wall(side, CYAN, mid - .95, 1.9, 1.56, 1.65, .43);
+    }
+
+    private void wall(int side, int color, double u, double length, double low, double high, double depth) {
+        if (side % 2 == 0) box(color, u, side == CampusWalk.NORTH ? 0 : d - depth, length, depth, low, high);
+        else box(color, side == CampusWalk.WEST ? 0 : w - depth, u, depth, length, low, high);
     }
 
     private void box(int color, double x, double z, double width, double depth, double lo, double hi) {

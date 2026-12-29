@@ -83,6 +83,10 @@ final class DistrictView {
         return open() && comparing && sheet == Sheet.DETOURS;
     }
 
+    private boolean visiting() {
+        return inspection != null && inspection.eyes && inspection.point != null;
+    }
+
     private DistrictWiring otherBend() {
         if (!table() || inspection == null) return null;
         int slot = column(inspection.scene.style);
@@ -90,7 +94,11 @@ final class DistrictView {
     }
 
     private boolean inspect(double x, double y) {
-        if (inspection != null) return inspection.pick((int) Math.floor(x) - 2, (int) Math.floor(y) - 5);
+        if (inspection != null) {
+            if (inspection.eyes && x >= 0 && x < 196 && y >= 0 && y < 154) return inspection.toggleInterior();
+            if (x >= 148 && x < 196 && y >= 90 && y < 117) return inspection.inspectShared();
+            return inspection.pick((int) Math.floor(x) - 2, (int) Math.floor(y) - 5);
+        }
         if (x < 80 || x >= 194) return false;
         int row = y >= 57 && y < 70 ? 0 : y >= 125 && y < 138 ? 1 : -1;
         if (row < 0) return false;
@@ -301,29 +309,31 @@ final class DistrictView {
             6,
             83,
             () -> label(inspection.eyes ? "plan" : "eyes"),
-            () -> inspection.current().room.height >= 3,
+            () -> inspection.visibleRoom() != null && inspection.visibleRoom().room.height >= 3,
             () -> inspection.switchView());
         inspectButton(
             panel,
             92,
             64,
-            () -> label(inspection.free ? "hold" : "clear") + " " + CampusPlan.label(reserve),
-            () -> reserve >= 0,
-            () -> inspection.release());
+            () -> inspection.point == null ? label(inspection.free ? "hold" : "clear") + " " + CampusPlan.label(reserve)
+                : inspection.eyes ? "90° >" : label("nextCell"),
+            () -> inspection.point == null ? reserve >= 0 : inspection.eyes ? !inspection.entry : inspection.shared(),
+            () -> inspection.point == null ? inspection.release()
+                : inspection.eyes ? inspection.turn() : inspection.nextPoint());
         inspectButton(
             panel,
             159,
             43,
-            () -> inspection.eyes ? "90° >" : label("nextRoom"),
-            () -> inspection.eyes ? !inspection.entry : inspection.original.taps.size() > 1,
-            () -> inspection.eyes ? inspection.turn() : inspection.nextRoom());
+            () -> inspection.eyes && inspection.point == null ? "90° >" : label("nextRoom"),
+            () -> inspection.point != null ? inspection.point.rooms.size() > 1
+                : inspection.eyes ? !inspection.entry : inspection.original.taps.size() > 1,
+            () -> inspection.point != null ? inspection.cycleUser()
+                : inspection.eyes ? inspection.turn() : inspection.nextRoom());
         panel.child(
             Scada
                 .button(
                     () -> inspection == null ? "" : inspection.stepLabel(),
-                    () -> inspection != null && (inspection.eyes ? inspection.canEnter()
-                        : inspection.original.losses.size() > 1
-                            || !inspection.original.losses.isEmpty() && inspection.current().reason == null),
+                    () -> inspection != null && inspection.canStep(),
                     () -> false,
                     () -> inspection != null && inspection.step())
                 .pos(6, 173)
@@ -332,10 +342,11 @@ final class DistrictView {
         panel.child(
             Scada
                 .button(
-                    () -> inspection == null ? "" : inspection.original.zFirst ? "X > Z" : "Z > X",
-                    () -> otherBend() != null,
+                    () -> inspection == null ? ""
+                        : visiting() ? label("followTap") : inspection.original.zFirst ? "X > Z" : "Z > X",
+                    () -> visiting() || otherBend() != null,
                     () -> false,
-                    () -> inspection != null && inspection.changeBend(otherBend()))
+                    () -> inspection != null && (visiting() ? inspection.follow() : inspection.changeBend(otherBend())))
                 .pos(93, 173)
                 .size(41, 17)
                 .setEnabledIf(w -> table() && inspection != null));
