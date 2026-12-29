@@ -2,6 +2,8 @@ package com.gtie.forge;
 
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import net.minecraft.client.resources.I18n;
@@ -20,7 +22,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class CampusCopyView {
 
-    private static final int LEFT = 14, TOP = 17, UNIT = 6;
+    static final int LEFT = 14, TOP = 17, UNIT = 6;
+    final CampusDirectoryView directory = new CampusDirectoryView();
     private CampusCopy copy;
     private CampusExchange exchange;
     private GalleryRenderer section;
@@ -31,7 +34,7 @@ final class CampusCopyView {
     private BooleanSupplier current;
 
     boolean open() {
-        return copy != null;
+        return copy != null || directory.open();
     }
 
     void show(CampusLayout layout, Part source) {
@@ -42,6 +45,7 @@ final class CampusCopyView {
     }
 
     boolean close() {
+        directory.close();
         exchange = null;
         copy = null;
         return plan();
@@ -62,10 +66,16 @@ final class CampusCopyView {
         return true;
     }
 
+    static int addressAt(double x, double y) {
+        if (!(x >= 4 && x < 148 && y >= 5 && y < 149)) return -1;
+        return ((int) y - 5) / 24 * 6 + ((int) x - 4) / 24;
+    }
+
     boolean pick(double x, double y) {
+        if (copy == null) return directory.pick(x, y);
         if (atlas) {
-            if (x < 4 || x >= 148 || y < 5 || y >= 149) return false;
-            int cell = ((int) y - 5) / 24 * 6 + ((int) x - 4) / 24;
+            int cell = addressAt(x, y);
+            if (cell < 0) return false;
             if (!copy.choose(cell)) {
                 denied = true;
                 return true;
@@ -88,6 +98,7 @@ final class CampusCopyView {
     }
 
     String title() {
+        if (copy == null) return label("copyRooms");
         if (exchange != null) return label(copy.refit ? "swapFinish" : "swapRooms");
         return label(copy.moving ? "moveSite" : "copySite");
     }
@@ -111,7 +122,7 @@ final class CampusCopyView {
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier show) {
-        BooleanSupplier visible = () -> open() && show.getAsBoolean();
+        BooleanSupplier visible = () -> copy != null && show.getAsBoolean();
         panel.child(
             Scada
                 .button(
@@ -124,8 +135,10 @@ final class CampusCopyView {
                 .setEnabledIf(w -> visible.getAsBoolean()));
     }
 
-    void attach(ModularPanel panel, BooleanSupplier ready, BiPredicate<CampusCopy, CampusFloors> accept) {
+    void attach(ModularPanel panel, BooleanSupplier ready, Predicate<Part> jump,
+        BiPredicate<CampusCopy, CampusFloors> accept) {
         current = ready;
+        directory.attach(panel, () -> copy == null, ready, jump, this::start);
         button(panel, 80, 2, 57, () -> label(atlas ? "copyPlan" : "copyArea"), () -> true, () -> {
             boolean show = !atlas;
             plan();
@@ -344,7 +357,7 @@ final class CampusCopyView {
 
     private boolean cancel() {
         if (exchange == null) return atlas ? plan() : close();
-        copy = exchange.base;
+        copy = directory.open() ? null : exchange.base;
         exchange = null;
         return plan();
     }
@@ -376,6 +389,10 @@ final class CampusCopyView {
     }
 
     void draw() {
+        if (copy == null) {
+            directory.draw();
+            return;
+        }
         if (atlas) {
             parcels();
             return;
@@ -443,25 +460,7 @@ final class CampusCopyView {
         CampusFloors.Floor floor = copy.layout.floors.get(level);
         int from = level == copy.source.level ? CampusCopy.cell(copy.source.bay) : -1;
         int to = level == copy.destination.level ? CampusCopy.cell(copy.destination) : -1;
-        for (int i = 0; i < 36; i++) {
-            int x = 4 + i % 6 * 24, y = 5 + i / 6 * 24;
-            Bay bay = copy.parcel(i);
-            int color = i == to ? Scada.ACTION : i == from ? Scada.INCOMING : bay == null ? Scada.RULE : Scada.MUTED;
-            GuiDraw.drawRect(x, y, 23, 23, color);
-            GuiDraw.drawRect(x + 1, y + 1, 21, 21, bay == null ? Scada.CANVAS : Scada.SURFACE);
-            String name = CampusCopy.address(i);
-            Scada.text(name, x + (23 - Scada.width(name)) / 2, y + 3, bay == null ? Scada.MUTED : Scada.TEXT);
-            if (bay == null) Scada.text("×", x + 9, y + 13, Scada.BLOCKED);
-            else for (int j = 0; j < CampusRooms.CAPACITY; j++) {
-                Room room = bay.room(j);
-                GuiDraw.drawRect(
-                    x + 4 + j * 4,
-                    y + 15,
-                    3,
-                    4,
-                    room == null ? Scada.RULE : room.pinned() ? Scada.WARN : Scada.INCOMING);
-            }
-        }
+        drawMap(copy::parcel, from, to);
         Scada.text("Y " + floor.y, 152, 6, Scada.TEXT);
         Scada.text(label("copyFrom"), 152, 32, Scada.INCOMING);
         Scada.text(CampusCopy.address(CampusCopy.cell(copy.source.bay)), 152, 44, Scada.TEXT);
@@ -484,13 +483,39 @@ final class CampusCopyView {
         Scada.text(label(hint), 2, 180, issue != null ? Scada.BLOCKED : Scada.INCOMING);
     }
 
-    private void grid() {
-        Bay bay = copy.destination;
+    static void drawMap(IntFunction<Bay> parcels, int from, int to) {
+        for (int i = 0; i < 36; i++) {
+            int x = 4 + i % 6 * 24, y = 5 + i / 6 * 24;
+            Bay bay = parcels.apply(i);
+            int color = i == to ? Scada.ACTION : i == from ? Scada.INCOMING : bay == null ? Scada.RULE : Scada.MUTED;
+            GuiDraw.drawRect(x, y, 23, 23, color);
+            GuiDraw.drawRect(x + 1, y + 1, 21, 21, bay == null ? Scada.CANVAS : Scada.SURFACE);
+            String name = CampusCopy.address(i);
+            Scada.text(name, x + (23 - Scada.width(name)) / 2, y + 3, bay == null ? Scada.MUTED : Scada.TEXT);
+            if (bay == null) Scada.text("×", x + 9, y + 13, Scada.BLOCKED);
+            else for (int j = 0; j < CampusRooms.CAPACITY; j++) {
+                Room room = bay.room(j);
+                GuiDraw.drawRect(
+                    x + 4 + j * 4,
+                    y + 15,
+                    3,
+                    4,
+                    room == null ? Scada.RULE : room.pinned() ? Scada.WARN : Scada.INCOMING);
+            }
+        }
+    }
+
+    static void drawGrid() {
         GuiDraw.drawRect(LEFT, TOP, 120, 120, Scada.SURFACE);
         for (int i = 0; i <= 20; i++) {
             GuiDraw.drawRect(LEFT + UNIT * i, TOP, 1, 120, Scada.RULE);
             GuiDraw.drawRect(LEFT, TOP + UNIT * i, 120, 1, Scada.RULE);
         }
+    }
+
+    private void grid() {
+        Bay bay = copy.destination;
+        drawGrid();
         for (int i = 0; i < bay.size(); i++) {
             if (exchange != null && i == copy.slot && copy.target != null) continue;
             Part room = bay.part(copy.layout.floors, i, false);
@@ -500,10 +525,7 @@ final class CampusCopyView {
                     : Scada.MUTED);
         }
         if (copy.target != null) plot(copy.target, Scada.ACTION);
-        for (int i = 1; i < 20; i++) {
-            if ((bay.left + i) % 16 == 0) GuiDraw.drawRect(LEFT + i * UNIT, TOP, 1, 120, Scada.TEXT);
-            if ((bay.north + i) % 16 == 0) GuiDraw.drawRect(LEFT, TOP + i * UNIT, 120, 1, Scada.TEXT);
-        }
+        seams(bay);
         for (int i = 0; !copy.refit && i < copy.count(); i++) {
             Room r = copy.option(i);
             int x = LEFT + UNIT * (r.x + r.w / 2) + 3, z = TOP + UNIT * (r.z + r.d / 2) + 3;
@@ -515,10 +537,6 @@ final class CampusCopyView {
                 GuiDraw.drawRect(x, z - 3, 1, 7, Scada.WARN);
             }
         }
-        Scada.text("Z-", 66, 3, Scada.MUTED);
-        Scada.text("Z+", 66, 142, Scada.MUTED);
-        Scada.text("X-", 1, 71, Scada.MUTED);
-        Scada.text("X+", 136, 71, Scada.MUTED);
         Scada.text(label("copyFrom"), 151, 15, Scada.INCOMING);
         Scada.text(
             CampusCopy.address(CampusCopy.cell(copy.source.bay)) + " #" + copy.source.number,
@@ -539,7 +557,18 @@ final class CampusCopyView {
         GuiDraw.drawRect(151, 137, 34, 1, Scada.TEXT);
     }
 
-    private static void plot(Part part, int color) {
+    static void seams(Bay bay) {
+        for (int i = 1; i < 20; i++) {
+            if ((bay.left + i) % 16 == 0) GuiDraw.drawRect(LEFT + i * UNIT, TOP, 1, 120, Scada.TEXT);
+            if ((bay.north + i) % 16 == 0) GuiDraw.drawRect(LEFT, TOP + i * UNIT, 120, 1, Scada.TEXT);
+        }
+        Scada.text("Z-", 66, 3, Scada.MUTED);
+        Scada.text("Z+", 66, 142, Scada.MUTED);
+        Scada.text("X-", 1, 71, Scada.MUTED);
+        Scada.text("X+", 136, 71, Scada.MUTED);
+    }
+
+    static void plot(Part part, int color) {
         Bay bay = part.bay;
         Room r = part.roomData();
         Room lane = bay.entrance(part.slot)

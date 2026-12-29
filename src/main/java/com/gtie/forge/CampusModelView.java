@@ -108,6 +108,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
         if (gallery.active()) return gallery.title();
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
+        if (canBrowseRooms()) return "";
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
     }
 
@@ -528,6 +529,22 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return open() && camera.selected != null && camera.selected.bay != null;
     }
 
+    private boolean canBrowseRooms() {
+        return !editing && !camera.focus;
+    }
+
+    private boolean editAddress(Part target) {
+        if (!sync.ready() || sync.plan() != camera.layout.plan
+            || target.bay == null
+            || room(camera, target.bay.id, target.slot) != target
+            || !camera.layout.clearSlot(target.bay, target.slot)) return false;
+        camera.select(target);
+        camera.focus = camera.facade = false;
+        camera.zoom = 0;
+        arranging = false;
+        return toggleRoom();
+    }
+
     private boolean toggleRoom() {
         if (!inBay()) return false;
         interior = null;
@@ -891,9 +908,23 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             copies.show(camera.layout, camera.selected);
             return true;
         }, () -> arranging && inBay() && !camera.focus);
+        control(
+            panel,
+            6,
+            2,
+            78,
+            () -> Scada.fit(label("copyRooms") + " " + camera.layout.rooms + " >", 72),
+            () -> sync.ready() && sync.plan() == camera.layout.plan,
+            () -> {
+                pressed = false;
+                copies.directory.show(camera.layout, camera.level, camera.selected, arranging);
+                return true;
+            },
+            this::canBrowseRooms);
         copies.attach(
             panel,
             () -> open() && sync.ready() && sync.plan() == camera.layout.plan,
+            this::editAddress,
             (copy, proposal) -> copy.layout == camera.layout && copy.source == camera.selected
                 && CampusLayout.allowed(sync.plan(), page, platform.sites(), proposal)
                 && change(proposal, false, copy.slot, copy.destination.id));

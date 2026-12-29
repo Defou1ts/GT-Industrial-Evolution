@@ -41,17 +41,23 @@ final class CampusCopy {
         refit = false;
         this.layout = layout;
         this.source = source;
-        parcels = new Bay[36 * layout.floors.size()];
-        int[] visible = new int[parcels.length];
-        for (Part part : layout.parts) {
-            if (!part.room() || part.bay == null) continue;
-            int i = part.level * 36 + cell(part.bay);
-            if (++visible[i] == part.bay.size()) parcels[i] = part.bay;
-        }
+        parcels = CampusDirectory.index(layout);
         fullHeight = source.roomData().tall;
         destination = source.bay;
         locate();
         recalculate();
+    }
+
+    // An exact room address bypasses the append/copy search. Only the paired proposal is actionable.
+    CampusCopy(CampusDirectory directory) {
+        layout = directory.layout;
+        source = directory.source;
+        parcels = directory.parcels;
+        destination = directory.selected.bay;
+        mapRank = directory.rank;
+        options = Collections.emptyList();
+        replacement = -1;
+        refit = false;
     }
 
     // The parcel index is immutable for the life of this preview. Neither half may be accepted alone.
@@ -293,7 +299,10 @@ final class CampusCopy {
     }
 
     String bounds(boolean alongX) {
-        CampusPlan plan = layout.plan;
+        return bounds(layout.plan, target, alongX);
+    }
+
+    static String bounds(CampusPlan plan, Part target, boolean alongX) {
         int start = alongX ? plan.west + target.x : plan.north + target.z;
         return (alongX ? "X " : "Z ") + start + " … " + (start + (alongX ? target.width : target.depth) - 1);
     }

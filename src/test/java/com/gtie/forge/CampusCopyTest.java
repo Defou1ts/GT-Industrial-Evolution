@@ -742,6 +742,127 @@ public final class CampusCopyTest {
     }
 
     @Test
+    public void directoryKeepsDoorFourAcrossFloorsAndDispatchesBothSwaps() {
+        CampusFloors levels = pair().edit(1, "Upper", 90, 6);
+        CampusCopy original = atC4(levels);
+        CampusDirectory list = new CampusDirectory(original.layout, 0, original.source, true);
+        byte[] before = levels.encode();
+        assertEquals("movePick", list.issue());
+        assertNull(list.exchange(true));
+        assertTrue(list.pick(13));
+        assertEquals(3, list.selected.number);
+        assertTrue(list.select(1));
+        for (int pass = 0; pass < 3; pass++) {
+            assertEquals(4, list.selected.number);
+            assertEquals(pass == 1 ? 90 : 80, list.selected.y);
+            assertEquals(list.selected.width * list.selected.depth * list.selected.height, list.review.missing);
+            assertEquals(0, list.review.solid);
+            assertNull(list.issue());
+            assertEquals(1, list.selected.slot);
+            CampusExchange refit = list.exchange(true);
+            assertNotNull(refit.proposal);
+            assertEquals(4, refit.partner.number);
+            assertEquals(list.selected.bay.id, refit.forward.destination.id);
+            assertTrue(
+                refit.forward.target.roomData()
+                    .sameShape(list.selected.roomData()));
+            assertArrayEquals(
+                refit.proposal.encode(),
+                CampusFloors.decode(refit.proposal.encode())
+                    .encode());
+            assertTrue(
+                CampusLayout.allowed(PLAN.attach(PAGE, "Works", levels), PAGE, SiteReservations.EMPTY, refit.proposal));
+            if (pass < 2) assertTrue(list.browse(pass == 0 ? 1 : -1));
+        }
+        assertFalse(list.browse(-1));
+        assertTrue(list.select(0));
+        assertArrayEquals(
+            new CampusExchange(original, 0, false).proposal.encode(),
+            list.exchange(false).proposal.encode());
+        assertArrayEquals(before, levels.encode());
+    }
+
+    @Test
+    public void directoryPicksActualFootprintsAndNeverPromotesNavigationIntoAnEdit() {
+        CampusCopy original = atC4(pair());
+        CampusDirectory list = new CampusDirectory(original.layout, 0, null, false);
+        assertEquals("copyChoose", list.issue());
+        assertFalse(list.pick(-1));
+        assertFalse(list.pick(36));
+        assertTrue(list.pick(13));
+        Part first = list.selected;
+        assertTrue(original.layout.parts.contains(first));
+        Room r = first.roomData();
+        assertTrue(list.footprint(r.x, r.z));
+        assertTrue(list.footprint(r.x + r.w - 1, r.z + r.d - 1));
+        assertFalse(list.footprint(r.x + r.w, r.z));
+        assertFalse(list.footprint(r.x, r.z + r.d));
+        assertFalse(list.footprint(-1, r.z));
+        assertFalse(list.footprint(20, r.z));
+        assertTrue(list.selected == first);
+        Room second = first.bay.room(1);
+        assertTrue(list.footprint(second.x, second.z));
+        assertEquals(4, list.selected.number);
+        assertEquals("X -35 … -18", CampusCopy.bounds(PLAN, list.selected, true));
+        assertNull(list.exchange(false));
+        assertFalse(list.select(2));
+        assertNull(list.selected);
+        assertNull(list.review);
+        assertEquals("pickDoor", list.issue());
+    }
+
+    @Test
+    public void directoryDropsMissingDoorsAndClosedAddressesWithoutReusingTheOldTarget() {
+        CampusFloors levels = pair().edit(1, "Upper", 90, 6);
+        Bay original = CampusRooms.generated(levels, 49);
+        levels = levels.patch(49, original.without(0));
+        assertNotNull(levels);
+        CampusCopy base = atC4(levels);
+        CampusDirectory list = new CampusDirectory(base.layout, 0, base.source, true);
+        assertTrue(list.pick(13));
+        assertEquals(3, list.selected.number);
+        assertTrue(list.browse(1));
+        assertNull(list.selected);
+        assertNull(list.review);
+        assertNull(list.exchange(false));
+        assertTrue(list.select(0));
+        assertEquals(4, list.selected.number);
+        assertTrue(list.browse(-1));
+        assertEquals(1, list.selected.slot);
+        assertEquals(4, list.selected.number);
+        assertTrue(list.pick(35));
+        assertEquals("roomClosed", list.issue());
+        assertNull(list.selected);
+        assertNull(list.exchange(false));
+    }
+
+    @Test
+    public void directoryNeverDisclosesASiblingOfARestrictedRoomOrExchangesPins() {
+        CampusFloors initial = pair();
+        CampusCopy base = atC4(initial);
+        CampusCopy blocked = atC4(initial.patch(13, base.destination.edit(0, Action.PIN).bay));
+        CampusDirectory locked = new CampusDirectory(blocked.layout, 0, blocked.source, true);
+        assertTrue(locked.pick(13));
+        assertEquals("swapPinned", locked.issue());
+        assertNull(locked.exchange(true));
+        assertTrue(locked.select(1));
+        assertNotNull(locked.exchange(true).proposal);
+        for (Part part : new Part[] { base.neighbor(0), base.destination.part(initial, 0, true) }) {
+            Pos p = new Pos(0, PLAN.west + part.x, part.y, PLAN.north + part.z);
+            for (Cell cell : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.CABLE, Cell.ACTIVE }) {
+                CampusCopy hidden = preview(initial, Survey.capture(p, p, v -> cell), SiteReservations.EMPTY);
+                CampusDirectory list = new CampusDirectory(hidden.layout, 0, hidden.source, true);
+                assertTrue(list.pick(13));
+                assertNull(list.parcel(13));
+                assertFalse(list.select(1));
+                assertNull(list.selected);
+                assertNull(list.review);
+                assertNull(list.exchange(false));
+            }
+        }
+    }
+
+    @Test
     public void orbitalFittingsDoNotSilentlyChangeOnTheWayBack() {
         CampusFloors levels = pair().style(0, CampusStyle.ORBITAL);
         CampusCopy base = preview(levels, PAGE, SiteReservations.EMPTY);

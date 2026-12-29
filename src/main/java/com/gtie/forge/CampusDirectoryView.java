@@ -1,0 +1,237 @@
+package com.gtie.forge;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import net.minecraft.client.resources.I18n;
+
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Bay;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Pick an address on a single floor without moving the camera or accepting a draft. */
+@SideOnly(Side.CLIENT)
+final class CampusDirectoryView {
+
+    private CampusDirectory list;
+    private CampusInterior eye;
+    private boolean detail;
+    private BooleanSupplier current;
+
+    boolean open() {
+        return list != null;
+    }
+
+    void show(CampusLayout layout, int level, Part focus, boolean arranging) {
+        detail = false;
+        list = new CampusDirectory(layout, level, focus, arranging);
+        eye = null;
+    }
+
+    boolean close() {
+        list = null;
+        eye = null;
+        return true;
+    }
+
+    boolean pick(double x, double y) {
+        if (eye != null || !current.getAsBoolean()) return false;
+        if (!detail) return list.pick(CampusCopyView.addressAt(x, y));
+        return list.footprint(
+            (int) Math.floor((x - CampusCopyView.LEFT) / CampusCopyView.UNIT),
+            (int) Math.floor((y - CampusCopyView.TOP) / CampusCopyView.UNIT));
+    }
+
+    private static String label(String key) {
+        return I18n.format("gtie.model." + key);
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> text, BooleanSupplier enabled,
+        BooleanSupplier action, BooleanSupplier show) {
+        BooleanSupplier visible = () -> open() && show.getAsBoolean();
+        panel.child(
+            Scada
+                .button(
+                    () -> visible.getAsBoolean() ? Scada.fit(text.get(), width - 6) : "",
+                    () -> visible.getAsBoolean() && enabled.getAsBoolean(),
+                    () -> x == 206 && y == 193,
+                    action)
+                .pos(x, y)
+                .size(width, 17)
+                .setEnabledIf(w -> visible.getAsBoolean()));
+    }
+
+    private boolean tall() {
+        return list.selected != null && list.selected.height >= 3;
+    }
+
+    private boolean refresh(boolean changed) {
+        if (list.parcel(list.cell) == null) detail = false;
+        if (eye != null) eye = tall() ? new CampusInterior() : null;
+        return changed;
+    }
+
+    private String row(int slot) {
+        Bay bay = list.parcel(list.cell);
+        Part p = bay.part(list.layout.floors, slot, false);
+        return (list.selected != null && list.selected.slot == slot ? "> " : "") + "#"
+            + p.number
+            + (p.roomData()
+                .pinned() ? "* " : "  ")
+            + bay.interior(slot).symbol
+            + "  "
+            + p.width
+            + "×"
+            + p.depth
+            + "×"
+            + p.height;
+    }
+
+    void attach(ModularPanel panel, BooleanSupplier visible, BooleanSupplier ready, Predicate<Part> jump,
+        Consumer<CampusExchange> preview) {
+        current = ready;
+        for (int i = 0; i < CampusRooms.CAPACITY; i++) {
+            int slot = i;
+            button(
+                panel,
+                206,
+                34 + 20 * i,
+                96,
+                () -> row(slot),
+                ready,
+                () -> refresh(list.select(slot)),
+                () -> visible.getAsBoolean() && list.parcel(list.cell) != null
+                    && slot < list.parcel(list.cell)
+                        .size());
+        }
+        for (int step : new int[] { -1, 1 }) {
+            button(
+                panel,
+                step < 0 ? 206 : 280,
+                120,
+                22,
+                () -> step < 0 ? "<" : ">",
+                () -> ready.getAsBoolean() && list.rank + step >= 0 && list.rank + step < list.layout.order.length,
+                () -> refresh(list.browse(step)),
+                visible);
+        }
+        button(
+            panel,
+            87,
+            2,
+            49,
+            () -> label(detail ? "roomMap" : "roomZoom"),
+            () -> ready.getAsBoolean() && list.parcel(list.cell) != null,
+            () -> {
+                detail = !detail;
+                return true;
+            },
+            () -> visible.getAsBoolean() && eye == null && list.parcel(list.cell) != null);
+        button(panel, 87, 2, 49, () -> "90° >", ready, () -> eye.turn(1), () -> visible.getAsBoolean() && eye != null);
+        button(
+            panel,
+            206,
+            149,
+            96,
+            () -> label(eye == null ? "eyeLevel" : "copyPlan"),
+            () -> ready.getAsBoolean() && tall(),
+            () -> {
+                eye = eye == null ? new CampusInterior() : null;
+                return true;
+            },
+            visible);
+        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, this::close, visible);
+        button(
+            panel,
+            206,
+            193,
+            96,
+            () -> label("adjust"),
+            () -> ready.getAsBoolean() && list.selected != null,
+            () -> ready.getAsBoolean() && list.selected != null && jump.test(list.selected) && close(),
+            visible);
+        for (boolean refit : new boolean[] { false, true }) {
+            button(
+                panel,
+                refit ? 106 : 6,
+                193,
+                96,
+                () -> label(refit ? "swapFinish" : "swapRooms"),
+                () -> ready.getAsBoolean() && list.issue() == null,
+                () -> {
+                    if (!ready.getAsBoolean()) return false;
+                    CampusExchange swap = list.exchange(refit);
+                    if (swap == null) return false;
+                    preview.accept(swap);
+                    return true;
+                },
+                () -> visible.getAsBoolean() && list.source != null);
+        }
+    }
+
+    private static String address(Part room) {
+        return CampusCopy.address(CampusCopy.cell(room.bay)) + " #" + room.number;
+    }
+
+    void draw() {
+        int level = list.level();
+        CampusFloors.Floor floor = list.layout.floors.get(level);
+        Part target = list.selected;
+        if (eye != null) eye.draw(target);
+        else {
+            Part source = list.source;
+            int from = source != null && source.level == level ? CampusCopy.cell(source.bay) : -1;
+            if (detail) {
+                Bay bay = list.parcel(list.cell);
+                CampusCopyView.drawGrid();
+                for (int i = 0; i < bay.size(); i++) {
+                    Part room = bay.part(list.layout.floors, i, false);
+                    CampusCopyView.plot(room, target != null && i == target.slot ? Scada.ACTION : Scada.MUTED);
+                }
+                CampusCopyView.seams(bay);
+            } else CampusCopyView.drawMap(list::parcel, from, list.cell);
+            Scada.text("Y " + floor.y, 152, 6, Scada.TEXT);
+            if (source != null) {
+                Scada.text(label("copyFrom"), 152, 30, Scada.INCOMING);
+                Scada.text(address(source), 152, 42, Scada.TEXT);
+                Scada.text("Y " + source.y, 152, 53, Scada.MUTED);
+            }
+            if (target != null) {
+                Scada.text(label("moveTo"), 152, 74, Scada.ACTION);
+                Scada.text(address(target), 152, 86, Scada.TEXT);
+                Scada.text(Scada.fit(label("solid"), 44), 152, 101, Scada.MUTED);
+                Scada.text("" + list.review.solid, 152, 112, list.review.solid == 0 ? Scada.TEXT : Scada.WARN);
+                Scada.text(Scada.fit(label("missing"), 44), 152, 126, Scada.MUTED);
+                Scada.text("" + list.review.missing, 152, 137, list.review.missing == 0 ? Scada.TEXT : Scada.WARN);
+            }
+        }
+        Scada.text(Scada.fit(floor.name, 92), 202, 4, Scada.TEXT);
+        String rank = (list.rank + 1) + "/" + list.layout.order.length;
+        Scada.text(rank, 248 - Scada.width(rank) / 2, 105, Scada.ACTION);
+        String issue = current.getAsBoolean() ? list.issue() : "guard";
+        if (target != null) {
+            Scada.text(address(target) + "  Y " + target.y, 2, 155, Scada.ACTION);
+            boolean pin = target.roomData()
+                .pinned();
+            Scada.alignRight(label(pin ? "cutPinned" : "doorFree"), 194, 155, pin ? Scada.WARN : Scada.TEXT);
+        } else Scada.text(
+            list.cell < 0 ? label("copyArea") : CampusCopy.address(list.cell) + "  Y " + floor.y,
+            2,
+            155,
+            Scada.TEXT);
+        String hint = issue != null ? issue : !tall() ? "copyLow" : list.source == null ? "doorEdit" : "doorSwap";
+        Scada.text(Scada.fit(label(hint), 192), 2, 165, issue == null || list.cell < 0 ? Scada.MUTED : Scada.WARN);
+        if (list.source == null) {
+            if (detail && target != null) {
+                Scada.text(CampusCopy.bounds(list.layout.plan, target, true), 2, 176, Scada.TEXT);
+                Scada.text(CampusCopy.bounds(list.layout.plan, target, false), 2, 187, Scada.TEXT);
+            } else Scada
+                .text(Scada.fit(label(target == null ? "doorLegend" : "roomIndexHint"), 192), 2, 181, Scada.INCOMING);
+        }
+    }
+}
