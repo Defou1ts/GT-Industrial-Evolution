@@ -1137,13 +1137,26 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && run.service.layout.plan == campus.plan();
     }
 
+    int wiringRevision() {
+        return serial;
+    }
+
     boolean canMe(CampusJoint joint, CampusFeed mv, CampusFeed line) {
-        return !busy() && checkedMe == line
+        return inspectedMe(joint, mv, line) && line.projectable();
+    }
+
+    // A completely installed branch can still be inspected. It must not enable a guide.
+    boolean inspectedMe(CampusJoint joint, CampusFeed mv, CampusFeed line) {
+        return !busy() && joint != null
+            && line != null
+            && mv != null
+            && checkedMe == line
             && checkedJoint == joint
             && checkedPower == mv
             && measuredId == serial
             && joint.report != null
-            && line.projectable()
+            && mv.sheet() != null
+            && line.sheet() != null
             && campus.ready()
             && campus.plan() == line.service.layout.plan;
     }
@@ -1465,7 +1478,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                     || line != null && !CampusPowerStage.readPair(in, line) ? null
                         : CampusPowerStage.readBills(in, joint, run);
                 if (joint.report != null) {
-                    if (line != null && sector >= 0) line.focusGap(sector, Phase.ALL);
+                    if (sector >= 0) (line == null ? run : line).focusGap(sector, startPhase);
                     if (glass != null) campus.lastMe = glass;
                     if (saved != null) campus.lastPower = saved;
                     checkedJoint = joint;

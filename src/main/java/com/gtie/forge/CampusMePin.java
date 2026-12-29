@@ -78,6 +78,24 @@ final class CampusMePin {
         return null;
     }
 
+    // Only a crossed sector of the exact branch can become a short-lived map address.
+    CampusPowerPin section(CampusJoint joint, int sector, boolean power) {
+        if (sector < 0 || sector >= CampusPlan.COUNT) return null;
+        CampusFeed mv = CampusPowerStage.reopen(joint, address.trace);
+        CampusFeed line = reopen(joint, mv);
+        if (line == null) return null;
+        CampusPlan plan = line.service.layout.plan;
+        for (Pos cell : (power ? mv : line).selected().cells) {
+            if (plan.sector(cell.x, cell.z) != sector) continue;
+            return CampusPowerPin.cursor(joint, mv, mv.focusEast, sector);
+        }
+        return null;
+    }
+
+    CampusMePin at(CampusPowerPin scoped) {
+        return new CampusMePin(scoped, x, z, code, selection);
+    }
+
     Pos endpoint(CampusPlan plan, int row) {
         CampusTrace trace = address.trace;
         if (row == 0) return new Pos(plan.dimension, plan.west + trace.x, trace.floor + 1, plan.north + trace.z);

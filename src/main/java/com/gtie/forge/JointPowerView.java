@@ -108,7 +108,10 @@ final class JointPowerView {
             phase = Phase.ALL;
             return true;
         }
-        if (!request()) return false;
+        CampusFeed power = CampusPowerStage.reopen(joint, saved.trace);
+        if (power == null || !host.passage()
+            .requestPower(joint, power, saved.sector, saved.phase, false, null)) return false;
+        run = power;
         sector = saved.sector;
         phase = saved.phase;
         return true;

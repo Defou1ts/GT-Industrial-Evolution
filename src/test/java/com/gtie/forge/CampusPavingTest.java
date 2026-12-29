@@ -592,6 +592,35 @@ public final class CampusPavingTest {
             assertEquals(new java.util.ArrayList<>(order), line.sheet().order);
             assertEquals(1, line.sheet().sectors[map.sector(installed.x, installed.z)].installed[0]);
             assertEquals(1, line.sheet().sectors[map.sector(head.x, head.z)].installed[0]);
+            CampusWiring wire = CampusWiring.snapshot(map, line);
+            assertNotNull(wire);
+            assertNull(CampusWiring.snapshot(START, line));
+            assertEquals(order.size(), wire.count);
+            int index = 0;
+            for (int sector : order) {
+                assertEquals(sector, wire.order[index++]);
+                assertEquals(line.sheet().sectors[sector].needed[0], wire.needed[sector]);
+                assertEquals(line.sheet().sectors[sector].installed[0], wire.installed[sector]);
+                int first = wire.nextGap(sector, -1);
+                int next = first;
+                Set<Integer> picks = new HashSet<>();
+                for (int n = 0; n < wire.needed[sector]; n++) {
+                    assertTrue(picks.add(next));
+                    assertTrue(wire.missing(next));
+                    Pos p = wire.cells[next];
+                    assertEquals(sector, map.sector(p.x, p.z));
+                    next = wire.nextGap(sector, next);
+                }
+                assertEquals(first, next);
+            }
+            for (int i = 0; i < wire.cells.length; i++) {
+                Pos p = wire.cells[i];
+                assertEquals(i, wire.index(map.sector(p.x, p.z), p.y, (p.x & 15) + 16 * (p.z & 15)));
+                assertEquals(!p.equals(head) && !p.equals(installed), wire.missing(i));
+            }
+            assertEquals(-1, wire.index(49, head.y, 256));
+            assertEquals(-1, wire.index(49, head.y, -1));
+            assertEquals(-1, wire.nextGap(0, -1));
             CampusRunSheet installedSheet = line.sheet();
             Request empty = glass(quote, address, 20);
             empty.reviewPower(link, null, read);
@@ -599,6 +628,10 @@ public final class CampusPavingTest {
             CampusPowerStage.writeBills(out, empty.meBills);
             assertTrue(CampusPowerStage.readPair(out, line));
             CampusRunSheet bare = line.sheet();
+            assertFalse(wire.missing(wire.cells.length - 1));
+            assertTrue(
+                CampusWiring.snapshot(map, line)
+                    .missing(wire.cells.length - 1));
             int count = line.west.cells.size();
             assertEquals(count + ">" + (count - 2), installedSheet.balance(bare, -1));
             assertEquals((count - 2) + ">" + count, bare.balance(installedSheet, -1));
@@ -760,14 +793,35 @@ public final class CampusPavingTest {
         assertEquals(5, route.room.number);
         assertFalse(route.focusEast);
         assertTrue(pin.matches(reopened, power, route, 49));
+        for (boolean mv : new boolean[] { false, true }) {
+            assertNull(pin.section(reopened, -1, mv));
+            assertNull(pin.section(reopened, 81, mv));
+            assertNull(pin.section(reopened, 0, mv));
+            for (Pos p : (mv ? power : route).selected().cells) {
+                int scope = plan.sector(p.x, p.z);
+                CampusPowerPin part = pin.section(reopened, scope, mv);
+                assertNotNull(part);
+                assertEquals(scope, part.sector);
+                assertTrue(part.matches(reopened, power));
+                if (!mv) assertNotNull(
+                    pin.at(part)
+                        .reopen(reopened, power));
+            }
+        }
+        assertEquals(49, pin.address.sector);
+        assertNull(reopened.report);
         assertNull(route.sheet());
         route.focus(true, false);
         assertFalse(pin.matches(reopened, power, route, 49));
         CampusService.Machine original = street.ports.remove(0);
         try {
             assertNull(pin.reopen(reopened, power));
+            assertNull(pin.section(reopened, 49, false));
+            assertNull(pin.section(reopened, 49, true));
             street.ports.add(0, new CampusService.Machine(original.x, original.z, GalleryRoute.DRIVE + 1));
             assertNull(pin.reopen(reopened, power));
+            assertNull(pin.section(reopened, 49, false));
+            assertNull(pin.section(reopened, 49, true));
             street.ports.add(1, original);
             assertEquals(1, pin.reopen(reopened, power).port);
         } finally {

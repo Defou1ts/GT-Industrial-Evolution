@@ -291,13 +291,22 @@ final class JointMeView {
             this::idle,
             () -> open() && idle() && host.ports(joint, mv, line, sector),
             () -> open() && joint.returnPad >= 0 && (sector < 0 || !quoted()));
-        host.viewButton(panel, 6, 193, 96, () -> model("floorAll"), () -> quoted() && sector >= 0, () -> {
+        host.viewButton(panel, 6, 193, 60, () -> model("floorAll"), () -> quoted() && sector >= 0, () -> {
             if (!quoted()) return false;
             line.focusFirst(line.focusEast);
             sector = -1;
             page = -1;
             return true;
         }, () -> open() && (joint.returnPad < 0 || sector >= 0 && quoted()));
+        host.viewButton(
+            panel,
+            68,
+            193,
+            34,
+            () -> "9×9",
+            () -> sheetOpen() && joint.returnPad >= 0,
+            () -> sheetOpen() && host.ports(joint, mv, line, sector),
+            () -> quoted() && sector >= 0 && joint.returnPad >= 0);
         host.viewButton(panel, 104, 193, 98, () -> {
             int next = nextSector();
             return next < 0 ? model("nextSector") : CampusPlan.label(next) + " >";

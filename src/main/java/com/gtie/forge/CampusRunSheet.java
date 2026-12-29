@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 
 import net.minecraft.network.PacketBuffer;
@@ -15,6 +16,13 @@ import com.gtie.forge.CampusProjection.Phase;
 final class CampusRunSheet {
 
     final Bill bill;
+    // Preserve the existing compact reply for the local wiring inspector only.
+    private final BitSet missing = new BitSet();
+
+    boolean missing(int index) {
+        return missing.get(index);
+    }
+
     final List<Integer> order = new ArrayList<>();
     final Tally[] sectors = new Tally[CampusPlan.COUNT];
     final Tally total = new Tally();
@@ -74,6 +82,7 @@ final class CampusRunSheet {
                 sheet.order.add(sector);
             }
             Phase phase = branch.phase(i);
+            if (gap) sheet.missing.set(i);
             sheet.sectors[sector].add(phase, gap, i);
             sheet.total.add(phase, gap, i);
         }

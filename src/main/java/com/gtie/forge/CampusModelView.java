@@ -125,10 +125,33 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     boolean ports(CampusJoint joint, CampusFeed mv, CampusFeed line, int sector) {
         CampusMePin target = CampusMePin.cursor(joint, mv, line, line.focusEast, sector);
         if (target == null || passage() == null) return false;
-        boolean checked = passage().canMe(joint, mv, line);
+        boolean checked = passage().inspectedMe(joint, mv, line);
         close();
         map.inspect(target, sector < 0, checked ? mv : null, checked ? line : null);
         return true;
+    }
+
+    // Map picks are temporary addresses. Rebuild from the current survey, then use the normal server quote.
+    boolean resumeSection(int sector, boolean mv) {
+        CampusMePin origin = sync.cursor;
+        if (origin == null || sector < 0 || sector >= CampusPlan.COUNT) return false;
+        CampusTrace trace = origin.address.trace;
+        CampusService street = reopen(trace.bay, trace.slot, trace.floor);
+        if (street == null) return false;
+        CampusJoint joint = origin.address.reopen(street);
+        CampusPowerPin target = origin.section(joint, sector, mv);
+        if (target != null) {
+            boolean all = sync.cursorAll;
+            if (!mv) {
+                sync.cursor = origin.at(target);
+                sync.cursorAll = false;
+            }
+            if (gallery.resume(joint, null, target)) return true;
+            sync.cursor = origin;
+            sync.cursorAll = all;
+        }
+        close();
+        return false;
     }
 
     boolean resume(CampusPowerPin pin) {
