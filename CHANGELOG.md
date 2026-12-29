@@ -1,6 +1,8 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Recheck a refused ME projection](docs/demo-ru.md#отказ-в-проекции-мэ) from the same sector and locate a confirmed obstruction without opening a guide.
+- [Inspect shared tray cells](docs/demo-ru.md#общий-лоток), compare which rooms use the same point after a bend change and visit them at eye level. Toggle the [interior preview](docs/demo-ru.md#интерьер-комнаты) without moving the camera.
 - [Locate an ME glass or spare obstruction](docs/demo-ru.md#помеха-на-линии-мэ) in the atlas and recheck the same hall and sector on either available bend.
 - [Select a room in any tray comparison](docs/demo-ru.md#маршрут-одной-комнаты), see its path and shared length, switch bend order and inspect the view from its doorway.
 - [Locate a blocked MV run or spare lane](docs/demo-ru.md#помеха-на-ветке-mv) in its exact sector and slice. Recheck the same stage on either branch.
