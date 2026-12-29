@@ -34,7 +34,14 @@ final class GalleryRenderer {
     private int[] pixels;
     private ServiceScene service;
     private CampusSection section;
+    private CampusStreet street;
     private int generation = -1;
+
+    GalleryRenderer(CampusStreet street) {
+        this.street = street;
+        boxes = java.util.Collections.emptyList();
+        horizon = focal = 0;
+    }
 
     GalleryRenderer(CampusSection section) {
         this.section = section;
@@ -92,7 +99,8 @@ final class GalleryRenderer {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
         try {
             if (texture == null) texture = new DynamicTexture(W, H);
-            int revision = service == null ? 0 : service.generation;
+            int revision = street != null ? (street.dusk ? 1 : 0) + (street.sectors ? 2 : 0)
+                : service == null ? 0 : service.generation;
             if (uploaded != key || x != cx || z != cz || dir != facing || generation != revision) {
                 generation = revision;
                 paint(texture.getTextureData(), cx, cz, facing);
@@ -122,6 +130,10 @@ final class GalleryRenderer {
         x = cx;
         z = cz;
         dir = facing;
+        if (street != null) {
+            street.paint(buffer, depth);
+            return;
+        }
         if (section != null) {
             section.paint(buffer, depth, facing);
             return;

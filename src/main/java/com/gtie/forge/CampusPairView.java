@@ -34,6 +34,7 @@ final class CampusPairView {
     private CampusSection section;
     private GalleryRenderer renderer;
     private CampusInterior eye;
+    private CampusStreetView street;
     private int heading;
     private boolean list;
     private int sector = -1;
@@ -45,7 +46,7 @@ final class CampusPairView {
     }
 
     Part selected() {
-        return focus;
+        return street == null ? focus : street.selected();
     }
 
     boolean show(CampusCamera camera, CampusInterior from) {
@@ -66,6 +67,7 @@ final class CampusPairView {
         warning = null;
         edits = 0;
         focus = null;
+        street = null;
         section = null;
         renderer = null;
         eye = null;
@@ -106,6 +108,7 @@ final class CampusPairView {
             sector = current;
             return true;
         }
+        if (street != null) return street.pick(x, y);
         if (eye != null || section == null) return false;
         Part hit = section.pick((int) (x * 2), (int) (y * 2));
         return hit != null && focus(hit);
@@ -117,12 +120,14 @@ final class CampusPairView {
                 .step(sector, delta);
             return true;
         }
+        if (street != null) return street.turn(delta);
         heading = (heading + delta + 4) % 4;
         if (eye != null) eye.turn(delta);
         return true;
     }
 
     CampusInterior viewpoint() {
+        if (street != null) return street.viewpoint();
         CampusInterior view = new CampusInterior();
         view.turn(heading - CampusPair.inward(focus));
         return view;
@@ -163,9 +168,11 @@ final class CampusPairView {
     boolean refresh(CampusLayout layout, Part anchor, boolean undo) {
         CampusPair next = pair.rebound(layout, anchor);
         if (next == null) return false;
+        Part target = selected() == pair.anchor ? next.anchor : next.other();
         focus = focus == pair.anchor ? next.anchor : next.other();
         pair = next;
         this.layout = layout;
+        if (street != null) street = new CampusStreetView(pair, target);
         if (list) ledger.show(pair, layout);
         edits = undo ? edits - 1 : Math.min(edits + 1, 32);
         warning = null;
@@ -175,7 +182,16 @@ final class CampusPairView {
     }
 
     private boolean cutaway() {
-        return !list && eye == null;
+        return !list && eye == null && street == null;
+    }
+
+    private boolean outdoors() {
+        return !list && street != null;
+    }
+
+    private boolean endVisit() {
+        street = null;
+        return true;
     }
 
     private boolean restore() {
@@ -247,8 +263,8 @@ final class CampusPairView {
                 96,
                 () -> name(item.get()),
                 () -> true,
-                () -> open() && !list && focus == item.get(),
-                () -> focus(item.get()));
+                () -> open() && !list && selected() == item.get(),
+                () -> street != null ? street.approach(item.get()) : focus(item.get()));
         }
         button(
             panel,
@@ -263,6 +279,7 @@ final class CampusPairView {
                 edits = 0;
                 if (!pair.next()) return false;
                 if (list) ledger.show(pair, layout);
+                if (street != null) street = new CampusStreetView(pair, pair.other());
                 return focus(pair.other());
             });
         button(
@@ -270,50 +287,87 @@ final class CampusPairView {
             206,
             81,
             96,
-            () -> label(list ? "cutAll" : walls == Walls.OPEN ? "cutOne" : walls == Walls.ONE ? "cutClose" : "cutBoth"),
-            () -> list ? sector >= 0 && !ledger.bounds : eye == null,
+            () -> label(
+                list ? "cutAll"
+                    : outdoors() ? street.opening()
+                        : walls == Walls.OPEN ? "cutOne" : walls == Walls.ONE ? "cutClose" : "cutBoth"),
+            () -> list ? sector >= 0 && !ledger.bounds : outdoors() ? street.wide() : eye == null,
             () -> false,
             () -> {
                 if (list) {
                     sector = -1;
                     return true;
                 }
+                if (outdoors()) return street.uncover();
                 walls = walls == Walls.OPEN ? Walls.ONE : walls == Walls.ONE ? Walls.CLOSED : Walls.OPEN;
                 section = null;
                 renderer = null;
                 return true;
             });
+        button(panel, 206, 100, 46, () -> label("streetInside"), () -> true, () -> false, () -> {
+            eye = viewpoint();
+            return true;
+        }, this::cutaway);
+        button(panel, 254, 100, 48, () -> label("street"), () -> true, () -> false, () -> {
+            street = new CampusStreetView(pair, focus);
+            return true;
+        }, this::cutaway);
         button(
             panel,
             206,
             100,
             96,
-            () -> list ? I18n.format("gtie.deck.quote") : label(eye == null ? "eyeLevel" : "cutPair"),
+            () -> list ? I18n.format("gtie.deck.quote") : label(outdoors() ? "streetSection" : "cutPair"),
             () -> !list || ledger.ready(false),
             () -> list && !ledger.canGuide(sector),
             () -> {
                 if (list) return ledger.request(false, -1);
-                eye = eye == null ? viewpoint() : null;
+                if (outdoors()) return endVisit();
+                eye = null;
                 return true;
-            });
+            },
+            () -> !cutaway());
+        button(
+            panel,
+            58,
+            193,
+            70,
+            () -> label(street.dusk() ? "streetDay" : "streetDusk"),
+            () -> true,
+            () -> false,
+            () -> street.light(),
+            () -> outdoors() && !street.inside());
+        button(
+            panel,
+            130,
+            193,
+            72,
+            () -> label("streetSectors"),
+            () -> true,
+            () -> outdoors() && street.sectors(),
+            () -> street.toggleSectors(),
+            () -> outdoors() && !street.inside());
         button(
             panel,
             206,
             119,
             96,
             () -> list ? label(ledger.bounds ? "cutList" : "pairSurvey")
-                : I18n.format(
-                    CampusAvenue.entrance(focus)
-                        .pinned() ? "gtie.district.atDoor" : "gtie.district.noEntry"),
-            () -> list || CampusAvenue.entrance(focus)
-                .pinned(),
-            () -> false,
+                : outdoors() ? label(street.action())
+                    : I18n.format(
+                        CampusAvenue.entrance(focus)
+                            .pinned() ? "gtie.district.atDoor" : "gtie.district.noEntry"),
+            () -> list || (outdoors() ? street.hasDoor()
+                : CampusAvenue.entrance(focus)
+                    .pinned()),
+            () -> outdoors() && street.hasDoor(),
             () -> {
                 if (list) {
                     ledger.bounds = !ledger.bounds;
                     ledger.mapVisible = false;
                     return true;
                 }
+                if (outdoors()) return street.step();
                 heading = CampusPair.inward(focus);
                 eye = new CampusInterior();
                 return true;
@@ -349,15 +403,24 @@ final class CampusPairView {
             },
             () -> list && ledger.checked());
         button(panel, 206, 174, 96, () -> label("cutSelect"), () -> true, () -> false, choose);
-        button(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::close);
+        button(
+            panel,
+            206,
+            193,
+            96,
+            () -> label("cutCancel"),
+            () -> true,
+            () -> false,
+            () -> outdoors() ? street.back() || endVisit() : close());
         for (int delta : new int[] { -1, 1 }) button(
             panel,
             delta < 0 ? 6 : 32,
             193,
             24,
             () -> delta < 0 ? "<" : ">",
-            () -> !list || !ledger.bounds && pair.schedule()
-                .hasLedges(),
+            () -> outdoors() ? street.wide() || street.inside()
+                : !list || !ledger.bounds && pair.schedule()
+                    .hasLedges(),
             () -> false,
             () -> turn(delta));
     }
@@ -376,6 +439,10 @@ final class CampusPairView {
         if (list) {
             if (!ledger.detail()) schedule(plan);
             ledger.draw(sector);
+            return;
+        } else if (outdoors()) {
+            street.draw(plan);
+            if (warning != null) Scada.text(Scada.fit(label(warning), 188), 4, 3, Scada.BLOCKED);
             return;
         } else if (eye != null) eye.draw(focus);
         else {

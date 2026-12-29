@@ -23,6 +23,7 @@ import com.gtie.forge.GalleryScene.Box;
 final class DistrictTapScene {
 
     final List<Box> boxes = new ArrayList<>();
+    final List<Box> panes = new ArrayList<>();
     private final int w, d, lamp, cut;
     private final double top;
     final int inward, doorX, doorZ;
@@ -50,6 +51,14 @@ final class DistrictTapScene {
     }
 
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask) {
+        this(room, linked, fittings, mask, false);
+    }
+
+    static DistrictTapScene frontage(Part room, int mask) {
+        return new DistrictTapScene(room, null, room.bay.interior(room.slot), mask, true);
+    }
+
+    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street) {
         cut = mask;
         w = room.width;
         d = room.depth;
@@ -107,13 +116,36 @@ final class DistrictTapScene {
                             2.2);
                     }
                 }
-                box(rib ? DARK : wall, x, z, dx, dz, entry ? 2.2 : 0, top);
+                boolean window = !entry && !rib
+                    && room.roomData()
+                        .glass(i * 4 / length);
+                if (street && window) {
+                    // Leave a real aperture. Only the nearest pane tints the street view.
+                    box(wall, x, z, dx, dz, 0, .75);
+                    if (top >= 4) {
+                        box(wall, x, z, dx, dz, 2.15, 2.85);
+                        panes.add(new Box(GLASS, x, 2.85, z, x + dx, top - .55, z + dz));
+                        box(STEEL, x, z, across ? .08 : dx, across ? dz : .08, 2.85, top - .55);
+                        box(DARK, x - .12, z - .12, dx + .24, dz + .24, 2.72, 2.85);
+                        box(wall, x, z, dx, dz, top - .55, top);
+                    } else box(wall, x, z, dx, dz, 2.15, top);
+                    panes.add(new Box(GLASS, x, .75, z, x + dx, 2.15, z + dz));
+                    box(STEEL, x, z, across ? .045 : dx, across ? dz : .045, .75, 2.15);
+                    box(IVORY, x, z, dx, dz, 2.06, 2.11);
+                } else box(rib ? DARK : wall, x, z, dx, dz, entry ? 2.2 : 0, top);
+                if (street && cut < 0) {
+                    box(DARK, x - .13, z - .13, dx + .26, dz + .26, top, top + .12);
+                    box(lamp, x, z, dx, dz, top + .12, top + .17);
+                    if (entry) {
+                        box(GOLD, x, z, dx, dz, .01, .06);
+                        box(IVORY, x, z, dx, dz, 2.32, 2.56);
+                    }
+                }
                 box(entry ? GOLD : lamp, x - .04, z - .04, dx + .08, dz + .08, 2.2, 2.32);
                 if (entry) continue;
                 box(DARK, x - .04, z - .04, dx + .08, dz + .08, 0, .34);
-                if (!rib && room.roomData()
-                    .glass(i * 4 / length)) {
-                    box(GLASS, x - .02, z - .02, dx + .04, dz + .04, .75, 2.15);
+                if (window) {
+                    if (!street) box(GLASS, x - .02, z - .02, dx + .04, dz + .04, .75, 2.15);
                     box(IVORY, x - .05, z - .05, dx + .1, dz + .1, .68, .76);
                 }
                 if (!rib && i % 4 == 2) {
