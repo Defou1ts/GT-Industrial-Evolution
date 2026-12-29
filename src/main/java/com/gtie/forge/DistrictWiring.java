@@ -16,7 +16,7 @@ final class DistrictWiring {
     final boolean zFirst;
     final BitSet sources = new BitSet(), outlets = new BitSet(), isolated = new BitSet();
     final BitSet path = new BitSet(), blocked = new BitSet(), unseen = new BitSet();
-    // Draw at most two straight strokes per room, regardless of path length.
+    // Direct runs use two strokes. A bypass can use up to twelve per room.
     final List<Stroke> strokes = new ArrayList<>();
     final BitSet conflicts = new BitSet();
     int longest;
@@ -34,7 +34,24 @@ final class DistrictWiring {
     }
 
     DistrictWiring(DistrictScene scene, boolean zFirst) {
+        this(scene, zFirst, null, -1);
+    }
+
+    DistrictWiring bypass(DistrictScene scene, int reserve) {
+        return new DistrictWiring(scene, zFirst, intersections(reserve), reserve);
+    }
+
+    BitSet intersections(int reserve) {
+        BitSet hits = (BitSet) blocked.clone();
+        if (reserve >= 0) {
+            for (int i = path.nextSetBit(0); i >= 0; i = path.nextSetBit(i + 1)) if (sector(i) == reserve) hits.set(i);
+        }
+        return hits;
+    }
+
+    private DistrictWiring(DistrictScene scene, boolean zFirst, BitSet hits, int reserve) {
         this.zFirst = zFirst;
+        DistrictDetour detour = hits == null ? null : new DistrictDetour(scene, this, reserve);
         y = scene.layout.floors.get(scene.level).y - 6;
         Part[] shafts = new Part[4];
         for (Part p : scene.parts) {
@@ -50,33 +67,61 @@ final class DistrictWiring {
                 isolated.set(index(x, z));
                 continue;
             }
-            outlets.set(index(x, z));
             int sx = shaft.centerX(), sz = shaft.z + 2;
+            int tap = index(x, z), source = index(sx, sz), bend = zFirst ? index(sx, z) : index(x, sz);
+            if (detour != null && (crosses(hits, source, bend) || crosses(hits, bend, tap))) {
+                if (detour.connect(source, tap)) outlets.set(tap);
+                else isolated.set(tap);
+                continue;
+            }
+            outlets.set(tap);
             longest = Math.max(longest, 1 + Math.abs(x - sx) + Math.abs(z - sz));
-            int row = zFirst ? z : sz, column = zFirst ? sx : x;
-            strokes.add(new Stroke(Math.min(x, sx), row, Math.abs(x - sx) + 1, 1));
-            strokes.add(new Stroke(column, Math.min(z, sz), 1, Math.abs(z - sz) + 1));
-            path.set(index(Math.min(x, sx), row), index(Math.max(x, sx), row) + 1);
-            for (int i = Math.min(z, sz); i <= Math.max(z, sz); i++) path.set(index(column, i));
+            stroke(source, bend);
+            stroke(bend, tap);
         }
-        Survey page = scene.layout.page;
-        CampusPlan plan = scene.layout.plan;
         for (int i = path.nextSetBit(0); i >= 0; i = path.nextSetBit(i + 1)) {
-            int x = i % SIDE, z = i / SIDE;
-            int dx = plan.west + x - page.origin.x, dz = plan.north + z - page.origin.z, dy = y - page.origin.y;
-            Cell cell = page.origin.dimension == plan.dimension && dx >= 0
-                && dz >= 0
-                && dy >= 0
-                && dx < page.width
-                && dz < page.depth
-                && dy < page.height ? page.at(dx, dy, dz) : Cell.UNKNOWN;
-            if (cell == Cell.UNKNOWN || cell == Cell.PRIVATE || cell == Cell.UNSUPPORTED) unseen.set(i);
-            if (scene.layout.protectedArea(new Part(Kind.UTILITY, 4, scene.level, 0, x, z, 1, 1, y, 1))
-                || !unseen.get(i) && cell != Cell.AIR) {
+            if (blocked(scene, i)) {
                 blocked.set(i);
-                conflicts.set(z / 16 * CampusPlan.SIDE + x / 16);
+                conflicts.set(sector(i));
             }
         }
+        unseen.and(path);
+    }
+
+    static int sector(int i) {
+        return i / SIDE / 16 * CampusPlan.SIDE + i % SIDE / 16;
+    }
+
+    private static boolean crosses(BitSet hits, int a, int b) {
+        int step = a / SIDE == b / SIDE ? 1 : SIDE;
+        for (int i = Math.min(a, b); i <= Math.max(a, b); i += step) if (hits.get(i)) return true;
+        return false;
+    }
+
+    void stroke(int a, int b) {
+        int first = Math.min(a, b), last = Math.max(a, b);
+        int x = first % SIDE, z = first / SIDE;
+        strokes.add(new Stroke(x, z, last % SIDE - x + 1, last / SIDE - z + 1));
+        if (z == last / SIDE) path.set(first, last + 1);
+        else for (int i = first; i <= last; i += SIDE) path.set(i);
+    }
+
+    // Unobserved space stays unverified. A private or unknown sample inside the page is protected.
+    boolean blocked(DistrictScene scene, int i) {
+        Survey page = scene.layout.page;
+        CampusPlan plan = scene.layout.plan;
+        int x = i % SIDE, z = i / SIDE;
+        int dx = plan.west + x - page.origin.x, dz = plan.north + z - page.origin.z, dy = y - page.origin.y;
+        boolean sampled = page.origin.dimension == plan.dimension && dx >= 0
+            && dz >= 0
+            && dy >= 0
+            && dx < page.width
+            && dz < page.depth
+            && dy < page.height;
+        Cell cell = sampled ? page.at(dx, dy, dz) : Cell.UNKNOWN;
+        if (cell == Cell.UNKNOWN || cell == Cell.PRIVATE || cell == Cell.UNSUPPORTED) unseen.set(i);
+        return sampled && cell != Cell.AIR
+            || scene.layout.protectedArea(new Part(Kind.UTILITY, 4, scene.level, 0, x, z, 1, 1, y, 1));
     }
 
     private static int index(int x, int z) {

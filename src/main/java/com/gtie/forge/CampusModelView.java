@@ -1191,7 +1191,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     @Override
     public Result onMousePressed(int button) {
-        if (!open() || button != 0 || styles.open()) return Result.IGNORE;
+        if (!open() || button != 0) return Result.IGNORE;
+        if (styles.open()) return styles.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (gallery.active()) return gallery.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (avenue != null || mouseX() < 0
             || mouseX() >= CampusCamera.WIDTH

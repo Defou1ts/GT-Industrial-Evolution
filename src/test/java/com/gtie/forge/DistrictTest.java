@@ -317,6 +317,71 @@ public final class DistrictTest {
     }
 
     @Test
+    public void trayReserveReroutesOnlyAffectedRunsAndNeverEditsTheCampus() {
+        CampusLayout source = layout(D);
+        byte[] before = source.floors.encode();
+        DistrictScene scene = new DistrictScene(new CampusLayout(source, 4, 0, CampusStyle.ATRIUM), 4, 0);
+        for (boolean zFirst : new boolean[] { false, true }) {
+            DistrictWiring direct = scene.wiring(zFirst);
+            java.util.BitSet original = (java.util.BitSet) direct.path.clone();
+            assertTrue(
+                direct.intersections(-1)
+                    .isEmpty());
+            for (int sector = 0; sector < 81; sector++) {
+                java.util.BitSet hits = direct.intersections(sector);
+                DistrictWiring alternate = direct.bypass(scene, sector);
+                assertTrue(alternate.blocked.isEmpty());
+                assertTrue(
+                    alternate.intersections(sector)
+                        .isEmpty());
+                assertTrue(alternate.strokes.size() <= scene.count * 12);
+                assertEquals(scene.count, alternate.outlets.cardinality() + alternate.isolated.cardinality());
+                assertEquals(alternate.path, alternate.unseen);
+                if (hits.isEmpty()) assertEquals(original, alternate.path);
+                if (sector == 30) assertFalse(alternate.isolated.isEmpty());
+                if (!zFirst && sector == 28) {
+                    assertFalse(hits.isEmpty());
+                    assertEquals(direct.outlets, alternate.outlets);
+                    assertFalse(alternate.path.equals(original));
+                    int i = hits.nextSetBit(0);
+                    assertEquals(-64, PLAN.west + i % 144);
+                    assertEquals(-27, PLAN.north + i / 144);
+                    assertEquals(alternate.path, direct.bypass(scene, sector).path);
+                }
+                for (int i = original.nextSetBit(0); i >= 0; i = original.nextSetBit(i + 1)) {
+                    if (i / 144 >= 72 && i % 144 >= 72 && sector % 9 < 4 && sector / 9 < 4)
+                        assertTrue(alternate.path.get(i));
+                }
+                assertEquals(original, direct.path);
+            }
+        }
+        assertArrayEquals(before, source.floors.encode());
+    }
+
+    @Test
+    public void trayDetourRespectsTheSurveyAndDoesNotCountAnIsolatedShaftAsSavings() {
+        for (Cell value : new Cell[] { Cell.PRIVATE, Cell.BLOCK, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.CABLE }) {
+            Pos pos = new Pos(0, PLAN.west + 26, 64, PLAN.north + 53);
+            Survey page = Survey.capture(pos, pos, point -> value);
+            DistrictScene scene = new DistrictScene(new CampusLayout(PLAN, D, page, SiteReservations.EMPTY), 4, 0);
+            DistrictWiring direct = scene.wiring(false);
+            assertTrue(direct.blocked.get(53 * 144 + 26));
+            DistrictWiring alternate = direct.bypass(scene, -1);
+            assertFalse(alternate.path.intersects(direct.blocked));
+            assertTrue(alternate.blocked.isEmpty());
+            assertEquals(direct.outlets, alternate.outlets);
+            assertEquals(alternate.path, alternate.unseen);
+        }
+        Pos source = new Pos(0, PLAN.west + 49, 64, PLAN.north + 53);
+        Survey page = Survey.capture(source, source, point -> Cell.BLOCK);
+        DistrictScene scene = new DistrictScene(new CampusLayout(PLAN, D, page, SiteReservations.EMPTY), 4, 0);
+        DistrictWiring alternate = scene.wiring(false)
+            .bypass(scene, -1);
+        assertFalse(alternate.isolated.isEmpty());
+        assertFalse(alternate.path.get(53 * 144 + 49));
+    }
+
+    @Test
     public void wiringReportsBlockedTraysWithoutGuessingMissingShaftsOrCells() {
         Pos source = new Pos(0, PLAN.west + 49, 64, PLAN.north + 53);
         for (Cell value : new Cell[] { Cell.AIR, Cell.BLOCK, Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE }) {

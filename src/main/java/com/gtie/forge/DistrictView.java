@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.BitSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -36,6 +37,45 @@ final class DistrictView {
     }
 
     private Sheet sheet = Sheet.PLANS;
+    private int reserve = -1, obstacle = -1;
+    private boolean detour;
+    private DistrictWiring direct, shown;
+    private BitSet hits = new BitSet();
+
+    private boolean trays() {
+        return open() && comparing && (sheet == Sheet.X_FIRST || sheet == Sheet.Z_FIRST);
+    }
+
+    private void refresh() {
+        if (!trays()) return;
+        direct = preview.wiring(sheet == Sheet.Z_FIRST);
+        hits = direct.intersections(reserve);
+        obstacle = hits.nextSetBit(0);
+        shown = detour && obstacle >= 0 ? direct.bypass(preview, reserve) : direct;
+    }
+
+    boolean pick(double mouseX, double mouseY) {
+        if (!trays() || mouseX < 2 || mouseX >= 146 || mouseY < 5 || mouseY >= 149 || direct.y < 0) return false;
+        int sector = ((int) mouseY - 5) / 16 * 9 + ((int) mouseX - 2) / 16;
+        reserve = reserve == sector ? -1 : sector;
+        refresh();
+        return true;
+    }
+
+    private boolean bypass() {
+        if (!trays() || !detour && obstacle < 0) return false;
+        detour = !detour;
+        shown = detour && obstacle >= 0 ? direct.bypass(preview, reserve) : direct;
+        return true;
+    }
+
+    private boolean nextObstacle() {
+        if (!trays() || obstacle < 0) return false;
+        int next = hits.nextSetBit(obstacle + 1);
+        obstacle = next < 0 ? hits.nextSetBit(0) : next;
+        return true;
+    }
+
     private final DistrictScene[] columns = new DistrictScene[3];
 
     CampusFloors selection() {
@@ -76,6 +116,10 @@ final class DistrictView {
 
     boolean close() {
         preview = original = null;
+        shown = direct = null;
+        hits.clear();
+        reserve = obstacle = -1;
+        detour = false;
         painted = null;
         java.util.Arrays.fill(columns, null);
         view = null;
@@ -161,6 +205,7 @@ final class DistrictView {
         int index = column(style);
         preview = index < 0 ? candidate(style) : columns[index];
         if (index < 0 && comparing) columns[2] = preview;
+        refresh();
         view = null;
         site = null;
         return true;
@@ -202,9 +247,30 @@ final class DistrictView {
                 .pos(206, 19)
                 .size(96, 15)
                 .setEnabledIf(w -> campus()));
+        panel.child(
+            Scada
+                .button(
+                    () -> label(detour ? "direct" : "bypass"),
+                    () -> trays() && (detour || obstacle >= 0),
+                    () -> detour,
+                    this::bypass)
+                .pos(6, 173)
+                .size(62, 17)
+                .setEnabledIf(w -> trays()));
+        panel.child(
+            Scada
+                .button(
+                    () -> label("nextHit"),
+                    () -> trays() && hits.cardinality() > 1,
+                    () -> false,
+                    this::nextObstacle)
+                .pos(70, 173)
+                .size(64, 17)
+                .setEnabledIf(w -> trays()));
         panel.child(Scada.button(this::nextSheet, () -> open() && comparing, () -> false, () -> {
             Sheet[] pages = Sheet.values();
             sheet = sheet == Sheet.PAVING && !campus() ? Sheet.PLANS : pages[(sheet.ordinal() + 1) % pages.length];
+            refresh();
             return true;
         })
             .pos(136, 173)
@@ -367,8 +433,16 @@ final class DistrictView {
         }
     }
 
-    private void drawTrays(boolean zFirst) {
-        DistrictWiring wire = preview.wiring(zFirst);
+    private static void outline(int i, int color) {
+        int x = 2 + i % 9 * 16, z = 5 + i / 9 * 16;
+        GuiDraw.drawRect(x, z, 16, 1, color);
+        GuiDraw.drawRect(x, z, 1, 16, color);
+        GuiDraw.drawRect(x, z + 15, 16, 1, color);
+        GuiDraw.drawRect(x + 15, z, 1, 16, color);
+    }
+
+    private void drawTrays() {
+        DistrictWiring wire = shown;
         GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
         GuiDraw.drawRect(2, 5, 144, 144, Scada.CANVAS);
         for (Part p : preview.parts) {
@@ -383,21 +457,51 @@ final class DistrictView {
         dots(wire.outlets, Scada.ACTION);
         dots(wire.sources, Scada.TEXT);
         dots(wire.isolated, Scada.BLOCKED);
-        for (int i = wire.conflicts.nextSetBit(0); i >= 0; i = wire.conflicts.nextSetBit(i + 1)) {
-            int x = 2 + i % 9 * 16, z = 5 + i / 9 * 16;
-            GuiDraw.drawRect(x, z, 16, 1, Scada.BLOCKED);
-            GuiDraw.drawRect(x, z, 1, 16, Scada.BLOCKED);
-            GuiDraw.drawRect(x, z + 15, 16, 1, Scada.BLOCKED);
-            GuiDraw.drawRect(x + 15, z, 1, 16, Scada.BLOCKED);
+        for (int i = wire.conflicts.nextSetBit(0); i >= 0; i = wire.conflicts.nextSetBit(i + 1))
+            outline(i, Scada.BLOCKED);
+        if (reserve >= 0) outline(reserve, Scada.WARN);
+        if (obstacle >= 0) {
+            int x = 2 + obstacle % 144, z = 5 + obstacle / 144;
+            GuiDraw.drawRect(x - 2, z, 5, 1, Scada.TEXT);
+            GuiDraw.drawRect(x, z - 2, 1, 5, Scada.TEXT);
+            GuiDraw.drawRect(x, z, 1, 1, Scada.BLOCKED);
         }
-        number(193, 6, preview.style.symbol, Scada.ACTION);
-        number(193, 21, zFirst ? "Z > X" : "X > Z", Scada.TEXT);
-        number(193, 36, wire.path.isEmpty() ? "—" : wire.path.cardinality() + " m", Scada.INCOMING);
-        number(193, 61, label("shaft"), Scada.TEXT);
-        number(193, 76, label("tap"), Scada.ACTION);
-        number(193, 91, label("conflict"), Scada.BLOCKED);
-        number(193, 117, label("unseenShort"), Scada.WARN);
+        number(193, 5, preview.style.symbol + "  " + (wire.zFirst ? "Z > X" : "X > Z"), Scada.TEXT);
+        number(193, 18, wire.path.isEmpty() ? "—" : wire.path.cardinality() + " m", Scada.INCOMING);
+        boolean lost = !wire.outlets.equals(direct.outlets);
+        if (detour) {
+            int delta = wire.path.cardinality() - direct.path.cardinality();
+            number(
+                193,
+                31,
+                lost ? label("lost") : (delta > 0 ? "+" : "") + delta + " m",
+                lost ? Scada.BLOCKED : Scada.GOOD);
+        }
+        number(
+            193,
+            45,
+            wire.outlets.cardinality() + "/" + preview.count,
+            wire.isolated.isEmpty() ? Scada.ACTION : Scada.BLOCKED);
+        number(193, 60, label("shaft"), Scada.TEXT);
+        number(193, 73, label("tap"), Scada.ACTION);
+        number(193, 86, label("conflict"), Scada.BLOCKED);
+        number(193, 99, Integer.toString(hits.cardinality()), hits.isEmpty() ? Scada.MUTED : Scada.BLOCKED);
+        number(193, 118, label("unseenShort"), Scada.WARN);
         number(193, 132, wire.path.isEmpty() ? "—" : Integer.toString(wire.unseen.cardinality()), Scada.WARN);
+
+        GuiDraw.drawRect(200, 114, 96, 40, Scada.SURFACE);
+        Scada.text(wire.y < 0 ? label("noShelf") : "Y " + wire.y + " " + label("draft"), 202, 114, Scada.WARN);
+        Scada
+            .text(reserve < 0 ? label("pick") : label("clear") + " " + CampusPlan.label(reserve), 202, 124, Scada.TEXT);
+        if (obstacle >= 0) {
+            CampusPlan plan = preview.layout.plan;
+            Scada.text(
+                CampusPlan.label(DistrictWiring.sector(obstacle)) + " X " + (plan.west + obstacle % 144),
+                202,
+                136,
+                Scada.BLOCKED);
+            Scada.text("     Z " + (plan.north + obstacle / 144), 202, 144, Scada.BLOCKED);
+        }
     }
 
     private void drawPaving() {
@@ -502,8 +606,10 @@ final class DistrictView {
 
     void draw(CampusRenderer renderer, int x, int y) {
         if (comparing && sheet == Sheet.WIRING) drawWiring();
-        else if (comparing && (sheet == Sheet.X_FIRST || sheet == Sheet.Z_FIRST)) drawTrays(sheet == Sheet.Z_FIRST);
-        else if (comparing && sheet == Sheet.GALLERY) drawGallery();
+        else if (trays()) {
+            drawTrays();
+            return;
+        } else if (comparing && sheet == Sheet.GALLERY) drawGallery();
         else if (comparing && sheet == Sheet.PAVING) drawPaving();
         else if (comparing) chart();
         else if (campus()) {
@@ -530,7 +636,7 @@ final class DistrictView {
             Scada.text(label("rooms") + "  " + original.count + " > " + preview.count, 202, 119, Scada.TEXT);
             Scada.text(label("area") + "  " + original.area + " > " + preview.area, 202, 133, Scada.INCOMING);
         }
-        if (comparing && (sheet == Sheet.WIRING || sheet == Sheet.X_FIRST || sheet == Sheet.Z_FIRST)) {
+        if (comparing && sheet == Sheet.WIRING) {
             int shelf = preview.wiring(false).y;
             Scada.text(shelf < 0 ? label("noShelf") : "Y " + shelf + "  " + label("traysOnly"), 1, 159, Scada.WARN);
             return;
