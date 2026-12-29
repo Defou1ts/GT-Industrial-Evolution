@@ -2,7 +2,9 @@ package com.gtie.forge;
 
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -136,7 +138,7 @@ final class CampusCopyView {
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, Predicate<Part> jump,
-        Predicate<CampusFinishCopy> applyFinish, BiPredicate<CampusCopy, CampusFloors> accept) {
+        Function<CampusFinishCopy, CampusCamera> applyFinish, BiPredicate<CampusCopy, CampusFloors> accept) {
         current = ready;
         directory.attach(panel, () -> copy == null, ready, jump, this::start, applyFinish);
         button(panel, 80, 2, 57, () -> label(atlas ? "copyPlan" : "copyArea"), () -> true, () -> {
@@ -484,9 +486,14 @@ final class CampusCopyView {
     }
 
     static void drawMap(IntFunction<Bay> parcels, int from, int to) {
+        drawMap(parcels, from, to, null);
+    }
+
+    static void drawMap(IntFunction<Bay> parcels, int from, int to, IntUnaryOperator differences) {
         for (int i = 0; i < 36; i++) {
             int x = 4 + i % 6 * 24, y = 5 + i / 6 * 24;
             Bay bay = parcels.apply(i);
+            int changed = differences == null ? 0 : differences.applyAsInt(i);
             int color = i == to ? Scada.ACTION : i == from ? Scada.INCOMING : bay == null ? Scada.RULE : Scada.MUTED;
             GuiDraw.drawRect(x, y, 23, 23, color);
             GuiDraw.drawRect(x + 1, y + 1, 21, 21, bay == null ? Scada.CANVAS : Scada.SURFACE);
@@ -495,12 +502,18 @@ final class CampusCopyView {
             if (bay == null) Scada.text("×", x + 9, y + 13, Scada.BLOCKED);
             else for (int j = 0; j < CampusRooms.CAPACITY; j++) {
                 Room room = bay.room(j);
+                if ((changed & 1 << j) != 0) {
+                    GuiDraw.drawRect(x + 4 + j * 4, y + 16, 3, 1, Scada.ACTION);
+                    GuiDraw.drawRect(x + 5 + j * 4, y + 15, 1, 3, Scada.ACTION);
+                    continue;
+                }
                 GuiDraw.drawRect(
                     x + 4 + j * 4,
                     y + 15,
                     3,
                     4,
-                    room == null ? Scada.RULE : room.pinned() ? Scada.WARN : Scada.INCOMING);
+                    room == null ? Scada.RULE
+                        : room.pinned() ? Scada.WARN : differences != null ? Scada.RULE : Scada.INCOMING);
             }
         }
     }

@@ -871,6 +871,240 @@ public final class CampusCopyTest {
         throw new AssertionError("hidden source");
     }
 
+    private static CampusDirectory resume(CampusFinishCopy copy) {
+        CampusLayout layout = new CampusLayout(
+            copy.layout.plan,
+            copy.proposal,
+            copy.layout.page,
+            SiteReservations.EMPTY);
+        for (Part p : layout.parts) {
+            if (p.bay != null && p.room() && p.bay.id == copy.before.bay.id && p.slot == copy.before.slot) {
+                CampusDirectory series = CampusDirectory.resume(copy, layout, p);
+                assertNotNull(series);
+                assertTrue(series.repeating());
+                assertTrue(series.focus == p);
+                assertTrue(series.selected == p);
+                assertTrue(series.layout.parts.contains(series.source));
+                assertFalse(series.source == copy.source);
+                return series;
+            }
+        }
+        throw new AssertionError("hidden target");
+    }
+
+    private static CampusFinishCopy firstFinish(CampusFloors levels, boolean fittingsOnly) {
+        CampusDirectory start = directory(levels, 12, 0);
+        assertTrue(start.pick(13));
+        assertTrue(start.select(1));
+        CampusFinishCopy first = start.copyFinish();
+        if (fittingsOnly) {
+            first.toggleAll();
+            first.toggle(Layer.FITTINGS);
+        }
+        assertNotNull(first.proposal);
+        return first;
+    }
+
+    @Test
+    public void repeatOnlyFittingsOnAnotherFloorAndRestoreOneEditAtATime() {
+        CampusFloors original = pair().edit(1, "Gallery", 90, 5);
+        byte[] before = original.encode();
+        CampusFinishCopy lower = firstFinish(original, true);
+        byte[] checkpoint = lower.proposal.encode();
+        CampusDirectory series = resume(lower);
+        assertNull(series.exchange(true));
+        assertNull(series.copyFinish().proposal);
+        assertNull(CampusDirectory.resume(lower, lower.layout, lower.before));
+        assertNull(CampusDirectory.resume(lower, series.layout, lower.before));
+        CampusLayout stale = new CampusLayout(
+            PLAN.attach(PAGE, "Works", original),
+            lower.proposal,
+            PAGE,
+            SiteReservations.EMPTY);
+        CampusDirectory staleView = new CampusDirectory(stale, 0, null, false);
+        assertTrue(staleView.pick(13));
+        assertTrue(staleView.select(1));
+        assertNull(CampusDirectory.resume(lower, stale, staleView.selected));
+        CampusFinishCopy upper = series.matchingDoor(1);
+        assertNotNull(upper);
+        assertTrue(upper.focus == series.focus);
+        assertEquals(90, upper.before.y);
+        assertEquals(4, upper.before.number);
+        assertEquals(12, upper.source.bay.id);
+        assertTrue(upper.includes(Layer.FITTINGS));
+        assertFalse(upper.includes(Layer.LEDGE));
+        assertArrayEquals(checkpoint, series.layout.floors.encode());
+        assertTrue(
+            original.rooms.find(12)
+                .same(upper.proposal.rooms.find(12)));
+        for (int id : new int[] { 13, 49 }) {
+            Bay host = upper.proposal.rooms.find(id);
+            assertEquals(CampusStyle.BOULEVARD, host.interior(1));
+            assertEquals(0, host.room(1).trim);
+            assertTrue(
+                CampusRooms.generated(original, id)
+                    .room(0)
+                    .same(host.room(0)));
+        }
+        CampusDirectory both = resume(upper);
+        assertNull(both.matchingDoor(-1));
+        assertTrue(both.selected == both.focus);
+        assertArrayEquals(
+            checkpoint,
+            CampusFloors.decode(checkpoint)
+                .encode());
+        assertNull(lower.proposal.rooms.find(49));
+        assertArrayEquals(before, original.encode());
+    }
+
+    @Test
+    public void verticalLookupSkipsMissingPinnedAndEqualDoorsInElevationOrder() {
+        CampusFloors stack = pair().edit(1, "Roof", 120, 5)
+            .edit(2, "Locked", 90, 5)
+            .edit(3, "Offices", 100, 5)
+            .edit(4, "Labs", 110, 5);
+        stack = stack.patch(
+            85,
+            CampusRooms.generated(stack, 85)
+                .edit(1, Action.PIN).bay);
+        stack = stack.patch(
+            121,
+            CampusRooms.generated(stack, 121)
+                .without(1));
+        stack = stack.patch(
+            157,
+            CampusRooms.generated(stack, 157)
+                .edit(1, Action.INTERIOR).bay);
+        CampusDirectory series = resume(firstFinish(stack, true));
+        assertNull(series.matchingDoor(0));
+        assertNull(series.matchingDoor(-1));
+        CampusFinishCopy copy = series.matchingDoor(1);
+        assertNotNull(copy);
+        assertEquals(120, copy.before.y);
+        assertEquals(49, copy.before.bay.id);
+        assertEquals(4, copy.before.number);
+        assertNull(series.matchingDoor(-1));
+        assertTrue(series.selected == copy.before);
+        assertTrue(
+            copy.proposal.rooms.find(85)
+                .same(stack.rooms.find(85)));
+        assertTrue(
+            copy.proposal.rooms.find(121)
+                .same(stack.rooms.find(121)));
+        assertTrue(
+            copy.proposal.rooms.find(157)
+                .same(stack.rooms.find(157)));
+    }
+
+    @Test
+    public void verticalSearchAndDifferenceCountIgnoreAPartiallyHiddenParcel() {
+        CampusFloors floors = pair().edit(1, "Restricted", 90, 5)
+            .edit(2, "Above", 100, 5);
+        // Protection covers whole columns. Only the intermediate floor has the affected sibling.
+        for (int id : new int[] { 13, 85 }) floors = floors.patch(
+            id,
+            CampusRooms.generated(floors, id)
+                .without(0));
+        Part hidden = CampusRooms.generated(floors, 49)
+            .part(floors, 0, false);
+        Pos p = new Pos(0, PLAN.west + hidden.x, hidden.y, PLAN.north + hidden.z);
+        for (Cell block : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE, Cell.CABLE }) {
+            CampusCopy base = preview(floors, Survey.capture(p, p, v -> block), SiteReservations.EMPTY);
+            CampusDirectory start = new CampusDirectory(base.layout, 0, base.source, true);
+            assertTrue(start.pick(13));
+            assertEquals(4, start.selected.number);
+            CampusDirectory series = resume(start.copyFinish());
+            CampusFinishCopy upper = series.matchingDoor(1);
+            assertNotNull(upper);
+            assertEquals(100, upper.before.y);
+            assertTrue(series.browse(-1));
+            assertNull(series.selected);
+            assertEquals(0, series.differentSlots(13));
+            assertNull(series.copyFinish());
+        }
+    }
+
+    @Test
+    public void matchingSettingsSurviveAnIntermediateRoomAndVisitsDoNotCommit() {
+        CampusFloors original = pair().edit(1, "Gallery", 90, 6)
+            .edit(2, "Roof", 100, 6);
+        original = original.patch(
+            49,
+            CampusRooms.generated(original, 49)
+                .trim(1, 6, false).bay);
+        CampusDirectory series = resume(firstFinish(original, false));
+        CampusFinishCopy gallery = series.matchingDoor(1);
+        assertEquals(90, gallery.before.y);
+        assertFalse(gallery.differs(Layer.LEDGE));
+        assertTrue(
+            gallery.selection()
+                .contains(Layer.LEDGE));
+        CampusDirectory above = resume(gallery);
+        CampusFinishCopy next = above.matchingDoor(1);
+        assertEquals(100, next.before.y);
+        assertTrue(next.includes(Layer.LEDGE));
+        assertEquals(6, next.after.roomData().trim);
+        next.toggleAll();
+        assertNull(next.proposal);
+        assertTrue(
+            above.copyFinish()
+                .includes(Layer.LEDGE));
+        assertNull(above.layout.floors.rooms.find(85));
+    }
+
+    @Test
+    public void floorDifferencesWrapOnceWithNoSourcePinOrClosedParcel() {
+        CampusDirectory series = resume(firstFinish(pair(), true));
+        assertEquals(0, series.differentSlots(12));
+        assertEquals(1, series.differentSlots(13));
+        assertEquals(0, series.differentSlots(35));
+        assertTrue(series.pick(35));
+        assertNull(series.copyFinish());
+        assertNull(series.matchingDoor(1));
+        int count = series.differentRooms();
+        assertTrue(count > 0);
+        Set<Integer> seen = new HashSet<>();
+        byte[] snapshot = series.layout.floors.encode();
+        Part first = null;
+        for (int i = 0; i < count; i++) {
+            CampusFinishCopy next = series.nextDifference();
+            if (i == 0) first = next.before;
+            assertTrue(seen.add(next.before.bay.id * CampusRooms.CAPACITY + next.before.slot));
+            assertFalse(
+                next.before.roomData()
+                    .pinned());
+            assertTrue(next.includes(Layer.FITTINGS));
+            assertFalse(next.includes(Layer.LEDGE));
+        }
+        assertTrue(series.nextDifference().before == first);
+        assertArrayEquals(snapshot, series.layout.floors.encode());
+        assertTrue(series.pick(13));
+        CampusDirectory changed = resume(series.copyFinish());
+        assertEquals(count - 1, changed.differentRooms());
+        assertEquals(0, changed.differentSlots(13));
+        assertTrue(changed.pick(12));
+        assertEquals("dressSource", changed.issue());
+        assertNull(changed.copyFinish());
+        assertTrue(changed.select(1));
+        assertEquals("swapPinned", changed.issue());
+        assertNull(changed.copyFinish());
+    }
+
+    @Test
+    public void siblingCopyRebindsTheSamePinnedDonorAndLeavesItsDoorIntact() {
+        CampusDirectory list = directory(pair(), 12, 1);
+        assertTrue(list.select(0));
+        CampusDirectory repeat = resume(list.copyFinish());
+        assertTrue(repeat.source.bay == repeat.focus.bay);
+        assertTrue(
+            repeat.source.roomData()
+                .same(list.source.roomData()));
+        assertEquals(5, repeat.source.roomData().access);
+        assertTrue(repeat.pick(13));
+        assertNull(repeat.exchange(false));
+        assertTrue(repeat.copyFinish().source == repeat.source);
+    }
+
     @Test
     public void copyFinishToExistingDoorAndReopenWithoutExchangingAnything() {
         CampusFloors initial = pair();

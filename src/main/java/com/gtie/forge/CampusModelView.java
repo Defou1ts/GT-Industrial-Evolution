@@ -925,9 +925,13 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             panel,
             () -> open() && sync.ready() && sync.plan() == camera.layout.plan,
             this::editAddress,
-            finish -> finish.layout == camera.layout && finish.source == camera.selected
-                && CampusLayout.allowed(sync.plan(), page, platform.sites(), finish.proposal)
-                && change(finish.proposal, false, finish.before.slot, finish.before.bay.id),
+            finish -> {
+                if (!arranging || finish.layout != camera.layout
+                    || finish.focus != camera.selected
+                    || !CampusLayout.allowed(sync.plan(), page, platform.sites(), finish.proposal)
+                    || !change(finish.proposal, false, finish.before.slot, finish.before.bay.id)) return null;
+                return camera;
+            },
             (copy, proposal) -> copy.layout == camera.layout && copy.source == camera.selected
                 && CampusLayout.allowed(sync.plan(), page, platform.sites(), proposal)
                 && change(proposal, false, copy.slot, copy.destination.id));

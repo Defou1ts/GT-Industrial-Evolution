@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -24,7 +25,7 @@ final class CampusDirectoryView {
     private CampusFinishCopy finish;
     private CampusInterior comparison;
     private boolean before;
-    private boolean detail;
+    private boolean detail, noMatch;
     private BooleanSupplier current;
 
     boolean open() {
@@ -32,7 +33,7 @@ final class CampusDirectoryView {
     }
 
     void show(CampusLayout layout, int level, Part focus, boolean arranging) {
-        detail = false;
+        noMatch = detail = false;
         list = new CampusDirectory(layout, level, focus, arranging);
         eye = null;
     }
@@ -47,6 +48,7 @@ final class CampusDirectoryView {
 
     boolean pick(double x, double y) {
         if (finish != null || eye != null || !current.getAsBoolean()) return false;
+        noMatch = false;
         if (!detail) return list.pick(CampusCopyView.addressAt(x, y));
         return list.footprint(
             (int) Math.floor((x - CampusCopyView.LEFT) / CampusCopyView.UNIT),
@@ -77,6 +79,7 @@ final class CampusDirectoryView {
     }
 
     private boolean refresh(boolean changed) {
+        noMatch = false;
         if (list.parcel(list.cell) == null) detail = false;
         if (eye != null) eye = tall() ? new CampusInterior() : null;
         return changed;
@@ -88,7 +91,7 @@ final class CampusDirectoryView {
         return (list.selected != null && list.selected.slot == slot ? "> " : "") + "#"
             + p.number
             + (p.roomData()
-                .pinned() ? "* " : "  ")
+                .pinned() ? "* " : (list.differentSlots(list.cell) & 1 << slot) != 0 ? "+ " : "  ")
             + bay.interior(slot).symbol
             + "  "
             + p.width
@@ -99,18 +102,55 @@ final class CampusDirectoryView {
     }
 
     String title() {
-        return label(finish == null ? "copyRooms" : "dressCopy");
+        return label(finish != null ? "dressCopy" : list != null && list.repeating() ? "dressSeries" : "copyRooms");
     }
 
-    private boolean previewFinish() {
-        finish = list.copyFinish();
-        if (finish == null) return false;
-        before = false;
+    private boolean previewFinish(CampusFinishCopy copy) {
+        if (copy == null) return false;
+        noMatch = before = false;
+        finish = copy;
         comparison = new CampusInterior();
         return true;
     }
 
-    private void finishButtons(ModularPanel panel, Predicate<CampusFinishCopy> apply) {
+    private boolean seek(int direction) {
+        if (!current.getAsBoolean()) return false;
+        CampusFinishCopy match = direction == 0 ? list.nextDifference() : list.matchingDoor(direction);
+        noMatch = match == null;
+        if (match != null) {
+            refresh(true);
+            previewFinish(match);
+        }
+        return true;
+    }
+
+    private boolean canApply() {
+        return current.getAsBoolean() && finish != null
+            && !before
+            && finish.proposal != null
+            && list.selected == finish.before
+            && list.layout == finish.layout;
+    }
+
+    private boolean commit(Function<CampusFinishCopy, CampusCamera> apply, boolean more) {
+        if (!canApply()) return false;
+        CampusCamera next = apply.apply(finish);
+        if (next == null) {
+            finish.error = "guard";
+            finish.proposal = null;
+            finish.after = null;
+            return true;
+        }
+        CampusDirectory resume = more ? CampusDirectory.resume(finish, next.layout, next.selected) : null;
+        close();
+        if (resume != null) {
+            list = resume;
+            detail = noMatch = false;
+        }
+        return true;
+    }
+
+    private void finishButtons(ModularPanel panel, Function<CampusFinishCopy, CampusCamera> apply) {
         BooleanSupplier showing = () -> finish != null;
         button(panel, 87, 2, 49, () -> "90° >", current, () -> comparison.turn(1), () -> finish != null && tall());
         button(
@@ -142,9 +182,9 @@ final class CampusDirectoryView {
         for (boolean prior : new boolean[] { true, false }) {
             button(
                 panel,
-                prior ? 6 : 106,
+                prior ? 6 : 60,
                 193,
-                96,
+                prior ? 51 : 57,
                 () -> (prior == (before || finish.after == null) ? "> " : "")
                     + label(prior ? "trimBefore" : "trimAfter"),
                 () -> current.getAsBoolean() && finish.after != null,
@@ -159,22 +199,8 @@ final class CampusDirectoryView {
             comparison = null;
             return true;
         }, showing);
-        button(
-            panel,
-            206,
-            193,
-            96,
-            () -> label("dressApply"),
-            () -> current.getAsBoolean() && !before && finish.proposal != null,
-            () -> {
-                if (!current.getAsBoolean() || before || finish.proposal == null) return false;
-                if (apply.test(finish)) return close();
-                finish.error = "guard";
-                finish.proposal = null;
-                finish.after = null;
-                return true;
-            },
-            showing);
+        button(panel, 120, 193, 82, () -> label("dressMore"), this::canApply, () -> commit(apply, true), showing);
+        button(panel, 206, 193, 96, () -> label("dressApply"), this::canApply, () -> commit(apply, false), showing);
     }
 
     private void drawFinish() {
@@ -199,10 +225,42 @@ final class CampusDirectoryView {
     }
 
     void attach(ModularPanel panel, BooleanSupplier active, BooleanSupplier ready, Predicate<Part> jump,
-        Consumer<CampusExchange> preview, Predicate<CampusFinishCopy> apply) {
+        Consumer<CampusExchange> preview, Function<CampusFinishCopy, CampusCamera> apply) {
         current = ready;
         BooleanSupplier visible = () -> active.getAsBoolean() && finish == null;
         finishButtons(panel, apply);
+        BooleanSupplier series = () -> visible.getAsBoolean() && list.repeating();
+        for (int direction : new int[] { -1, 1 }) {
+            button(
+                panel,
+                direction < 0 ? 6 : 106,
+                193,
+                96,
+                () -> label(direction < 0 ? "dressBelow" : "dressAbove"),
+                () -> ready.getAsBoolean() && list.selected != null
+                    && list.rank + direction >= 0
+                    && list.rank + direction < list.layout.order.length,
+                () -> seek(direction),
+                series);
+        }
+        button(
+            panel,
+            206,
+            193,
+            96,
+            () -> label("dressPreview"),
+            () -> ready.getAsBoolean() && list.canCopyFinish(),
+            () -> previewFinish(list.copyFinish()),
+            series);
+        button(
+            panel,
+            206,
+            156,
+            96,
+            () -> label("dressDiff") + " " + list.differentRooms() + " >",
+            () -> ready.getAsBoolean() && list.differentRooms() > 0,
+            () -> seek(0),
+            series);
         button(
             panel,
             206,
@@ -210,8 +268,8 @@ final class CampusDirectoryView {
             96,
             () -> label("dressCopy"),
             () -> ready.getAsBoolean() && list.canCopyFinish(),
-            this::previewFinish,
-            () -> visible.getAsBoolean() && list.source != null);
+            () -> previewFinish(list.copyFinish()),
+            () -> visible.getAsBoolean() && list.source != null && !list.repeating());
         for (int i = 0; i < CampusRooms.CAPACITY; i++) {
             int slot = i;
             button(
@@ -262,7 +320,15 @@ final class CampusDirectoryView {
                 return true;
             },
             visible);
-        button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, this::close, visible);
+        button(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(list.repeating() ? "done" : "cutCancel"),
+            () -> true,
+            this::close,
+            visible);
         button(
             panel,
             206,
@@ -271,7 +337,7 @@ final class CampusDirectoryView {
             () -> label("adjust"),
             () -> ready.getAsBoolean() && list.selected != null,
             () -> ready.getAsBoolean() && list.selected != null && jump.test(list.selected) && close(),
-            visible);
+            () -> visible.getAsBoolean() && !list.repeating());
         for (boolean refit : new boolean[] { false, true }) {
             button(
                 panel,
@@ -287,7 +353,7 @@ final class CampusDirectoryView {
                     preview.accept(swap);
                     return true;
                 },
-                () -> visible.getAsBoolean() && list.source != null);
+                () -> visible.getAsBoolean() && list.source != null && !list.repeating());
         }
     }
 
@@ -315,7 +381,8 @@ final class CampusDirectoryView {
                     CampusCopyView.plot(room, target != null && i == target.slot ? Scada.ACTION : Scada.MUTED);
                 }
                 CampusCopyView.seams(bay);
-            } else CampusCopyView.drawMap(list::parcel, from, list.cell);
+            } else
+                CampusCopyView.drawMap(list::parcel, from, list.cell, list.repeating() ? list::differentSlots : null);
             Scada.text("Y " + floor.y, 152, 6, Scada.TEXT);
             if (source != null) {
                 Scada.text(label("copyFrom"), 152, 30, Scada.INCOMING);
@@ -335,6 +402,20 @@ final class CampusDirectoryView {
         String rank = (list.rank + 1) + "/" + list.layout.order.length;
         Scada.text(rank, 248 - Scada.width(rank) / 2, 105, Scada.ACTION);
         String issue = current.getAsBoolean() ? list.issue() : "guard";
+        if (list.repeating()) {
+            if (current.getAsBoolean() && noMatch) issue = "dressNotFound";
+            Scada
+                .text(label("dressApplied") + " " + address(list.focus) + " Y " + list.focus.y, 2, 155, Scada.INCOMING);
+            if (target != null && target != list.focus)
+                Scada.alignRight("> " + address(target) + " Y " + target.y, 194, 155, Scada.ACTION);
+            String hint = list.differentRooms() == 0 ? "dressMatch" : "dressNext";
+            Scada.text(
+                Scada.fit(label(issue == null ? hint : issue), 192),
+                2,
+                165,
+                issue == null ? Scada.TEXT : Scada.WARN);
+            return;
+        }
         if (current.getAsBoolean() && issue != null && list.canCopyFinish()) issue = "dressOnly";
         if (target != null) {
             Scada.text(address(target) + "  Y " + target.y, 2, 155, Scada.ACTION);

@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.Collections;
 import java.util.EnumSet;
 
 import com.gtie.forge.CampusLayout.Part;
@@ -28,26 +29,33 @@ final class CampusFinishCopy {
     }
 
     final CampusLayout layout;
-    final Part source, before;
-    private final EnumSet<Layer> layers = EnumSet.allOf(Layer.class);
+    final Part source, before, focus;
+    private final EnumSet<Layer> layers;
     private final EnumSet<Layer> differences = EnumSet.noneOf(Layer.class);
     Part after;
     CampusFloors proposal;
     String error;
 
-    CampusFinishCopy(CampusDirectory directory) {
+    CampusFinishCopy(CampusDirectory directory, Part target) {
         layout = directory.layout;
         source = directory.source;
-        before = directory.selected;
-        Room from = source.roomData(), to = before.roomData();
-        for (Layer layer : Layer.values()) {
-            if (layer == Layer.FITTINGS ? source.bay.interior(source.slot) != before.bay.interior(before.slot)
-                : ((from.finish ^ to.finish) & layer.mask) != 0 || layer == Layer.WINDOWS && from.panes != to.panes
-                    || layer == Layer.LEDGE && from.trim != to.trim)
-                differences.add(layer);
-        }
-        layers.retainAll(differences);
+        before = target;
+        focus = directory.focus;
+        for (Layer layer : Layer.values()) if (differs(source, before.bay, before.slot, layer)) differences.add(layer);
+        // Preserve a previously chosen setting across rooms where it happens to match.
+        layers = directory.selection(differences);
         update();
+    }
+
+    static boolean differs(Part source, Bay bay, int slot, Layer layer) {
+        if (layer == Layer.FITTINGS) return source.bay.interior(source.slot) != bay.interior(slot);
+        Room from = source.roomData(), to = bay.room(slot);
+        return ((from.finish ^ to.finish) & layer.mask) != 0 || layer == Layer.WINDOWS && from.panes != to.panes
+            || layer == Layer.LEDGE && from.trim != to.trim;
+    }
+
+    EnumSet<Layer> selection() {
+        return layers.clone();
     }
 
     boolean differs(Layer layer) {
@@ -55,11 +63,11 @@ final class CampusFinishCopy {
     }
 
     boolean includes(Layer layer) {
-        return layers.contains(layer);
+        return differs(layer) && layers.contains(layer);
     }
 
     boolean empty() {
-        return layers.isEmpty();
+        return Collections.disjoint(layers, differences);
     }
 
     boolean toggle(Layer layer) {
@@ -70,8 +78,9 @@ final class CampusFinishCopy {
     }
 
     boolean toggleAll() {
-        if (empty()) layers.addAll(differences);
-        else layers.clear();
+        boolean select = empty();
+        layers.clear();
+        if (select) layers.addAll(differences);
         update();
         return true;
     }
@@ -90,6 +99,7 @@ final class CampusFinishCopy {
         if (old.pinned()) return "swapPinned";
         int finish = old.finish;
         for (Layer layer : layers) {
+            if (!differs(layer)) continue;
             if (layer == Layer.FITTINGS) {
                 CampusStyle style = source.bay.interior(source.slot);
                 // Auto means the destination default. Orbital cannot be stored in a two-bit override.
