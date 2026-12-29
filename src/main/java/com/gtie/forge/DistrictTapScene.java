@@ -149,14 +149,19 @@ final class DistrictTapScene {
                     box(IVORY, x - .05, z - .05, dx + .1, dz + .1, .68, .76);
                 }
                 if (!rib && i % 4 == 2) {
-                    box(STEEL, x - .28, z - .28, dx + .56, dz + .56, 0, .55);
+                    // Keep the planter's depth, but trim its overhang beside a two-cell doorway.
+                    boolean jamb = inward >= 0 && side == face && (i == opening - 2 || i == opening + 1);
+                    double ex = jamb && across ? 0 : .28, ez = jamb && !across ? 0 : .28;
+                    box(STEEL, x - ex, z - ez, dx + 2 * ex, dz + 2 * ez, 0, .55);
+                    ex -= .07;
+                    ez -= .07;
                     box(
                         room.roomData()
                             .planted() ? LEAF : COPPER,
-                        x - .21,
-                        z - .21,
-                        dx + .42,
-                        dz + .42,
+                        x - ex,
+                        z - ez,
+                        dx + 2 * ex,
+                        dz + 2 * ez,
                         .55,
                         .94);
                 }

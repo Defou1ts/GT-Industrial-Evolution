@@ -172,7 +172,7 @@ final class CampusPairView {
         focus = focus == pair.anchor ? next.anchor : next.other();
         pair = next;
         this.layout = layout;
-        if (street != null) street = new CampusStreetView(pair, target);
+        if (street != null) street = street.rebind(pair, target);
         if (list) ledger.show(pair, layout);
         edits = undo ? edits - 1 : Math.min(edits + 1, 32);
         warning = null;
@@ -187,6 +187,10 @@ final class CampusPairView {
 
     private boolean outdoors() {
         return !list && street != null;
+    }
+
+    private boolean glazing() {
+        return outdoors() && street.glazing();
     }
 
     private boolean endVisit() {
@@ -402,6 +406,27 @@ final class CampusPairView {
                 return true;
             },
             () -> list && ledger.checked());
+        button(
+            panel,
+            206,
+            156,
+            44,
+            () -> label("streetGlass"),
+            ready,
+            () -> selected().roomData()
+                .glass(),
+            () -> edit.apply(Action.GLASS),
+            this::glazing);
+        button(
+            panel,
+            252,
+            156,
+            50,
+            () -> label("cutUndo"),
+            () -> edits > 0 && ready.getAsBoolean(),
+            () -> false,
+            undo,
+            this::glazing);
         button(panel, 206, 174, 96, () -> label("cutSelect"), () -> true, () -> false, choose);
         button(
             panel,

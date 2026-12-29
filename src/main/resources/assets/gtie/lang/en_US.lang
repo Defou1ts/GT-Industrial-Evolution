@@ -700,6 +700,7 @@ gtie.model.trimPassDone=Stage done · %s left on the ledge
 gtie.model.trimSize=Room needs at least 6×6×4
 gtie.model.streetInside=Inside
 gtie.model.streetExit=Step outside
+gtie.model.streetGlass=Glass
 gtie.model.streetSectors=Sectors
 gtie.model.streetDay=Day
 gtie.model.streetDusk=Dusk

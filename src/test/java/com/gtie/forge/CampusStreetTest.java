@@ -113,6 +113,76 @@ public final class CampusStreetTest {
     }
 
     @Test
+    public void plantersLeaveBothWalkingColumnsClearForEveryPreset() {
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusLayout layout = new CampusLayout(PLAN, START.preset(style, 0), PAGE, SiteReservations.EMPTY);
+            int doors = 0;
+            for (Part p : layout.parts) {
+                if (p.bay == null || !p.room() || p.height < 3) continue;
+                DistrictTapScene room = DistrictTapScene.frontage(p, -1);
+                if (room.inward < 0) {
+                    assertFalse(
+                        CampusAvenue.entrance(p)
+                            .pinned());
+                    continue;
+                }
+                doors++;
+                for (int cell = 0; cell < 2; cell++) {
+                    double x = room.doorX + .5 + (room.alongX ? 0 : cell);
+                    double z = room.doorZ + .5 + (room.alongX ? cell : 0);
+                    for (Box box : room.boxes) assertPassage(x, z, box);
+                    for (Box box : room.panes) assertPassage(x, z, box);
+                }
+            }
+            if (style != CampusStyle.HYBRID) assertTrue(doors > 0);
+        }
+    }
+
+    private static void assertPassage(double x, double z, Box box) {
+        if (box.y0 >= 2.06 || box.y1 <= .06) return;
+        assertFalse(x + .3 > box.x0 && x - .3 < box.x1 && z + .3 > box.z0 && z - .3 < box.z1);
+    }
+
+    @Test
+    public void reglazingRebindsOnlyTheChosenRoomAndCannotChangeAPin() {
+        CampusPair pair = pair(false);
+        Part owner = pair.anchor;
+        CampusFloors before = START.patch(13, owner.bay);
+        CampusLayout layout = new CampusLayout(PLAN, before, PAGE, SiteReservations.EMPTY);
+        Bay edited = layout.editRoom(pair.other(), Action.GLASS).bay;
+        assertTrue(
+            edited.room(owner.slot)
+                .same(owner.roomData()));
+        assertTrue(
+            edited.room(pair.other().slot)
+                .glass()
+                != pair.other()
+                    .roomData()
+                    .glass());
+        CampusFloors next = before.patch(13, edited);
+        assertTrue(layout.canEdit(next));
+        assertArrayEquals(
+            next.encode(),
+            CampusFloors.decode(next.encode())
+                .encode());
+        CampusLayout after = new CampusLayout(PLAN, next, PAGE, SiteReservations.EMPTY);
+        for (Part p : after.parts) if (p.bay != null && p.room() && p.bay.id == owner.bay.id && p.slot == owner.slot) {
+            CampusPair updated = pair.rebound(after, p);
+            assertNotNull(updated);
+            assertTrue(
+                updated.other()
+                    .roomData()
+                    .same(edited.room(pair.other().slot)));
+            assertTrue(
+                updated.anchor.roomData()
+                    .same(owner.roomData()));
+            assertEquals("pinned", layout.editRoom(pair(true).anchor, Action.GLASS).error);
+            return;
+        }
+        throw new AssertionError("Lost anchor after glazing");
+    }
+
+    @Test
     public void windowShowsTheFittingsAndSolidWallHidesThem() {
         DistrictTapScene room = DistrictTapScene.frontage(pair(false).anchor, -1);
         assertFalse(room.panes.isEmpty());

@@ -30,6 +30,21 @@ final class CampusStreetView {
         orbit = CampusStreet.initial(focus, focus == a ? b : a);
     }
 
+    CampusStreetView rebind(CampusPair pair, Part target) {
+        CampusStreetView next = new CampusStreetView(pair, target);
+        next.orbit = orbit;
+        next.walls = walls;
+        next.dusk = dusk;
+        next.sectors = sectors;
+        return next;
+    }
+
+    boolean glazing() {
+        return wide() && walls == Walls.CLOSED
+            && !focus.roomData()
+                .pinned();
+    }
+
     Part selected() {
         return focus;
     }
@@ -187,7 +202,7 @@ final class CampusStreetView {
             GuiDraw.drawRect(1, 1, Scada.width(ids) + 6, 13, Scada.CANVAS);
             Scada.text(ids, 4, 3, Scada.ACTION);
         }
-        Scada.text(
+        if (!glazing()) Scada.text(
             Scada.fit(
                 label(
                     focus.roomData()
