@@ -21,6 +21,7 @@ import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Bay;
 import com.gtie.forge.CampusRooms.CopyDoor;
 import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
 public final class CampusCopyTest {
@@ -903,6 +904,163 @@ public final class CampusCopyTest {
         }
         assertNotNull(first.proposal);
         return first;
+    }
+
+    @Test
+    public void finishComparisonKeepsTheOtherDoorAndTheOriginalDraft() {
+        CampusFloors original = pair();
+        byte[] bytes = original.encode();
+        CampusFinishCopy copy = firstFinish(original, true);
+        CampusFinishView context = new CampusFinishView(copy);
+        assertTrue(context.available());
+        assertTrue(context.toggle());
+        assertEquals(4, context.pair.anchor.number);
+        Part other = context.pair.other();
+        assertEquals(3, other.number);
+        assertEquals(13, other.bay.id);
+        assertTrue(context.select(true));
+        assertTrue(context.walls());
+        assertTrue(context.guides());
+        assertTrue(context.sheet());
+        assertTrue(context.sheet());
+        assertTrue(context.toggle());
+        assertFalse(context.open);
+        assertTrue(context.toggle());
+        assertEquals(CampusSection.Walls.ONE, context.walls);
+        assertTrue(context.guides);
+        assertTrue(
+            context.row(true)
+                .startsWith("> C4 #3"));
+        assertEquals(copy.before, context.pair.anchor);
+        assertTrue(
+            other.bay.room(0)
+                .same(copy.after.bay.room(0)));
+        assertEquals(other.bay.entrance(0).access, copy.after.bay.entrance(0).access);
+        assertEquals(copy.before.bay.entrance(1).access, copy.after.bay.entrance(1).access);
+        assertEquals(CampusStyle.ATRIUM, copy.before.bay.interior(1));
+        assertEquals(CampusStyle.BOULEVARD, copy.after.bay.interior(1));
+        assertArrayEquals(bytes, original.encode());
+        assertArrayEquals(copy.proposal.encode(), resume(copy).layout.floors.encode());
+    }
+
+    @Test
+    public void enteringThePeerAtEyeHeightDoesNotRotateTheTargetOrChangeTheProposal() {
+        CampusFinishCopy copy = firstFinish(pair(), true);
+        CampusFinishView context = new CampusFinishView(copy);
+        CampusInterior original = new CampusInterior();
+        byte[] accepted = copy.proposal.encode();
+        assertTrue(context.toggle());
+        assertTrue(context.turn(original));
+        assertTrue(context.select(true));
+        assertTrue(context.entrance());
+        assertTrue(context.doorway());
+        assertTrue(context.inside());
+        assertTrue(context.turn(original));
+        assertEquals(1, original.offset());
+        assertTrue(context.select(false));
+        assertTrue(context.inside());
+        assertFalse(context.pick(42, 72));
+        assertTrue(context.doorway());
+        assertFalse(context.inside());
+        assertTrue(context.toggle());
+        assertFalse(context.open);
+        assertEquals(4, copy.after.number);
+        assertEquals(3, context.pair.other().number);
+        assertArrayEquals(accepted, copy.proposal.encode());
+    }
+
+    @Test
+    public void projectedDoorMatchesBothThresholdBlocksAtEveryHeading() {
+        CampusFinishCopy copy = firstFinish(pair(), true);
+        CampusPair rooms = new CampusPair(copy.layout, copy.before);
+        Part peer = rooms.other();
+        int size = CampusSection.WIDTH * CampusSection.HEIGHT;
+        int[] image = new int[size];
+        float[] depth = new float[size];
+        assertEquals("B4", CampusPlan.label(PLAN.sector(PLAN.west + copy.after.x, PLAN.north + copy.after.z)));
+        assertEquals(
+            "C4",
+            CampusPlan.label(PLAN.sector(PLAN.west + copy.after.x + copy.after.width - 1, PLAN.north + copy.after.z)));
+        for (CampusSection.Walls walls : CampusSection.Walls.values()) {
+            CampusSection view = new CampusSection(copy.after, peer, copy.after, walls, true);
+            for (int heading = 0; heading < 4; heading++) {
+                view.paint(image, depth, heading);
+                for (Part p : new Part[] { peer, copy.after }) {
+                    CampusSection.Door door = view.door(p);
+                    assertNotNull(door);
+                    assertEquals(1, door.lastX - door.x + door.lastZ - door.z);
+                    CampusTrim trim = new CampusTrim(p);
+                    assertTrue(trim.threshold(door.x - p.x, door.z - p.z));
+                    assertTrue(trim.threshold(door.lastX - p.x, door.lastZ - p.z));
+                    // The entrance to #3 is south of Z=0, though its footprint starts north of it.
+                    assertEquals(p == peer ? -21 : -35, PLAN.west + door.x);
+                    assertEquals(p == peer ? -20 : -35, PLAN.west + door.lastX);
+                    assertEquals(p == peer ? 3 : -12, PLAN.north + door.z);
+                    assertEquals(p == peer ? 3 : -11, PLAN.north + door.lastZ);
+                }
+                assertNull(view.door(copy.before));
+                assertTrue(
+                    java.util.Arrays.stream(image)
+                        .anyMatch(c -> c == (0xff000000 | GalleryScene.CYAN)));
+            }
+        }
+    }
+
+    @Test
+    public void proposalBillComparesMaterialsEvenWhenTheColumnOrderChanges() {
+        CampusFloors levels = pair();
+        Bay host = CampusRooms.generated(levels, 13)
+            .trim(1, 1, false).bay.trim(0, 2, false).bay;
+        CampusFinishCopy copy = firstFinish(levels.patch(13, host), false);
+        CampusPair rooms = new CampusPair(copy.layout, copy.before);
+        CampusPair.Schedule before = rooms.schedule();
+        CampusPair.Schedule after = new CampusPair.Schedule(copy.after, rooms.other());
+        assertEquals(Finish.BRICK, before.first);
+        assertEquals(Finish.QUARTZ, before.second);
+        assertEquals(Finish.QUARTZ, after.first);
+        assertNull(after.second);
+        assertEquals(before.rooms[1], after.rooms[1]);
+        assertEquals(before.rooms[0], after.rooms[0]);
+        assertTrue(after.amount(-1, null) > 0);
+        assertEquals(0, after.amount(-1, Finish.BRICK));
+        assertEquals(
+            before.amount(-1, Finish.BRICK),
+            after.amount(-1, Finish.QUARTZ) - before.amount(-1, Finish.QUARTZ) + after.amount(-1, null));
+        for (Finish item : new Finish[] { Finish.BRICK, Finish.QUARTZ, Finish.COBBLE, null }) {
+            int sum = 0;
+            for (int sector = before.step(-1, 1); sector >= 0; sector = before.step(sector, 1)) {
+                assertEquals(before.step(sector, 1), after.step(sector, 1));
+                sum += after.amount(sector, item) - before.amount(sector, item);
+            }
+            assertEquals(after.amount(-1, item) - before.amount(-1, item), sum);
+        }
+        assertTrue(before.amount(28, Finish.BRICK) > 0);
+        assertTrue(before.amount(29, Finish.BRICK) > 0);
+    }
+
+    @Test
+    public void aPartialParcelCannotBeAnAnchorOrAStreetNeighbour() {
+        CampusFloors original = pair();
+        Bay bay = CampusRooms.generated(original, 13);
+        Part room = bay.part(original, 0, false);
+        Pos blocked = new Pos(0, PLAN.west + room.x, room.y, PLAN.north + room.z);
+        for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.ACTIVE, Cell.CABLE, Cell.UNKNOWN }) {
+            CampusLayout layout = preview(
+                original,
+                Survey.capture(blocked, blocked, p -> cell),
+                SiteReservations.EMPTY).layout;
+            int siblings = 0;
+            for (Part part : layout.parts) {
+                if (!part.room() || part.bay == null || part.level != 0) continue;
+                CampusPair comparison = new CampusPair(layout, part);
+                if (part.bay.id == 13) {
+                    siblings++;
+                    assertNull(comparison.other());
+                }
+                for (Part peer : comparison.neighbours) assertTrue(peer.bay.id != 13);
+            }
+            assertEquals(1, siblings);
+        }
     }
 
     @Test

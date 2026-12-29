@@ -12,6 +12,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.forge.CampusFinishCopy.Layer;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Bay;
+import com.gtie.forge.CampusSection.Walls;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -24,6 +25,7 @@ final class CampusDirectoryView {
     private CampusInterior eye;
     private CampusFinishCopy finish;
     private CampusInterior comparison;
+    private CampusFinishView context;
     private boolean before;
     private boolean detail, noMatch;
     private BooleanSupplier current;
@@ -42,12 +44,14 @@ final class CampusDirectoryView {
         list = null;
         finish = null;
         comparison = null;
+        context = null;
         eye = null;
         return true;
     }
 
     boolean pick(double x, double y) {
-        if (finish != null || eye != null || !current.getAsBoolean()) return false;
+        if (eye != null || !current.getAsBoolean()) return false;
+        if (finish != null) return context.open && context.pick(x, y);
         noMatch = false;
         if (!detail) return list.pick(CampusCopyView.addressAt(x, y));
         return list.footprint(
@@ -110,6 +114,7 @@ final class CampusDirectoryView {
         noMatch = before = false;
         finish = copy;
         comparison = new CampusInterior();
+        context = new CampusFinishView(copy);
         return true;
     }
 
@@ -136,6 +141,7 @@ final class CampusDirectoryView {
         if (!canApply()) return false;
         CampusCamera next = apply.apply(finish);
         if (next == null) {
+            context.open = context.sheet = false;
             finish.error = "guard";
             finish.proposal = null;
             finish.after = null;
@@ -150,9 +156,100 @@ final class CampusDirectoryView {
         return true;
     }
 
+    private void contextButtons(ModularPanel panel) {
+        BooleanSupplier paired = () -> finish != null && context.open;
+        BooleanSupplier rooms = () -> paired.getAsBoolean() && !context.sheet;
+        BooleanSupplier cut = () -> rooms.getAsBoolean() && !context.inside();
+        BooleanSupplier bill = () -> paired.getAsBoolean() && context.sheet;
+        button(
+            panel,
+            206,
+            154,
+            96,
+            () -> label(context.open ? "dressSettings" : "cutPair"),
+            current,
+            () -> context.toggle(),
+            () -> finish != null && context.available());
+        for (boolean peer : new boolean[] { false, true }) {
+            button(panel, 206, peer ? 43 : 23, 96, () -> context.row(peer), current, () -> context.select(peer), rooms);
+        }
+        button(
+            panel,
+            206,
+            63,
+            96,
+            () -> label("cutNext") + " >",
+            () -> current.getAsBoolean() && context.pair.neighbours.size() > 1,
+            () -> context.next(),
+            cut);
+        button(
+            panel,
+            206,
+            81,
+            96,
+            () -> label(context.walls == Walls.OPEN ? "cutOne" : context.walls == Walls.ONE ? "cutClose" : "cutBoth"),
+            current,
+            () -> context.walls(),
+            cut);
+        button(
+            panel,
+            206,
+            99,
+            96,
+            () -> label(context.guides ? "dressHide" : "dressDoors"),
+            current,
+            () -> context.guides(),
+            cut);
+        button(
+            panel,
+            206,
+            117,
+            96,
+            () -> label(context.sheet ? "cutBack" : "dressBill"),
+            () -> current.getAsBoolean() && finish.after != null,
+            () -> context.sheet(),
+            () -> paired.getAsBoolean() && !context.inside());
+        button(
+            panel,
+            206,
+            135,
+            96,
+            () -> context.inside() ? label("cutBack")
+                : I18n.format(context.entrance() ? "gtie.district.atDoor" : "gtie.district.noEntry"),
+            () -> current.getAsBoolean() && (context.inside() || context.entrance()),
+            () -> context.doorway(),
+            rooms);
+        for (int step : new int[] { -1, 1 }) {
+            button(
+                panel,
+                206,
+                step < 0 ? 23 : 43,
+                96,
+                () -> label(step < 0 ? "dressPrev" : "dressNextSector"),
+                () -> current.getAsBoolean() && context.pair.schedule()
+                    .hasLedges(),
+                () -> context.step(step),
+                bill);
+        }
+        button(panel, 206, 63, 96, () -> label("cutAll"), () -> current.getAsBoolean() && context.sector >= 0, () -> {
+            context.sector = -1;
+            return true;
+        }, bill);
+    }
+
     private void finishButtons(ModularPanel panel, Function<CampusFinishCopy, CampusCamera> apply) {
         BooleanSupplier showing = () -> finish != null;
-        button(panel, 87, 2, 49, () -> "90° >", current, () -> comparison.turn(1), () -> finish != null && tall());
+        BooleanSupplier layers = () -> finish != null && !context.open;
+        contextButtons(panel);
+        button(
+            panel,
+            87,
+            2,
+            49,
+            () -> "90° >",
+            current,
+            () -> context.turn(comparison),
+            () -> finish != null && tall() && !context.sheet);
         button(
             panel,
             206,
@@ -164,12 +261,12 @@ final class CampusDirectoryView {
                 before = false;
                 return finish.toggleAll();
             },
-            showing);
+            layers);
         for (Layer layer : Layer.values()) {
             button(
                 panel,
                 206,
-                43 + layer.ordinal() * 20,
+                43 + layer.ordinal() * 18,
                 96,
                 () -> (!finish.differs(layer) ? "= " : finish.includes(layer) ? "+ " : "- ") + label(layer.key),
                 () -> current.getAsBoolean() && finish.differs(layer),
@@ -177,7 +274,7 @@ final class CampusDirectoryView {
                     before = false;
                     return finish.toggle(layer);
                 },
-                showing);
+                layers);
         }
         for (boolean prior : new boolean[] { true, false }) {
             button(
@@ -197,6 +294,7 @@ final class CampusDirectoryView {
         button(panel, 206, 174, 96, () -> label("cutCancel"), () -> true, () -> {
             finish = null;
             comparison = null;
+            context = null;
             return true;
         }, showing);
         button(panel, 120, 193, 82, () -> label("dressMore"), this::canApply, () -> commit(apply, true), showing);
@@ -205,7 +303,12 @@ final class CampusDirectoryView {
 
     private void drawFinish() {
         Part room = before || finish.after == null ? finish.before : finish.after;
-        if (tall()) comparison.draw(room);
+        if (!current.getAsBoolean()) {
+            Scada.text(label("guard"), 2, 165, Scada.WARN);
+            return;
+        }
+        if (context.open) context.draw(finish, room, comparison.offset());
+        else if (tall()) comparison.draw(room);
         else {
             CampusCopyView.drawGrid();
             CampusCopyView.plot(room, Scada.ACTION);
@@ -357,7 +460,7 @@ final class CampusDirectoryView {
         }
     }
 
-    private static String address(Part room) {
+    static String address(Part room) {
         return CampusCopy.address(CampusCopy.cell(room.bay)) + " #" + room.number;
     }
 

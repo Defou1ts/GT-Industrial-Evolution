@@ -18,6 +18,8 @@ final class CampusSection {
 
     private final Part a, b, focus;
     private final Walls walls;
+    private final boolean surveyLines;
+    private Door firstDoor, secondDoor;
     private final byte[] hits = new byte[WIDTH * HEIGHT];
     private final double centerX, centerZ;
     private int[] pixels;
@@ -26,6 +28,11 @@ final class CampusSection {
     private int mask;
 
     CampusSection(Part first, Part second, Part selected, Walls walls) {
+        this(first, second, selected, walls, false);
+    }
+
+    CampusSection(Part first, Part second, Part selected, Walls walls, boolean surveyLines) {
+        this.surveyLines = surveyLines;
         a = first;
         b = second;
         focus = selected;
@@ -75,6 +82,52 @@ final class CampusSection {
             part,
             new Box(part == focus ? 0x50e5c4 : 0x7097af, -.23, -.73, -.23, part.width + .23, -.49, part.depth + .23));
         for (Box block : scene.boxes) box(id, part, block);
+        if (surveyLines) guides(part, scene, id);
+    }
+
+    /** The two threshold blocks are taken from the rendered entrance, never inferred from a room center. */
+    static final class Door {
+
+        final int x, z, lastX, lastZ;
+
+        Door(Part part, DistrictTapScene scene) {
+            x = part.x + scene.doorX;
+            z = part.z + scene.doorZ;
+            lastX = x + (scene.alongX ? 0 : 1);
+            lastZ = z + (scene.alongX ? 1 : 0);
+        }
+    }
+
+    Door door(Part room) {
+        return room == a ? firstDoor : room == b ? secondDoor : null;
+    }
+
+    // Chunk planes intersect only the two designed footprints. No terrain or intermediate cells are sampled.
+    private void guides(Part p, DistrictTapScene scene, int id) {
+        double top = Math.min(p.height, 4) + .15;
+        for (int x = 16 - p.x % 16; x < p.width; x += 16) {
+            box(id, p, new Box(GalleryScene.CYAN, x - .08, .11, 0, x + .08, .15, p.depth));
+            box(id, p, new Box(GalleryScene.CYAN, x - .08, top, 0, x + .08, top + .07, p.depth));
+        }
+        for (int z = 16 - p.z % 16; z < p.depth; z += 16) {
+            box(id, p, new Box(GalleryScene.CYAN, 0, .11, z - .08, p.width, .15, z + .08));
+            box(id, p, new Box(GalleryScene.CYAN, 0, top, z - .08, p.width, top + .07, z + .08));
+        }
+        if (scene.inward < 0) return;
+        Door entry = new Door(p, scene);
+        if (id == 1) firstDoor = entry;
+        else secondDoor = entry;
+        box(
+            id,
+            p,
+            new Box(
+                GalleryScene.GOLD,
+                scene.doorX,
+                top + .1,
+                scene.doorZ,
+                entry.lastX + 1 - p.x,
+                top + .33,
+                entry.lastZ + 1 - p.z));
     }
 
     // Project the top and both visible side faces. A depth test also resolves a long room in front of a short one.

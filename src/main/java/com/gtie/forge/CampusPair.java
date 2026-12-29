@@ -16,6 +16,9 @@ final class CampusPair {
 
     CampusPair(CampusLayout layout, Part anchor) {
         this.anchor = anchor;
+        // A visible sibling does not authorize a preview of an incomplete parcel.
+        CampusRooms.Bay[] visible = CampusDirectory.index(layout);
+        if (anchor.bay == null || !visible(layout, visible, anchor)) return;
         Part[] nearest = new Part[4];
         for (Part p : layout.parts) {
             if (p == anchor || p.bay == null
@@ -23,7 +26,8 @@ final class CampusPair {
                 || p.level != anchor.level
                 || p.y != anchor.y
                 || p.height < 3
-                || p.meets(anchor.x, anchor.z, anchor.width, anchor.depth)) continue;
+                || p.meets(anchor.x, anchor.z, anchor.width, anchor.depth)
+                || !visible(layout, visible, p)) continue;
             if (p.bay.id == anchor.bay.id) {
                 neighbours.add(p);
                 continue;
@@ -38,6 +42,11 @@ final class CampusPair {
         }
         neighbours.sort((a, b) -> Integer.compare(distance(a), distance(b)));
         for (Part p : nearest) if (p != null) neighbours.add(p);
+    }
+
+    private static boolean visible(CampusLayout layout, CampusRooms.Bay[] parcels, Part room) {
+        return parcels[36 * room.level + CampusCopy.cell(room.bay)] == room.bay
+            && layout.clearSlot(room.bay, room.slot);
     }
 
     // Distances and sorting can change after a move. Never substitute a different room for the selected peer.
@@ -127,12 +136,23 @@ final class CampusPair {
         final int[] total = new int[3];
         final int[] rooms = new int[2];
 
-        private Schedule(Part a, Part b) {
+        Schedule(Part a, Part b) {
             CampusTrim left = new CampusTrim(a), right = new CampusTrim(b);
             first = left.material;
             second = first == right.material ? null : right.material;
             add(left, 0);
             add(right, 1);
+        }
+
+        // Each pair assigns its own columns. Compare by material even when two columns merge.
+        int amount(int sector, Finish material) {
+            int[] counts = sector < 0 ? total : quantities[sector];
+            if (material == null) return counts[2];
+            return material == first ? counts[0] : material == second ? counts[1] : 0;
+        }
+
+        boolean hasLedges() {
+            return rooms[0] + rooms[1] > 0;
         }
 
         int step(int sector, int delta) {
