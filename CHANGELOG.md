@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Resume a hall ME route](docs/demo-ru.md#закладка-секции-мэ) directly from the atlas. Pick a crossed sector from the installed and missing counts, compare the same route after a refresh and keep its bookmark separate from MV. Update both client and server.
 - [Add an ME glass run](docs/demo-ru.md#стекло-мэ-для-зала) to the four-workshop MV bill. Choose a hall, Drive, face, shelf and bend. Review installed glass and the first obstruction, then project the checked route or one sector. Update client and server together.
 - [Save a workshop cable phase](docs/demo-ru.md#закладка-выхода-mv) and reopen its checked bill from the 9×9 atlas. Follow the same phase through sectors with gaps. Alt+H in the route guide shows both blocks at a chunk crossing. Update client and server together.
 - [Include the MV cable](docs/demo-ru.md#кабель-в-смете-четырёх-залов) in a four-workshop gallery bill. Compare A and B, change the bend at the buffer and guide one cable phase in one sector after a fresh check.

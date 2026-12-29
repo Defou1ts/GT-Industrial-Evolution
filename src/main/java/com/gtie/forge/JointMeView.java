@@ -329,13 +329,15 @@ final class JointMeView {
             Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 192), 3, 46, Scada.WARN);
             return;
         }
-        Scada.text("ME", 3, 36, Scada.INCOMING);
-        Scada.alignRight(Scada.fit(model("mvInstalled"), 75), 138, 36, Scada.MUTED);
-        Scada.alignRight(Scada.fit(model("mvMissing"), 50), 193, 36, Scada.ACTION);
-        if (page >= 0 && sheetOpen()) {
+        boolean rows = page >= 0 && sheetOpen();
+        int header = rows ? 30 : 36;
+        Scada.text(rows ? line.focusEast ? "ME B" : "ME A" : "ME", 3, header, Scada.INCOMING);
+        Scada.alignRight(Scada.fit(model("mvInstalled"), 75), 138, header, Scada.MUTED);
+        Scada.alignRight(Scada.fit(model("mvMissing"), 50), 193, header, Scada.ACTION);
+        if (rows) {
             for (int i = 0; i < ROWS && at(i) >= 0; i++) {
                 CampusRunSheet.Tally tally = line.sheet().sectors[at(i)];
-                int y = 51 + 19 * i;
+                int y = 45 + 19 * i;
                 Scada.alignRight(Integer.toString(tally.installed[0]), 138, y, Scada.MUTED);
                 Scada.alignRight(balance(at(i)), 193, y, Scada.ACTION);
             }
