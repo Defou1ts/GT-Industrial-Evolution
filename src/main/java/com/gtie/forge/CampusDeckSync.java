@@ -40,6 +40,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     private volatile CampusTrimPair selectedPair;
     // Captured on click, local to this request. Neither a packet field nor a limit on the server check.
     private volatile CampusTrimScope selectedScope;
+    private volatile CampusPaneScope selectedPane;
 
     static final class Request {
 
@@ -324,14 +325,24 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     @SideOnly(Side.CLIENT)
     boolean request(CampusFacade wall, boolean project) {
+        return request(wall, project, -1);
+    }
+
+    @SideOnly(Side.CLIENT)
+    boolean request(CampusFacade wall, boolean project, int panel) {
+        if (panel < -1 || panel > 3 || panel >= 0 && (!project || wall.choice.section != CampusFacade.Section.FRONT))
+            return false;
         if (!isValid() || sent != null
             || !campus.ready()
             || wall.frame == null
             || wall.plan != campus.plan()
             || project && !canProject(wall)) return false;
+        CampusPaneScope pane = panel < 0 ? null : new CampusPaneScope(wall, panel);
+        if (pane != null && !pane.pending(result(wall))) return false;
         Request r = new Request(campus.ticket(), ++serial, null, null, wall.choice, project);
         cancel();
         selectedFacade = wall;
+        selectedPane = pane;
         sent = r;
         syncToServer(project ? WALL_GUIDE : WALL_QUOTE, r::write);
         return true;
@@ -375,6 +386,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         if (r.flight != null || r.wall != null) {
             CampusTrimPair pair = selectedPair;
             CampusTrimScope scope = selectedScope;
+            CampusPaneScope pane = selectedPane;
             CampusFacade wall = pair != null ? pair.first : selectedFacade;
             CampusFlight flight = selectedFlight;
             int code = in.readableBytes() == 1 ? in.readUnsignedByte() : -1;
@@ -389,7 +401,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
                 if (r.project && wall != null
                     && (pair != null
                         ? scope != null && scope.pair == pair && CampusTrimScope.pending(pair, quote, scope.sector())
-                        : canProject(wall)))
+                        : canProject(wall) && (pane == null || pane.wall == wall && pane.pending(quote))))
                     ArchitectOverlay.showDeck(
                         display,
                         this,
@@ -399,9 +411,19 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
                         null,
                         wall,
                         scope,
+                        pane,
                         wall.plan.floors.get(wall.room.level).name);
-                else if (r.project && flight != null && canProject(flight)) ArchitectOverlay
-                    .showDeck(display, this, r.serial, flight.frame, null, flight, null, null, flight.bottom.name);
+                else if (r.project && flight != null && canProject(flight)) ArchitectOverlay.showDeck(
+                    display,
+                    this,
+                    r.serial,
+                    flight.frame,
+                    null,
+                    flight,
+                    null,
+                    null,
+                    null,
+                    flight.bottom.name);
             }
             sent = null;
             return;
@@ -411,8 +433,17 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         if (r.project && response != null && response.issue == Issue.CLEAR && campus.ready() && isValid()) {
             CampusPlan plan = campus.plan();
             PlatformDraft strip = r.deck.draft(plan, display.page);
-            if (strip != null && response.done() < r.deck.length * 2) ArchitectOverlay
-                .showDeck(display, this, r.serial, strip, r.deck, null, null, null, plan.floors.get(r.deck.level).name);
+            if (strip != null && response.done() < r.deck.length * 2) ArchitectOverlay.showDeck(
+                display,
+                this,
+                r.serial,
+                strip,
+                r.deck,
+                null,
+                null,
+                null,
+                null,
+                plan.floors.get(r.deck.level).name);
         }
         sent = null;
     }
@@ -440,7 +471,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     }
 
     CampusFlight.Bill result(CampusFacade wall) {
-        return wall != null && selectedFacade == wall ? bill : null;
+        return wall != null && selectedFacade == wall && campus.ready() && campus.plan() == wall.plan ? bill : null;
     }
 
     boolean canProject(CampusFacade wall) {
@@ -460,7 +491,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     boolean current(int request) {
         return request == serial
             && (selected != null || selectedFlight != null
-                || selectedFacade != null
+                || selectedFacade != null && selectedFacade.plan == campus.plan()
                 || selectedPair != null && selectedPair.first.plan == campus.plan())
             && campus.ready();
     }
@@ -471,6 +502,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         selectedFacade = null;
         selectedPair = null;
         selectedScope = null;
+        selectedPane = null;
         bill = null;
         result = null;
     }

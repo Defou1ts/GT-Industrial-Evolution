@@ -44,6 +44,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private Slice slice;
     private final Mark[] detail = new Mark[256];
     private boolean open, zoom;
+    private final CampusPaneBookmark paneReturn;
     private CampusTrace traceHelp;
     private Pos port;
     private boolean inspecting;
@@ -87,7 +88,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         this.floors = new CampusFloorView(sync, elevation -> level(elevation - y));
         this.deck = new CampusDeckView(page, sync, guide, canLeave);
         this.model = new CampusModelView(this, page, platform, sync, floors, guide, canLeave);
-        if (sync.returning()) {
+        paneReturn = CampusPaneReview.take(page);
+        if (sync.returning() || paneReturn != null) {
             open = returning = true;
             y = page.origin.y + page.height - 1;
         }
@@ -100,6 +102,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         sync.open();
         if (!sync.ready() || platform.saved() == null) return;
         returning = false;
+        if (!sync.returning() && paneReturn != null) {
+            if (!model.resume(paneReturn)) open = false;
+            return;
+        }
         CampusMePin target = sync.cursor;
         if (target == null) return;
         locate(target.address.sector, target.address.trace.floor);

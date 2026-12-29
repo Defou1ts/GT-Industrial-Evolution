@@ -1,0 +1,385 @@
+package com.gtie.forge;
+
+import java.lang.ref.WeakReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.player.EntityPlayer;
+
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusDeck.Issue;
+import com.gtie.forge.CampusFlight.Bill;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Stay on the selected wall, even when this local page is too small to check it. */
+@SideOnly(Side.CLIENT)
+final class CampusPaneReview {
+
+    private static WeakReference<EntityPlayer> owner;
+    private static CampusPaneBookmark bookmark;
+    private final CampusDeckSync sync;
+    private final Survey page;
+    private final BooleanSupplier saved, canLeave;
+    private CampusPanels sheet;
+    private CampusFacade wall;
+    private CampusPaneScope scope;
+    private boolean bounds;
+    private Bill full, shown;
+    private int column, y, gap;
+
+    CampusPaneReview(CampusDeckSync sync, Survey page, BooleanSupplier saved, BooleanSupplier canLeave) {
+        this.sync = sync;
+        this.page = page;
+        this.saved = saved;
+        this.canLeave = canLeave;
+    }
+
+    static CampusPaneBookmark take(Survey page) {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        CampusPaneBookmark target = bookmark;
+        bookmark = null;
+        boolean match = player != null && owner != null && owner.get() == player;
+        owner = null;
+        return match && target != null && target.active(player.ticksExisted) && target.fits(page) ? target : null;
+    }
+
+    private boolean marked() {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        return bookmark != null && player != null
+            && owner.get() == player
+            && bookmark.active(player.ticksExisted)
+            && bookmark.matches(wall, scope.section());
+    }
+
+    private boolean remember() {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (player == null) return false;
+        if (marked()) {
+            bookmark = null;
+            owner = null;
+        } else {
+            owner = new WeakReference<>(player);
+            bookmark = new CampusPaneBookmark(scope, player.ticksExisted);
+            bounds = true;
+        }
+        return true;
+    }
+
+    boolean saved() {
+        return saved.getAsBoolean();
+    }
+
+    boolean open() {
+        return wall != null;
+    }
+
+    boolean close() {
+        if (open()) sync.cancel();
+        sheet = null;
+        wall = null;
+        scope = null;
+        full = shown = null;
+        return true;
+    }
+
+    boolean show(CampusPanels source) {
+        return show(source, source.phase());
+    }
+
+    boolean show(CampusPanels source, int phase) {
+        if (!saved() || sync.waiting()) return false;
+        CampusFacade band = source.course(page, phase);
+        if (band == null) return false;
+        sheet = source;
+        band(band, sheet.selected);
+        column = sheet.column;
+        y = sheet.room.y + sheet.rise;
+        return true;
+    }
+
+    private void band(CampusFacade next, int section) {
+        sync.cancel();
+        wall = next;
+        bounds = wall.frame == null;
+        select(section);
+    }
+
+    private boolean select(int section) {
+        scope = new CampusPaneScope(wall, section);
+        column = gap = -1;
+        full = shown = null;
+        return true;
+    }
+
+    // A section switch can reuse the same confirmed band. Changing bands invalidates the quote.
+    private Bill result() {
+        Bill answer = saved() ? sync.result(wall) : null;
+        if (full != answer) {
+            full = answer;
+            shown = scope.visible(full);
+            gap = -1;
+        }
+        return shown;
+    }
+
+    private boolean pending() {
+        Bill b = result();
+        return b != null && b.issue == Issue.CLEAR && !b.missing.isEmpty();
+    }
+
+    private boolean locate() {
+        Bill b = result();
+        if (b == null) return false;
+        Pos pos = b.problem;
+        if (pos == null) {
+            if (!pending()) return false;
+            gap = (gap + 1) % b.missing.size();
+            pos = b.missing.get(gap).pos;
+        }
+        int i = scope.index(pos);
+        if (i >= 0 && i != scope.section()) select(i);
+        bounds = false;
+        column = pos.z - wall.z;
+        y = pos.y;
+        return true;
+    }
+
+    boolean pick(double u, double v) {
+        if (bounds || u < 6 || u >= 190 || v < 23 || v >= 96 || sync.waiting()) return false;
+        int col = 0;
+        while (col + 1 < wall.room.depth && sheet.left(col + 1) <= u) col++;
+        int j = sheet.order(col, wall.room.depth);
+        select(sheet.panel(j));
+        if (v >= 36) {
+            column = j;
+            y = wall.y + wall.height - 1 - (int) ((v - 36) * wall.height / 60);
+        }
+        return true;
+    }
+
+    private static String label(String key) {
+        return I18n.format("gtie.model." + key);
+    }
+
+    private static String deck(String key) {
+        return I18n.format("gtie.deck." + key);
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> name, BooleanSupplier enabled,
+        BooleanSupplier primary, BooleanSupplier action) {
+        panel.child(
+            Scada
+                .button(
+                    () -> open() ? Scada.fit(name.get(), width - 6) : "",
+                    () -> open() && !sync.waiting() && enabled.getAsBoolean(),
+                    primary,
+                    action)
+                .pos(x, y)
+                .size(width, 17)
+                .setEnabledIf(w -> open()));
+    }
+
+    void attach(ModularPanel panel) {
+        button(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(marked() ? "paneForget" : "paneRemember"),
+            () -> saved() && canLeave.getAsBoolean(),
+            () -> wall.frame == null && !marked(),
+            this::remember);
+        button(
+            panel,
+            206,
+            20,
+            96,
+            () -> deck("phase") + " " + (wall.choice.phase + 1) + "/" + wall.phases + (wall.phases > 1 ? " >" : ""),
+            () -> saved() && wall.phases > 1,
+            () -> false,
+            () -> {
+                CampusFacade next = sheet.course(page, (wall.choice.phase + 1) % wall.phases);
+                if (next == null) return false;
+                band(next, scope.section());
+                return true;
+            });
+        button(
+            panel,
+            206,
+            39,
+            96,
+            () -> deck("quote"),
+            () -> saved() && wall.frame != null,
+            () -> result() == null,
+            () -> {
+                bounds = false;
+                column = -1;
+                return sync.request(wall, false);
+            });
+        button(
+            panel,
+            206,
+            58,
+            96,
+            () -> deck("guide"),
+            () -> pending() && canLeave.getAsBoolean(),
+            () -> true,
+            () -> sync.request(wall, true, scope.section()));
+        button(
+            panel,
+            6,
+            174,
+            96,
+            () -> bounds ? I18n.format("gtie.facade.open") : label("pairSurvey"),
+            () -> true,
+            () -> false,
+            () -> {
+                bounds = !bounds;
+                return true;
+            });
+        button(
+            panel,
+            104,
+            174,
+            96,
+            () -> label(result() != null && shown.problem != null ? "paneLocate" : "nextGap"),
+            () -> pending() || shown != null && shown.problem != null,
+            () -> false,
+            this::locate);
+        for (int col = 0; col < 4; col++) {
+            int index = col;
+            button(panel, 6 + 49 * col, 193, 47, () -> {
+                int i = sheet.order(index, 4);
+                return scope.section() == i ? "[" + (i + 1) + "]" : Integer.toString(i + 1);
+            }, () -> true, () -> false, () -> select(sheet.order(index, 4)));
+        }
+        button(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::close);
+    }
+
+    private static void line(String value, int y, int color) {
+        Scada.text(Scada.fit(value, 188), 4, y, color);
+    }
+
+    private static String material(Cell cell) {
+        return cell == Cell.AIR ? label("doorShift") : I18n.format("gtie.plan." + WorkshopBay.key(cell));
+    }
+
+    private void amount(Cell cell, int missing, int row, int color) {
+        int total = scope.amount(cell);
+        String value = (total - missing) + "/" + total;
+        Scada.text(Scada.fit(material(cell), 89 - Scada.width(value)), 203, row, color);
+        Scada.alignRight(value, 294, row, Scada.TEXT);
+    }
+
+    private boolean installed(int j, int k, Cell target) {
+        Pos o = page.origin;
+        return Survey.type(page.code(wall.x - o.x, k - o.y, wall.z + j - o.z)) == target;
+    }
+
+    private void elevation(boolean checked, Pos problem) {
+        int depth = wall.room.depth;
+        int row = 60 / wall.height;
+        for (int col = 0; col < depth; col++) {
+            int j = sheet.order(col, depth);
+            int x = sheet.left(col), width = sheet.left(col + 1) - x;
+            for (int r = 0; r < wall.height; r++) {
+                int k = wall.y + wall.height - 1 - r, top = 36 + r * row;
+                Cell target = wall.target(j, k);
+                boolean blocked = problem != null && problem.z == wall.z + j && problem.y == k;
+                boolean done = checked && target != Cell.AIR && installed(j, k, target);
+                int tint = blocked ? Scada.BLOCKED
+                    : done ? Scada.GOOD
+                        : target == Cell.AIR ? Scada.RULE
+                            : target == Cell.GLASS ? Scada.INCOMING : target == Cell.GLOW ? Scada.WARN : Scada.MUTED;
+                GuiDraw.drawRect(x, top, width - 1, row - 1, column == j && y == k ? Scada.ACTION : Scada.CANVAS);
+                GuiDraw.drawRect(x + 1, top + 1, width - 3, row - 3, tint);
+                if (!done && !blocked) GuiDraw.drawRect(x + 2, top + 2, width - 5, row - 5, Scada.CANVAS);
+            }
+            if (j > 0 && (wall.z + j) % 16 == 0)
+                GuiDraw.drawRect(wall.choice.bay == 30 ? x + width - 1 : x, 36, 1, 60, Scada.INCOMING);
+        }
+        for (int i = 0; i < 4; i++) {
+            int a = sheet.order(sheet.first[i], depth), b = sheet.order(sheet.last[i], depth);
+            int left = sheet.left(Math.min(a, b)), width = sheet.left(Math.max(a, b) + 1) - left;
+            boolean active = scope.section() == i;
+            GuiDraw.drawRect(left, 23, width - 1, 12, active ? Scada.ACTION : Scada.RULE);
+            Scada.text("" + (i + 1), left + width / 2 - 3, 25, active ? Scada.CANVAS : Scada.TEXT);
+        }
+    }
+
+    private void box() {
+        line(deck("margin"), 28, Scada.WARN);
+        line("X " + (wall.x - 1) + " … " + (wall.x + 1), 42, Scada.TEXT);
+        line("Y " + (wall.y - 1) + " … " + (wall.y + wall.height - 1), 56, Scada.TEXT);
+        line("Z " + (wall.z - 1) + " … " + (wall.z + wall.room.depth), 70, Scada.TEXT);
+        int depth = wall.room.depth + 2, height = wall.height + 1;
+        line("3 × " + height + " × " + depth + " = " + (3 * depth * height), 84, Scada.INCOMING);
+    }
+
+    void draw() {
+        int i = scope.section();
+        int first = wall.z + sheet.first[i], last = wall.z + sheet.last[i];
+        String a = wall.sector(first), b = wall.sector(last);
+        line("#" + wall.room.number + "   " + a + (a.equals(b) ? "" : " / " + b) + "   X " + wall.x, 1, Scada.TEXT);
+        line("Z " + first + "…" + last + "   Y " + wall.y + "…" + (wall.y + wall.height - 1), 12, Scada.TEXT);
+        Bill quote = result();
+        boolean clear = quote != null && quote.issue == Issue.CLEAR;
+        if (bounds) box();
+        else elevation(clear, quote == null ? null : quote.problem);
+        Scada.text(I18n.format("gtie.model.paneNumber", i + 1), 203, 61, Scada.TEXT);
+        if (clear) {
+            Scada.text(Scada.fit(label("paneRatio"), 92), 203, 74, Scada.MUTED);
+            amount(Cell.GLASS, quote.glass, 87, Scada.INCOMING);
+            amount(wall.choice.material.cell, quote.solids(), 100, Scada.TEXT);
+            amount(Cell.GLOW, quote.lamps, 113, Scada.WARN);
+            Scada.text("+" + quote.missing.size(), 203, 126, Scada.ACTION);
+            Scada.text(Scada.fit(label("paneBand") + "  +" + full.missing.size(), 94), 203, 143, Scada.MUTED);
+        }
+        if (!saved()) line(label("savePath"), 106, Scada.WARN);
+        else if (sync.waiting()) line(label("checkWait"), 106, Scada.WARN);
+        else if (bounds && marked()) {
+            line(label("paneRescan"), 106, Scada.ACTION);
+            line(label("paneReturn"), 122, Scada.TEXT);
+            line(deck("unverified"), 138, Scada.MUTED);
+        } else if (wall.frame == null) {
+            line(deck("unverified"), 106, Scada.WARN);
+            line(bounds ? deck("retry") : label("pairSurvey"), 122, Scada.TEXT);
+        } else if (quote == null) {
+            line(deck("unverified"), 106, Scada.WARN);
+            line(label("paneFull"), 122, Scada.TEXT);
+            line(
+                wall.choice.phase == 0 ? I18n.format("gtie.facade.passage") : I18n.format("gtie.facade.course"),
+                138,
+                Scada.MUTED);
+        } else if (!clear) {
+            line(CampusDeckView.problem(quote.issue), 104, Scada.BLOCKED);
+            Pos p = quote.problem;
+            if (p != null) line(p.x + " / " + p.y + " / " + p.z, 120, Scada.TEXT);
+            line(deck("retry"), 138, Scada.WARN);
+        } else {
+            boolean picked = column >= 0 && column < wall.room.depth && y >= wall.y && y < wall.y + wall.height;
+            Pos next = quote.missing.isEmpty() ? null : quote.missing.get(0).pos;
+            if (picked || next != null) {
+                int j = picked ? column : next.z - wall.z, k = picked ? y : next.y;
+                Cell cell = wall.target(j, k);
+                line("Z " + (wall.z + j) + "   Y " + k + "   " + material(cell), 104, Scada.TEXT);
+                boolean done = installed(j, k, cell);
+                line(
+                    cell == Cell.AIR ? label("paneFree") : done ? deck("done") : label("paneMissing"),
+                    120,
+                    done ? Scada.GOOD : Scada.INCOMING);
+            }
+            line(
+                next == null ? deck("complete") : !canLeave.getAsBoolean() ? deck("local") : label("paneLive"),
+                138,
+                next == null ? Scada.GOOD : Scada.MUTED);
+        }
+    }
+}

@@ -57,6 +57,163 @@ public final class CampusFacadeTest {
         return CampusFacade.select(CampusPlan.read((NBTTagCompound) owner.copy(), null), page, choice);
     }
 
+    private static CampusPanels panel(CampusFacade wall, int section) {
+        CampusLayout layout = new CampusLayout(wall.plan, wall.plan.floors, wall.page, SiteReservations.EMPTY);
+        for (CampusLayout.Part p : layout.parts)
+            if (p.room() && p.bay != null && p.bay.id == wall.choice.bay && p.slot == wall.choice.slot)
+                return new CampusPanels(layout, p, section);
+        throw new AssertionError("Panel missing");
+    }
+
+    @Test
+    public void reopenFromPickedHeightAndRequireEveryMarginOfTheSavedCourse() {
+        CampusFacade f = wall(pinned(12), WEST, new HashMap<>());
+        CampusPanels p = panel(f, 1);
+        assertEquals(0, p.phase());
+        for (int rise = 1; rise < 12; rise++) {
+            assertTrue(p.pick(p.left(p.order(5, f.room.depth)), p.top(rise)));
+            assertEquals(rise, p.rise);
+            CampusFacade selected = p.course(f.page, p.phase());
+            assertTrue(selected.y <= 80 + rise && selected.y + selected.height > 80 + rise);
+            assertEquals(f.room.number, selected.room.number);
+            assertEquals(f.x, selected.x);
+            assertEquals(f.z, selected.z);
+            assertEquals(f.choice.material, selected.choice.material);
+            assertNotNull(selected.frame);
+        }
+        assertNull(p.course(f.page, 3));
+        assertTrue(p.select(0));
+        assertEquals(0, p.phase());
+        Survey local = Survey.capture(
+            new Pos(0, f.x - 1, 80, f.z - 1),
+            new Pos(0, f.x + 1, 85, f.z + f.room.depth),
+            pos -> pos.y == 80 ? Cell.EARTH : Cell.AIR);
+        CampusFacade front = p.course(local, 0);
+        assertNotNull(front.frame);
+        assertNull(p.course(local, 1).frame);
+        assertEquals(Issue.CLEAR, front.review(SiteReservations.EMPTY, front::snapshot).issue);
+        for (int i = 0; i < 6; i++) {
+            Survey shortPage = Survey.capture(
+                new Pos(0, f.x - 1 + (i == 0 ? 1 : 0), 80 + (i == 1 ? 1 : 0), f.z - 1 + (i == 2 ? 1 : 0)),
+                new Pos(0, f.x + 1 - (i == 3 ? 1 : 0), 85 - (i == 4 ? 1 : 0), f.z + f.room.depth - (i == 5 ? 1 : 0)),
+                pos -> Cell.AIR);
+            CampusFacade noCredit = p.course(shortPage, 0);
+            assertNull(noCredit.frame);
+            assertEquals(
+                Issue.MARGIN,
+                noCredit.review(
+                    SiteReservations.EMPTY,
+                    pos -> { throw new AssertionError("Read outside the page"); }).issue);
+        }
+        p.mask = 1;
+        assertNull(p.course(local, 0));
+    }
+
+    @Test
+    public void approvedBandSeparatesGlassStoneAndLightsWithoutDuplicateCredit() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFacade f = wall(pinned(5), WEST, world);
+        for (int i = 0; i < f.points.size(); i += 3) {
+            Point p = f.points.get(i);
+            world.put(p.pos, p.target);
+        }
+        CampusFacade saved = wall(pinned(5), WEST, world);
+        Bill full = saved.review(SiteReservations.EMPTY, saved::snapshot);
+        assertEquals(Issue.CLEAR, full.issue);
+        int done = 0, glass = 0, lamps = 0, solids = 0;
+        Map<Pos, Cell> union = new HashMap<>(world);
+        for (int n = 0; n < 4; n++) {
+            CampusPaneScope scope = new CampusPaneScope(saved, n);
+            assertNull(scope.visible(null));
+            assertFalse(scope.pending(null));
+            Bill view = scope.visible(full);
+            assertTrue(scope.pending(full));
+            done += view.done;
+            glass += view.glass;
+            lamps += view.lamps;
+            solids += view.solids();
+            assertEquals(
+                scope.amount(Cell.GLASS) + scope.amount(Cell.BRICK) + scope.amount(Cell.GLOW),
+                view.done + view.missing.size());
+            for (Point point : view.missing) {
+                assertEquals(n, scope.index(point.pos));
+                assertNull(union.put(point.pos, point.target));
+            }
+        }
+        assertEquals(68, union.size());
+        assertEquals(world.size(), done);
+        assertEquals(full.glass, glass);
+        assertEquals(full.lamps, lamps);
+        assertEquals(full.solids(), solids);
+        assertEquals(full.done, done);
+    }
+
+    @Test
+    public void guideHoldsFinishedPanelThenSkipsItAndStopsAtHiddenDoor() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFacade f = wall(pinned(5), WEST, world);
+        CampusPaneScope scope = new CampusPaneScope(f, 0);
+        for (Point point : f.points) if (scope.index(point.pos) <= 1) world.put(point.pos, point.target);
+        Bill live = f.inspect(
+            p -> world.getOrDefault(p, p.y == 80 ? Cell.EARTH : Cell.AIR)
+                .ordinal(),
+            false);
+        assertEquals(Issue.CLEAR, live.issue);
+        assertFalse(scope.pending(live));
+        assertTrue(scope.visible(live).missing.isEmpty());
+        assertTrue(scope.visible(live).done > 0);
+        scope.next(live);
+        assertEquals(2, scope.section());
+        scope.next(live);
+        assertEquals(3, scope.section());
+        scope.next(live);
+        assertEquals(-1, scope.section());
+        assertTrue(live == scope.visible(live));
+        scope.next(live);
+        assertEquals(2, scope.section());
+        Pos door = new Pos(0, f.x + 1, f.y + 1, f.z + 8);
+        assertTrue(scope.index(door) != scope.section());
+        world.put(door, Cell.BLOCK);
+        Bill hold = f.inspect(
+            p -> world.getOrDefault(p, p.y == 80 ? Cell.EARTH : Cell.AIR)
+                .ordinal(),
+            false);
+        assertEquals(Issue.HEIGHT, scope.visible(hold).issue);
+        assertEquals(door, scope.visible(hold).problem);
+        assertEquals(0, scope.visible(hold).done);
+        assertFalse(scope.pending(hold));
+        scope.next(hold);
+        assertEquals(2, scope.section());
+        for (Issue issue : new Issue[] { Issue.LOCK, Issue.RESCAN, Issue.SUPPORT }) {
+            Bill denied = new Bill().fail(issue, null);
+            assertFalse(scope.pending(denied));
+            assertTrue(denied == scope.visible(denied));
+        }
+    }
+
+    @Test
+    public void bookmarkRestoresHeightAndSectionButNoCreditOnMissingMarginsOrNewRevision() {
+        CampusFacade high = wall(pinned(12), new Choice(30, 0, 1, Finish.BRICK), new HashMap<>());
+        CampusPaneBookmark pin = new CampusPaneBookmark(new CampusPaneScope(high, 2), 800);
+        assertTrue(pin.active(2000));
+        assertFalse(pin.active(2001));
+        assertFalse(pin.active(799));
+        assertFalse(pin.matches(high, 1));
+        CampusFacade reopened = pin.resolve(high.plan, high.page);
+        assertTrue(pin.matches(reopened, 2));
+        assertEquals(86, reopened.y);
+        assertFalse(high == reopened);
+        assertEquals(Issue.SUPPORT, reopened.review(SiteReservations.EMPTY, reopened::snapshot).issue);
+        Survey shortPage = Survey
+            .capture(high.page.origin, new Pos(0, high.x + 1, 89, high.z + high.room.depth), p -> Cell.AIR);
+        assertNull(pin.resolve(high.plan, shortPage));
+        CampusPlan next = high.plan.attach(high.page, high.plan.name, high.plan.floors);
+        assertNotNull(next);
+        assertNull(pin.resolve(next, high.page));
+        Pos other = new Pos(1, high.x, high.y, high.z);
+        assertFalse(pin.fits(Survey.capture(other, other, p -> Cell.AIR)));
+    }
+
     @Test
     public void savedDoorAndPaneCrossNegativeSeamAndEveryMissingBlockHasOnePlace() {
         Map<Pos, Cell> world = new HashMap<>();

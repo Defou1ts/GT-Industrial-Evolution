@@ -100,7 +100,8 @@ public final class ArchitectOverlay {
     }
 
     static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
-        CampusDeck deck, CampusFlight flight, CampusFacade facade, CampusTrimScope scope, String title) {
+        CampusDeck deck, CampusFlight flight, CampusFacade facade, CampusTrimScope scope, CampusPaneScope pane,
+        String title) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -114,6 +115,7 @@ public final class ArchitectOverlay {
             guide.flight = flight;
             guide.facade = facade;
             guide.scope = scope;
+            guide.pane = pane;
             INSTANCE.shaft = null;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
@@ -650,6 +652,7 @@ public final class ArchitectOverlay {
         CampusFlight flight;
         CampusFacade facade;
         CampusTrimScope scope;
+        CampusPaneScope pane;
         CampusFlight.Bill progress, visible;
         CampusTrim.Pass pass = CampusTrim.Pass.ALL;
         boolean held;
@@ -694,15 +697,17 @@ public final class ArchitectOverlay {
         }
 
         private CampusFlight.Bill filtered() {
+            if (pane != null) return pane.visible(progress);
             return scope == null ? facade.trim.visible(progress, facade.choice.phase, pass)
                 : scope.visible(progress, pass);
         }
 
         void filter(Minecraft mc) {
-            if (facade == null || facade.trim == null) return;
+            if (facade == null || pane == null && facade.trim == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
-                if (scope != null && GuiScreen.isCtrlKeyDown()) scope.nextSector(progress, pass);
+                if (pane != null) pane.next(progress);
+                else if (scope != null && GuiScreen.isCtrlKeyDown()) scope.nextSector(progress, pass);
                 else if (scope != null
                     && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
                     scope.nextRoom(progress, pass);
@@ -719,7 +724,7 @@ public final class ArchitectOverlay {
                 progress = scope != null ? scope.pair.inspect(null, this::surface)
                     : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
-                visible = scope != null || canFilter() ? filtered() : progress;
+                visible = pane != null || scope != null || canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -1018,7 +1023,7 @@ public final class ArchitectOverlay {
         else if (active.stopped) next = CampusDeckView.problem(b.issue);
         else if (b.missing.isEmpty()) next = active.progress.missing.isEmpty() ? I18n.format("gtie.deck.complete")
             : I18n.format(
-                active.scope == null ? "gtie.model.trimPassDone" : "gtie.model.pairDone",
+                active.scope == null && active.pane == null ? "gtie.model.trimPassDone" : "gtie.model.pairDone",
                 active.progress.missing.size());
         else {
             CampusFlight.Point point = b.missing.get(0);
@@ -1027,6 +1032,11 @@ public final class ArchitectOverlay {
                 ? I18n.format("gtie.flight.steps") + "  "
                     + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
                 : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
+        }
+        if (active.pane != null && !active.stopped) {
+            int s = active.pane.section();
+            String area = s < 0 ? I18n.format("gtie.model.paneBand") : I18n.format("gtie.model.paneNumber", s + 1);
+            routeLine("#" + active.facade.room.number + "   " + area + "   H >", center, y - 39, Scada.INCOMING);
         }
         if (active.scope != null && !active.stopped) {
             CampusTrimScope scope = active.scope;

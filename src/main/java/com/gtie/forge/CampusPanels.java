@@ -63,6 +63,18 @@ final class CampusPanels {
         select(section < 0 || section >= 4 ? 0 : section);
     }
 
+    CampusFacade course(Survey page, int phase) {
+        if (mask != 0 || layout.plan.revision <= 0 || layout.plan.floors.get(0) == null || !layout.plan.contains(page))
+            return null;
+        Bay saved = CampusRooms.layout(layout.plan.floors, room.bay.id);
+        if (!room.bay.same(saved) || layout.floors.get(0) != layout.plan.floors.get(0)) return null;
+        return CampusFacade.select(layout.plan, page, new CampusFacade.Choice(room.bay.id, room.slot, phase, material));
+    }
+
+    int phase() {
+        return column < 0 ? 0 : (rise - 1) / CampusFacade.BAND;
+    }
+
     Part neighbour(Part preferred) {
         // Reuse the pair editor's access and distance checks, including after undo.
         for (Part p : new CampusPair(layout, room).neighbours)

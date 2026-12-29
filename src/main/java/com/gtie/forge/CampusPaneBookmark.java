@@ -1,0 +1,63 @@
+package com.gtie.forge;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+/** One short-lived navigation target. Keep no survey contents, quote, permissions or references to the world. */
+final class CampusPaneBookmark {
+
+    final int section, start;
+    private final int dimension, west, north, revision;
+    private final int x, y, z, height, depth;
+    private final CampusFacade.Choice choice;
+
+    CampusPaneBookmark(CampusPaneScope scope, int tick) {
+        CampusFacade wall = scope.wall;
+        section = scope.section();
+        start = tick;
+        choice = wall.choice;
+        dimension = wall.plan.dimension;
+        west = wall.plan.west;
+        north = wall.plan.north;
+        revision = wall.plan.revision;
+        x = wall.x;
+        y = wall.y;
+        z = wall.z;
+        height = wall.height;
+        depth = wall.room.depth;
+    }
+
+    boolean active(int tick) {
+        int age = tick - start;
+        return age >= 0 && age <= 1200;
+    }
+
+    boolean fits(Survey page) {
+        Pos o = page.origin;
+        return dimension == o.dimension && o.x < x
+            && o.x + page.width > x + 1
+            && o.y < y
+            && o.y + page.height >= y + height
+            && o.z < z
+            && o.z + page.depth > z + depth;
+    }
+
+    boolean matches(CampusFacade wall, int panel) {
+        return wall != null && section == panel
+            && choice.same(wall.choice)
+            && wall.plan.revision == revision
+            && wall.plan.west == west
+            && wall.plan.north == north
+            && wall.plan.dimension == dimension
+            && wall.x == x
+            && wall.y == y
+            && wall.z == z
+            && wall.height == height
+            && wall.room.depth == depth;
+    }
+
+    CampusFacade resolve(CampusPlan plan, Survey page) {
+        if (plan == null || plan.revision != revision || !fits(page)) return null;
+        CampusFacade wall = CampusFacade.select(plan, page, choice);
+        return matches(wall, section) && wall.frame != null ? wall : null;
+    }
+}

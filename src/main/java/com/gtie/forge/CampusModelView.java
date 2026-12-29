@@ -54,7 +54,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusTrimView trim;
     private final CampusCopyView copies = new CampusCopyView();
     private final CampusPairView pair;
-    private final CampusPaneView panes = new CampusPaneView();
+    private final CampusPaneView panes;
     private final DistrictView styles = new DistrictView();
     private Runnable afterWiringCheck;
     private CampusCamera camera;
@@ -73,6 +73,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             && sync.plan().revision > 0
             && !changed()
             && !floors.changed();
+        panes = new CampusPaneView(new CampusPaneReview(guide, page, saved, canLeave));
         pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave), panes);
         trim = new CampusTrimView(guide, page, this::open, saved, canLeave);
         this.map = map;
@@ -296,6 +297,25 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         CampusJoint joint = CampusJoint
             .design(CampusSpan.design(journey, pin.side, pin.finish), pin.whole, pin.through, pin.partner);
         if (joint != null && gallery.resume(joint, pin)) return true;
+        close();
+        return false;
+    }
+
+    boolean resume(CampusPaneBookmark target) {
+        CampusFacade wall = target.resolve(sync.plan(), page);
+        if (wall == null || floors.changed() || !show(wall.plan.sector(wall.x, wall.z), wall.y)) return false;
+        avenue = new CampusAvenue(camera.layout);
+        for (int i = 0; i < avenue.fronts.size(); i++) {
+            Part room = avenue.fronts.get(i);
+            if (room.bay.id != wall.choice.bay || room.slot != wall.choice.slot) continue;
+            if (!avenue.available(room, target.section)) break;
+            avenue.selected = i;
+            avenue.section = target.section;
+            avenue.closeUp = true;
+            camera.select(room);
+            if (panes.resume(camera.layout, room, target.section, wall.choice.phase)) return true;
+            break;
+        }
         close();
         return false;
     }

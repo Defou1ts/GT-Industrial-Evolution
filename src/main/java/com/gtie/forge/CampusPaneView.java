@@ -20,11 +20,16 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class CampusPaneView {
 
+    private final CampusPaneReview review;
     CampusPanels sheet;
     private Part peer;
     private CampusPanels comparison;
     private String warning;
     private int edits;
+
+    CampusPaneView(CampusPaneReview review) {
+        this.review = review;
+    }
 
     boolean open() {
         return sheet != null;
@@ -32,6 +37,10 @@ final class CampusPaneView {
 
     private CampusPanels displayed() {
         return comparison == null ? sheet : comparison;
+    }
+
+    boolean resume(CampusLayout layout, Part room, int i, int phase) {
+        return show(layout, room, i) && review.show(sheet, phase);
     }
 
     boolean show(CampusLayout layout, Part room, int i) {
@@ -64,6 +73,7 @@ final class CampusPaneView {
     }
 
     boolean close() {
+        review.close();
         comparison = null;
         peer = null;
         sheet = null;
@@ -71,6 +81,7 @@ final class CampusPaneView {
     }
 
     boolean pick(double u, double v) {
+        if (review.open()) return review.pick(u, v);
         warning = null;
         return displayed().pick(u, v);
     }
@@ -84,16 +95,26 @@ final class CampusPaneView {
         panel.child(
             Scada
                 .button(
-                    () -> open() ? Scada.fit(title.get(), w - 6) : "",
-                    () -> open() && enabled.getAsBoolean(),
+                    () -> open() && !review.open() ? Scada.fit(title.get(), w - 6) : "",
+                    () -> open() && !review.open() && enabled.getAsBoolean(),
                     active,
                     action)
                 .pos(x, y)
                 .size(w, 17)
-                .setEnabledIf(widget -> open()));
+                .setEnabledIf(widget -> open() && !review.open()));
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
+        review.attach(panel);
+        button(
+            panel,
+            104,
+            174,
+            96,
+            () -> label(sheet.mask != 0 ? "paneDraft" : review.saved() ? "paneCheck" : "savePath"),
+            () -> sheet.mask == 0 && review.saved(),
+            () -> false,
+            () -> review.show(displayed()));
         for (int col = 0; col < 4; col++) {
             int index = col;
             button(panel, 6 + 49 * col, 193, 47, () -> {
@@ -265,6 +286,10 @@ final class CampusPaneView {
     }
 
     void draw(boolean ready) {
+        if (review.open()) {
+            review.draw();
+            return;
+        }
         CampusPanels p = displayed();
         int i = p.selected, mask = p.after ? p.mask : 0;
         int first = p.z + p.first[i], last = p.z + p.last[i];
@@ -308,7 +333,6 @@ final class CampusPaneView {
         count("glass", p.glass + d, 122, Scada.INCOMING);
         count(p.material.key, p.solids - d, 133, Scada.TEXT);
         count("glow", p.lamps, 144, Scada.WARN);
-        text(label("paneDraft"), 101, 160, 94, Scada.MUTED);
         text(
             label("streetGlass") + " "
                 + sheet.glass
