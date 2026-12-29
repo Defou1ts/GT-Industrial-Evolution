@@ -40,6 +40,38 @@ final class CampusPair {
         for (Part p : nearest) if (p != null) neighbours.add(p);
     }
 
+    boolean canPin() {
+        Part other = other();
+        return other != null && (!anchor.roomData()
+            .pinned()
+            || !other.roomData()
+                .pinned())
+            && CampusAvenue.entrance(anchor)
+                .pinned()
+            && CampusAvenue.entrance(other)
+                .pinned();
+    }
+
+    // Build both changes on the same immutable draft. The owner applies the result once, after canEdit().
+    CampusFloors pin(CampusFloors floors) {
+        if (!canPin()) return null;
+        CampusFloors result = floors;
+        for (Part room : new Part[] { anchor, other() }) {
+            int id = room.bay.id;
+            if (!CampusRooms.layout(floors, id)
+                .same(room.bay)) return null;
+            if (room.roomData()
+                .pinned()) continue;
+            CampusRooms.Bay bay = CampusRooms.layout(result, id);
+            CampusRooms.Change change = bay.edit(room.slot, CampusRooms.Action.PIN);
+            if (change.bay == null || !change.bay.room(room.slot)
+                .same(CampusAvenue.entrance(room))) return null;
+            result = result.patch(id, change.bay);
+            if (result == null) return null;
+        }
+        return result;
+    }
+
     static int inward(Part p) {
         CampusRooms.Room door = CampusAvenue.entrance(p);
         if (!door.pinned() || door.alongX()) return (p.bay.q & 1) == 0 ? CampusWalk.WEST : CampusWalk.EAST;

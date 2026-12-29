@@ -540,11 +540,14 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private boolean roomAction(Action action) {
         if (!arranging || !inBay() || !sync.ready()) return false;
         Part part = camera.selected;
-        if (applyRoom(camera.layout.editRoom(part, action), action == Action.INTERIOR)) {
+        boolean clearDefault = action == Action.INTERIOR
+            || action == Action.PIN && part.bay.template != CampusStyle.HYBRID;
+        if (applyRoom(camera.layout.editRoom(part, action), clearDefault)) {
             if (action == Action.REROUTE) {
                 camera.facade = true;
                 showEntrance();
-            } else if (action == Action.PIN && camera.facade) showEntrance();
+            } else if (camera.facade
+                && (action == Action.PIN || action == Action.DOOR_MINUS || action == Action.DOOR_PLUS)) showEntrance();
         }
         return true;
     }
@@ -588,9 +591,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     private void showEntrance() {
-        if (!decorating() || !detail().pinned()) return;
+        if (!decorating()) return;
+        Room door = CampusAvenue.entrance(camera.selected);
+        if (!door.pinned()) return;
         int q = camera.selected.bay.q;
-        camera.turn = detail().alongX() ? ((q & 1) == 0 ? 1 : 3) : ((q & 2) == 0 ? 0 : 2);
+        camera.turn = door.alongX() ? ((q & 1) == 0 ? 1 : 3) : ((q & 2) == 0 ? 0 : 2);
         camera.project();
     }
 
@@ -677,8 +682,26 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return interior != null && decorating() && camera.selected.height >= 3;
     }
 
+    private boolean movingDoor() {
+        return decorating() && camera.facade && detail().pinned();
+    }
+
+    private String doorPosition(Part p) {
+        Room r = p.roomData();
+        int first = r.alongX() ? camera.layout.plan.north + p.bay.north + r.access - 1
+            : camera.layout.plan.west + p.bay.left + r.access - 21;
+        return label("doorShift") + (r.alongX() ? " Z " : " X ") + first + " … " + (first + 1);
+    }
+
+    private boolean pinPair() {
+        CampusFloors next = pair.pinned(camera.layout.floors);
+        if (next != null && change(next, false)) pair.refresh(camera);
+        else warning = next == null ? "limit" : "guard";
+        return true;
+    }
+
     private void finishControls(ModularPanel panel) {
-        pair.attach(panel, () -> {
+        pair.attach(panel, sync::ready, this::pinPair, () -> {
             interior = pair.viewpoint();
             camera.select(pair.selected());
             camera.project();
@@ -1221,7 +1244,16 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                     camera.zoom(delta);
                     return true;
                 },
-                () -> !inspecting());
+                () -> !inspecting() && !movingDoor());
+            control(
+                panel,
+                delta < 0 ? 55 : 79,
+                193,
+                22,
+                () -> (detail().alongX() ? "Z" : "X") + (delta < 0 ? "-" : "+"),
+                sync::ready,
+                () -> roomAction(delta < 0 ? Action.DOOR_MINUS : Action.DOOR_PLUS),
+                this::movingDoor);
             control(
                 panel,
                 delta < 0 ? 206 : 280,
@@ -1472,7 +1504,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
         if (pair.open()) {
-            pair.draw(camera.layout.plan);
+            pair.draw(camera.layout.plan, warning);
             return;
         }
         if (trim.open()) {
@@ -1538,15 +1570,16 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         Scada.text(Scada.fit(pos, (inBay() ? 140 : 192) - inset), 2 + inset, 160, Scada.TEXT);
         if (arranging) {
             String hint = warning != null ? label(warning)
-                : p.roomData()
-                    .pinned()
-                        ? label("pinned")
-                        : label("solid") + " "
-                            + camera.review.solid
-                            + "   "
-                            + label("missing")
-                            + " "
-                            + camera.review.missing;
+                : movingDoor() ? doorPosition(p)
+                    : p.roomData()
+                        .pinned()
+                            ? label("pinned")
+                            : label("solid") + " "
+                                + camera.review.solid
+                                + "   "
+                                + label("missing")
+                                + " "
+                                + camera.review.missing;
             GuiDraw.drawRect(1, 1, Scada.width(hint) + 6, 11, Scada.CANVAS);
             Scada.text(
                 hint,

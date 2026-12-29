@@ -98,7 +98,7 @@ public final class CampusPairTest {
         assertFalse(
             b.roomData()
                 .pinned());
-        assertEquals(0, pair.schedule().rooms[1]);
+        assertEquals(36, pair.schedule().rooms[1]);
         CampusFloors floors = START.patch(12, a.bay);
         byte[] before = floors.encode();
         int x = PLAN.west + a.x, z = PLAN.north + a.z;

@@ -123,7 +123,38 @@ final class CampusPairView {
                 .setEnabledIf(w -> open()));
     }
 
-    void attach(ModularPanel panel, BooleanSupplier choose) {
+    CampusFloors pinned(CampusFloors levels) {
+        return pair.pin(levels);
+    }
+
+    void refresh(CampusCamera camera) {
+        boolean first = focus == pair.anchor;
+        int index = pair.index();
+        pair = new CampusPair(camera.layout, camera.selected);
+        for (int i = 0; i < index; i++) pair.next();
+        focus = first ? pair.anchor : pair.other();
+        section = null;
+        renderer = null;
+    }
+
+    private boolean bothPinned() {
+        return pair.anchor.roomData()
+            .pinned()
+            && pair.other()
+                .roomData()
+                .pinned();
+    }
+
+    void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier pin, BooleanSupplier choose) {
+        button(
+            panel,
+            76,
+            2,
+            60,
+            () -> label(pair.canPin() ? "cutPins" : bothPinned() ? "cutLocked" : "cutNoDoor"),
+            () -> ready.getAsBoolean() && pair.canPin(),
+            () -> false,
+            pin);
         for (int i = 0; i < 2; i++) {
             boolean first = i == 0;
             Supplier<Part> item = () -> first ? pair.anchor : pair.other();
@@ -214,7 +245,7 @@ final class CampusPairView {
             + p.number;
     }
 
-    void draw(CampusPlan plan) {
+    void draw(CampusPlan plan, String warning) {
         if (list) schedule(plan);
         else if (eye != null) eye.draw(focus);
         else {
@@ -245,7 +276,11 @@ final class CampusPairView {
                 + focus.depth
                 + "   "
                 + label(DIRECTIONS[heading]);
-        Scada.text(Scada.fit(info, 138), 55, 180, list ? Scada.WARN : Scada.INCOMING);
+        Scada.text(
+            Scada.fit(warning == null ? info : label(warning), 138),
+            55,
+            180,
+            warning != null ? Scada.BLOCKED : list ? Scada.WARN : Scada.INCOMING);
     }
 
     private static String material(Finish finish) {

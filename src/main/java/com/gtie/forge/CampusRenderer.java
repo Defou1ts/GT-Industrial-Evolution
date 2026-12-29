@@ -303,7 +303,7 @@ final class CampusRenderer {
             }
             panel(alongX, BEAM, .93, 1, .016, .026, .1, .9);
             panel(alongX, lamp, 0, 1, .94, .018, .85, .89);
-            CampusRooms.Room room = b.part.roomData();
+            CampusRooms.Room room = CampusAvenue.entrance(b.part);
             boolean eastOrSouth = (b.part.bay.q & (alongX ? 2 : 1)) == 0;
             boolean door = room.pinned() && room.alongX() != alongX && ((alongX ? sz : sx) > 0) == eastOrSouth;
             double entry = room.opening() * (alongX ? sx : sz);

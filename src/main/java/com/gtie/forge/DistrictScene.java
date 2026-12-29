@@ -175,7 +175,7 @@ final class DistrictScene {
             box(GalleryScene.IVORY, front, a, .18, .25, 0, h);
             box(lamp, front, a, .18, .25, .36, .58);
         }
-        Room entry = p.bay.template == CampusStyle.HYBRID ? r : p.bay.template.door(r, p.slot);
+        Room entry = CampusAvenue.entrance(p);
         if (entry.pinned()) {
             Room path = entry.lane(p.bay.q, p.bay.curb());
             boolean east = entry.alongX();
