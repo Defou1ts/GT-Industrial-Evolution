@@ -25,7 +25,10 @@ final class CampusPairView {
     private CampusLayout layout;
     private CampusPair pair;
 
-    CampusPairView(CampusPairLedger ledger) {
+    private final CampusPaneView panes;
+
+    CampusPairView(CampusPairLedger ledger, CampusPaneView panes) {
+        this.panes = panes;
         this.ledger = ledger;
     }
 
@@ -108,7 +111,7 @@ final class CampusPairView {
             sector = current;
             return true;
         }
-        if (street != null) return street.pick(x, y);
+        if (street != null) return street.pick(x, y, layout, panes);
         if (eye != null || section == null) return false;
         Part hit = section.pick((int) (x * 2), (int) (y * 2));
         return hit != null && focus(hit);
@@ -144,7 +147,7 @@ final class CampusPairView {
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> text, BooleanSupplier enabled,
         BooleanSupplier primary, BooleanSupplier action, BooleanSupplier show) {
-        BooleanSupplier visible = () -> open() && show.getAsBoolean();
+        BooleanSupplier visible = () -> open() && !panes.open() && show.getAsBoolean();
         panel.child(
             Scada
                 .button(
@@ -191,6 +194,10 @@ final class CampusPairView {
 
     private boolean glazing() {
         return outdoors() && street.glazing();
+    }
+
+    private boolean inspect() {
+        return outdoors() && street.canInspect();
     }
 
     private boolean endVisit() {
@@ -330,7 +337,18 @@ final class CampusPairView {
                 eye = null;
                 return true;
             },
-            () -> !cutaway());
+            () -> !cutaway() && !inspect());
+        button(panel, 206, 100, 46, () -> label("paneCut"), () -> true, () -> false, this::endVisit, this::inspect);
+        button(
+            panel,
+            254,
+            100,
+            48,
+            () -> label("panes"),
+            () -> true,
+            () -> false,
+            () -> panes.show(layout, selected(), -1, selected() == pair.anchor ? pair.other() : pair.anchor),
+            this::inspect);
         button(
             panel,
             58,

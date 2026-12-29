@@ -91,9 +91,10 @@ final class DistrictTapScene {
         for (int side = 0; side < 4; side++) {
             boolean across = side % 2 == 0;
             int length = across ? w : d;
+            boolean front = room.bay.frontage() && side == (room.bay.id == 30 ? CampusWalk.EAST : CampusWalk.WEST);
             for (int i = 0; i < length; i++) {
                 boolean entry = inward >= 0 && side == face && (i == opening - 1 || i == opening);
-                boolean rib = i == length - 1 || i % 4 == 0;
+                boolean rib = i == length - 1 || i == 0 || !front && i % 4 == 0;
                 double x = across ? i : side == CampusWalk.WEST ? 0 : w - .14;
                 double z = across ? (side == CampusWalk.NORTH ? 0 : d - .14) : i;
                 double dx = across ? 1 : .14, dz = across ? .14 : 1;
@@ -116,9 +117,12 @@ final class DistrictTapScene {
                             2.2);
                     }
                 }
-                boolean window = !entry && !rib
-                    && room.roomData()
-                        .glass(i * 4 / length);
+                // The four panel bits only belong to the wall facing the south avenue.
+                boolean glazed = front ? room.roomData()
+                    .glass(CampusFacade.panel(i, length))
+                    : room.roomData()
+                        .glass();
+                boolean window = !entry && !rib && glazed;
                 if (street && window) {
                     // Leave a real aperture. Only the nearest pane tints the street view.
                     box(wall, x, z, dx, dz, 0, .75);

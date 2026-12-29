@@ -54,6 +54,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusTrimView trim;
     private final CampusCopyView copies = new CampusCopyView();
     private final CampusPairView pair;
+    private final CampusPaneView panes = new CampusPaneView();
     private final DistrictView styles = new DistrictView();
     private Runnable afterWiringCheck;
     private CampusCamera camera;
@@ -72,7 +73,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             && sync.plan().revision > 0
             && !changed()
             && !floors.changed();
-        pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave));
+        pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave), panes);
         trim = new CampusTrimView(guide, page, this::open, saved, canLeave);
         this.map = map;
         this.page = page;
@@ -100,6 +101,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     String title() {
         if (copies.open()) return copies.title();
+        if (panes.open()) return label("panes");
         if (pair.open()) return label("cutPair");
         if (trim.open()) return I18n.format("gtie.facade.trim");
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
@@ -320,6 +322,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     void close() {
         copies.close();
+        panes.close();
         pair.close();
         interior = null;
         afterWiringCheck = null;
@@ -685,7 +688,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier show, BooleanSupplier primary) {
-        BooleanSupplier visible = () -> !copies.open() && !pair.open()
+        BooleanSupplier visible = () -> !panes.open() && !copies.open()
+            && !pair.open()
             && !trim.open()
             && !styles.open()
             && show.getAsBoolean();
@@ -770,7 +774,25 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return true;
     }
 
+    private boolean paneChange(boolean restore) {
+        CampusPanels sheet = panes.sheet;
+        if (sheet == null || !sync.ready() || sheet.layout != camera.layout || camera.layout.plan != sync.plan())
+            return false;
+        if (restore && undo.isEmpty()) return false;
+        CampusFloors levels = restore ? undo.peek().floors : sheet.proposal(camera.layout);
+        if (levels == null) panes.warn("limit");
+        else if (!change(levels, restore)) panes.warn("guard");
+        else {
+            Part target = room(camera, sheet.room.bay.id, sheet.room.slot);
+            if (avenue != null && target == avenue.current() && avenue.available(target, sheet.selected))
+                avenue.section = sheet.selected;
+            panes.rebound(camera.layout, target, restore);
+        }
+        return true;
+    }
+
     private void finishControls(ModularPanel panel) {
+        panes.attach(panel, sync::ready, () -> paneChange(false), () -> paneChange(true));
         pair.attach(panel, sync::ready, this::pinPair, this::editPair, this::undoPair, () -> {
             interior = pair.viewpoint();
             camera.select(pair.selected());
@@ -1249,12 +1271,26 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                         .pinned() ? "unpin" : "streetPin"),
             edit,
             () -> streetEdit(avenue.pin()));
-        streetButton(panel, 206, 152, 96, () -> label(avenue.closeUp ? "street" : "elevation"), present, () -> {
+        BooleanSupplier detail = () -> avenue != null && avenue.closeUp
+            && avenue.stairs == null
+            && avenue.interior == null
+            && CampusPanels.eligible(avenue.current());
+        button(
+            panel,
+            254,
+            152,
+            48,
+            () -> label("panes"),
+            present,
+            () -> panes.show(camera.layout, avenue.current(), avenue.section),
+            detail);
+        button(panel, 206, 152, 46, () -> label("street"), present, () -> visit(CampusAvenue.SOUTH), detail);
+        button(panel, 206, 152, 96, () -> label(avenue.closeUp ? "street" : "elevation"), present, () -> {
             warning = null;
             avenue.closeUp = !avenue.closeUp;
             if (!avenue.closeUp) avenue.move(CampusAvenue.SOUTH);
             return true;
-        });
+        }, () -> avenue != null && avenue.stairs == null && avenue.interior == null && !detail.getAsBoolean());
         streetButton(
             panel,
             206,
@@ -1474,7 +1510,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 return styles.showCampus(camera);
             },
             () -> !arranging && !editing);
-        BooleanSupplier finishVisible = () -> open() && !copies.open()
+        BooleanSupplier finishVisible = () -> open() && !panes.open()
+            && !copies.open()
             && !pair.open()
             && !trim.open()
             && !styles.open()
@@ -1518,6 +1555,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     @Override
     public Result onMousePressed(int button) {
         if (!open() || button != 0) return Result.IGNORE;
+        if (panes.open()) return panes.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
+        if (avenue != null && avenue.closeUp && avenue.stairs == null && avenue.interior == null && !gallery.active()) {
+            Part room = avenue.current();
+            int part = CampusPanels.elevation(room, mouseX(), mouseY());
+            return part >= 0 && panes.show(camera.layout, room, part) ? Result.SUCCESS : Result.IGNORE;
+        }
         if (copies.open()) return copies.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (pair.open()) return pair.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
         if (trim.open()) return Result.IGNORE;
@@ -1620,6 +1663,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
+        if (panes.open()) {
+            panes.draw(sync.ready());
+            return;
+        }
         if (copies.open()) {
             copies.draw();
             return;

@@ -216,23 +216,39 @@ final class CampusFacade {
     }
 
     Cell target(int j, int k) {
-        int rise = k - room.y;
-        if (rise <= 2 && threshold(j)) return Cell.AIR;
+        return front(
+            room,
+            j,
+            k - room.y,
+            choice.material.cell,
+            room.roomData()
+                .glass(panel(j, room.depth)));
+    }
+
+    // Use column centres also when the facade depth is not a multiple of four.
+    static int panel(int j, int depth) {
+        return (4 * j + 2) / depth;
+    }
+
+    static int edge(int panel, int depth) {
+        return (panel * depth + 1) / 4;
+    }
+
+    static Cell front(Part room, int j, int rise, Cell material, boolean glazed) {
+        int entryZ = CampusAvenue.opening(room) - room.z;
+        if (rise <= 2 && (j == entryZ - 1 || j == entryZ)) return Cell.AIR;
         // A transverse entrance can overlap the corner of this wall. Leave its headroom clear too.
         Room entry = CampusAvenue.entrance(room);
         if (rise <= 2 && j <= 1 && !entry.alongX()) {
             int edge = room.bay.left + entry.access - 20;
-            int column = x - plan.west;
+            int column = CampusAvenue.insideX(room);
             if (column == edge || column == edge - 1) return Cell.AIR;
         }
         if (rise == room.height - 1 && (j == 1 || j == room.depth - 2)) return Cell.GLOW;
-        int panel = (4 * j + 2) / room.depth;
         if (j > 0 && j < room.depth - 1
             && rise < room.height - 1
-            && rise >= (room.roomData()
-                .glass(panel) ? 1 : Math.max(2, room.height * 2 / 5)))
-            return Cell.GLASS;
-        return choice.material.cell;
+            && rise >= (glazed ? 1 : Math.max(2, room.height * 2 / 5))) return Cell.GLASS;
+        return material;
     }
 
     String sector(int worldZ) {

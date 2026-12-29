@@ -265,7 +265,7 @@ final class AvenueRenderer {
     private void workshop(CampusAvenue street, Part p) {
         Room room = p.roomData();
         int wall = CampusRenderer.color(p), lamp = CampusRenderer.light(p);
-        double x = CampusAvenue.wall(p), start = p.z, end = start + p.depth, high = p.height, span = p.depth / 4.0;
+        double x = CampusAvenue.wall(p), start = p.z, end = start + p.depth, high = p.height;
         int door = CampusAvenue.opening(p);
         side(wall, x, start, end, 0, high);
         side(STEEL, x, start, end, 0, high * .12);
@@ -273,7 +273,8 @@ final class AvenueRenderer {
         side(lamp, x, start, end, high * .85, high * .89);
         side(IVORY, x, start, end, high * .96, high);
         for (int i = 0; i < 4; i++) {
-            double left = start + span * i, right = left + span;
+            double left = start + CampusFacade.edge(i, p.depth), right = start + CampusFacade.edge(i + 1, p.depth);
+            double span = right - left;
             double sill = high * (room.glass(i) ? .15 : .43);
             boolean highlight = p == street.current() && i == street.section;
             side(highlight ? STRIPE : EDGE, x, left + span * .045, right - span * .045, sill - .05 * high, .8 * high);

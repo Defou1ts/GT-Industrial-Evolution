@@ -122,6 +122,21 @@ final class StreetLens {
         return (int) Math.ceil(WIDTH * .5 + FOCAL * across(u, v) / d - .5);
     }
 
+    // Intersect the actual facade plane. Never click through an opaque wall or a nearer pane.
+    int panel(CampusLayout.Part room, double u, double v, float[] distances) {
+        if (distances == null || !CampusPanels.eligible(room) || u < 0 || u >= WIDTH / 2 || v < 0 || v >= HEIGHT / 2)
+            return -1;
+        int col = (int) (2 * u), row = (int) (2 * v);
+        double offset = CampusAvenue.wall(room) - x;
+        if (room.bay.id == 30 ? offset >= 0 : offset <= 0) return -1;
+        double d = offset / rayX[col];
+        if (!Double.isFinite(d) || d < NEAR || d > distances[row * WIDTH + col] + .02) return -1;
+        double rise = EYE - (row + .5 - HORIZON) * d / FOCAL;
+        double j = z + rayZ[col] * d - room.z;
+        if (rise < 0 || rise >= Math.min(room.height, 6) || j < 0 || j >= room.depth) return -1;
+        return CampusFacade.panel((int) j, room.depth);
+    }
+
     private static int row(double y, double d) {
         return (int) Math.ceil(HORIZON + FOCAL * (EYE - y) / d - .5);
     }

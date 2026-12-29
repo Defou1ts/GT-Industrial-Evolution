@@ -137,7 +137,14 @@ final class CampusStreet {
         return first.hit(u, v) ? first.room : second.hit(u, v) ? second.room : null;
     }
 
+    private float[] visible;
+
+    int panel(Part room, double u, double v) {
+        return entrance(room) == null ? -1 : lens.panel(room, u, v, visible);
+    }
+
     void paint(int[] pixels, float[] depth) {
+        visible = depth;
         lens.sectors = sectors;
         lens.start(pixels, depth, dusk);
         lens.pavement(first.room);

@@ -90,10 +90,20 @@ final class CampusStreetView {
         return true;
     }
 
-    boolean pick(double x, double y) {
+    boolean canInspect() {
+        return wide() && walls == Walls.CLOSED && CampusPanels.eligible(focus);
+    }
+
+    boolean pick(double x, double y, CampusLayout layout, CampusPaneView panes) {
         if (inside() || scene == null) return false;
         Part room = scene.pick(x, y);
-        return room != null && (near && focus == room ? step() : approach(room));
+        if (room != null) return near && focus == room ? step() : approach(room);
+        if (!wide() || walls != Walls.CLOSED || y >= 139 || sectors && y < 14) return false;
+        for (Part part : new Part[] { a, b }) {
+            int section = scene.panel(part, x, y);
+            if (section >= 0) return panes.show(layout, part, section, part == a ? b : a);
+        }
+        return false;
     }
 
     boolean turn(int delta) {
