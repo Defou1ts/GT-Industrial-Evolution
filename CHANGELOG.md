@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Move either room in a cutaway](docs/demo-ru.md#перенос-комнаты) and undo in place. Generated rooms keep their automatic entrances and fittings during reshaping. Restore one original footprint without resetting the other room or its finishes. Back up before saving changed shapes. Older builds reject them.
 - [Pin one entrance or both](docs/demo-ru.md#закрепление-входов) without losing the other room’s automatic door, fittings or ledge. Slide a pinned doorway one block along the facade and undo each move. Back up before saving pins on generated parcels. Older builds reject this combination.
 - [Compare two neighboring rooms](docs/demo-ru.md#разрез-двух-комнат) in a rotatable cutaway. Lift either front, enter the selected doorway and split draft ledge materials by room and sector. Installed blocks still require a fresh server check.
 - [Set a contrasting ledge](docs/demo-ru.md#бордюр-комнаты) without changing the walls, restore the wall finish or inset glowstone. Use H to guide lights and solid blocks separately while checking the entire selected run. Back up before saving custom ledges for the first time. Older builds reject the new room tag.
