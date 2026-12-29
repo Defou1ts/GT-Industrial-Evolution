@@ -10,6 +10,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusFeed.Bill;
 import com.gtie.forge.CampusFeed.Branch;
 import com.gtie.forge.CampusFeed.State;
+import com.gtie.forge.CampusHallCable.Refusal;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -96,8 +97,29 @@ final class JointMeView {
         return true;
     }
 
+    private Refusal refusal() {
+        return open() && host.open() && idle() ? host.passage()
+            .refusedGuide(line) : null;
+    }
+
+    private boolean checkRefusal() {
+        CampusHallCable cable = line.hallCable;
+        CampusRunSheet before = previous;
+        if (!price(cable.hall, cable.port, cable.upper, cable.deep)) return false;
+        previous = before;
+        CampusFeed requested = line;
+        int serial = host.passage()
+            .wiringRevision();
+        host.afterMeCheck(() -> {
+            if (line == requested && host.passage()
+                .wiringRevision() == serial && locatable()) host.meObstruction(joint, mv, line, sector);
+        });
+        return true;
+    }
+
     private boolean select(int y) {
         if (!open() || !idle()) return false;
+        if (y == 134 && refusal() != null) return checkRefusal();
         CampusHallCable c = line.hallCable;
         int p = y == 114 ? CampusHallCable.next(line.service, c.port) : c.port;
         return price(
@@ -147,13 +169,16 @@ final class JointMeView {
         CampusFeed selected = line;
         boolean second = line.focusEast;
         int scope = sector;
-        return host.passage()
+        CampusRunSheet before = line.sheet();
+        boolean sent = host.passage()
             .requestMe(
                 joint,
                 mv,
                 line,
                 scope,
                 () -> host.open() && open() && line == selected && line.focusEast == second && sector == scope);
+        if (sent) previous = before;
+        return sent;
     }
 
     private int nextSector() {
@@ -182,7 +207,7 @@ final class JointMeView {
             case 114:
                 return "Drive " + (c.port + 1) + " >";
             default:
-                return model("spanRefresh");
+                return model(refusal() == null ? "spanRefresh" : "meCheckPath");
         }
     }
 
@@ -244,7 +269,7 @@ final class JointMeView {
             () -> canResurvey() && host.passage()
                 .resurveyMe(joint, mv, line, sector),
             this::canResurvey,
-            () -> !quoted());
+            () -> !quoted() && refusal() == null);
         for (int i = 0; i < ROWS; i++) {
             int row = i;
             host.viewButton(
@@ -289,8 +314,16 @@ final class JointMeView {
             close();
             return true;
         }, this::open);
-        for (int y : new int[] { 54, 74, 94, 114, 134 })
-            host.viewButton(panel, 206, y, 96, () -> title(y), () -> enabled(y), () -> select(y), this::open);
+        for (int y : new int[] { 54, 74, 94, 114, 134 }) host.viewButton(
+            panel,
+            206,
+            y,
+            96,
+            () -> title(y),
+            () -> enabled(y),
+            () -> select(y),
+            this::open,
+            () -> y == 134 && refusal() != null);
         host.viewButton(panel, 206, 154, 96, () -> line.focusEast ? "A  X>Z" : "B  Z>X", this::quoted, () -> {
             if (!quoted()) return false;
             sector = -1;
@@ -377,6 +410,25 @@ final class JointMeView {
         }
     }
 
+    private void drawRefusal(Refusal reason) {
+        Scada.text(model("meNoGuide"), 3, 23, Scada.BLOCKED);
+        Scada.text(Scada.fit(model(reason.label), 190), 3, 37, Scada.WARN);
+        GuiDraw.drawRect(3, 53, 190, 1, Scada.RULE);
+        Scada.text(
+            "ME " + (line.focusEast ? "B" : "A") + "   Y " + (line.service.floor - (line.hallCable.deep ? 6 : 4)),
+            3,
+            62,
+            Scada.TEXT);
+        Scada.alignRight(sector < 0 ? model("floorAll") : CampusPlan.label(sector), 193, 62, Scada.TEXT);
+        if (previous != null) {
+            Scada.text(model("meOldNeed"), 3, 80, Scada.MUTED);
+            Scada.alignRight(previous.balance(null, sector), 193, 80, Scada.MUTED);
+        }
+        Scada.text(model("meCheckHint"), 3, 113, Scada.TEXT);
+        Scada.text(model("meCheckPath") + "  >", 3, 128, Scada.ACTION);
+        Scada.text(I18n.format("gtie.cable.unverified"), 3, 145, Scada.WARN);
+    }
+
     void draw() {
         Scada.text(Scada.fit(hall() + "  /  " + model("meGlass"), 192), 3, 3, Scada.TEXT);
         Scada.text(mv.shaft.east ? "F6" : "D6", 205, 3, Scada.INCOMING);
@@ -384,6 +436,11 @@ final class JointMeView {
         if (!quoted()) {
             if (!idle()) {
                 Scada.text(Scada.fit(model("checkWait"), 192), 3, 46, Scada.MUTED);
+                return;
+            }
+            Refusal reason = refusal();
+            if (reason != null) {
+                drawRefusal(reason);
                 return;
             }
             Scada.text(Scada.fit(I18n.format("gtie.campus.scanEnds"), 192), 3, 20, Scada.WARN);

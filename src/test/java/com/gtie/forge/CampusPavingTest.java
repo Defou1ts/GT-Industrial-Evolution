@@ -646,7 +646,7 @@ public final class CampusPavingTest {
             show.reviewPower(link, price, paid);
             show.reviewMe(price, paid);
             assertNotNull(show.approvedMe);
-            out.writeBytes(show.approvedMe);
+            show.writeMeGuide(out);
             CampusProjection route = CampusProjection.read(line, false, out);
             assertNotNull(route);
             assertSame(CampusFeed.Material.ME, route.material);
@@ -660,7 +660,7 @@ public final class CampusPavingTest {
             assertTrue(route.mask(seam - 1) >= 0);
             int at = line.service.layout.plan.sector(border.x, border.z);
             assertTrue(line.focusGap(at, CampusProjection.Phase.ALL));
-            out.writeBytes(show.approvedMe);
+            show.writeMeGuide(out);
             CampusProjection scoped = CampusProjection.read(line, false, out, at);
             assertEquals(line.sectorNeed(), scoped.missing);
             assertFalse(scoped.gap(seam - 1, CampusProjection.Phase.ALL));
@@ -669,6 +669,10 @@ public final class CampusPavingTest {
             altered.reviewPower(link, price, read);
             altered.reviewMe(price, read);
             assertNull(altered.approvedMe);
+            altered.writeMeGuide(out);
+            assertEquals(1, out.readableBytes());
+            assertNull(CampusProjection.read(line, false, out, at));
+            assertEquals(CampusHallCable.Refusal.CHANGED, CampusHallCable.Refusal.read(out));
         } finally {
             out.release();
         }
@@ -739,12 +743,42 @@ public final class CampusPavingTest {
                     show.reviewPower(link, price, changed);
                     show.reviewMe(price, changed);
                     assertNull(show.approvedMe);
+                    show.writeMeGuide(reply);
+                    assertEquals(cell == Cell.BLOCK ? 1 : 0, reply.readableBytes());
+                    CampusHallCable.Refusal expected = cell != Cell.BLOCK ? CampusHallCable.Refusal.UNVERIFIED
+                        : spare ? CampusHallCable.Refusal.SPARE : CampusHallCable.Refusal.BLOCKED;
+                    assertEquals(expected, CampusHallCable.Refusal.read(reply));
+                    assertFalse(reply.isReadable());
                 } finally {
                     reply.release();
                 }
             }
         }
         assertNull(CampusMePin.cursor(link, mv, line, false, -1));
+    }
+
+    @Test
+    public void refusalNeverEncodesAPositionOrAValidCableMask() {
+        PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (CampusHallCable.Refusal reason : CampusHallCable.Refusal.values()) {
+                reason.write(out);
+                if (reason != CampusHallCable.Refusal.UNVERIFIED) {
+                    assertEquals(1, out.readableBytes());
+                    assertTrue(out.getUnsignedByte(out.readerIndex()) > 64);
+                }
+                assertEquals(reason, CampusHallCable.Refusal.read(out));
+            }
+            for (int unexpected : new int[] { 0, 1, 64, 127, 133, 255 }) {
+                out.writeByte(unexpected);
+                assertEquals(CampusHallCable.Refusal.UNVERIFIED, CampusHallCable.Refusal.read(out));
+            }
+            CampusHallCable.Refusal.SPARE.write(out);
+            out.writeByte(0);
+            assertEquals(CampusHallCable.Refusal.UNVERIFIED, CampusHallCable.Refusal.read(out));
+        } finally {
+            out.release();
+        }
     }
 
     private static void checkGlassCursors(CampusJoint link, CampusFeed mv, CampusFeed line) {
