@@ -18,6 +18,7 @@ import com.gtie.forge.CampusCamera.Mode;
 import com.gtie.forge.CampusFloors.Floor;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Change;
 import com.gtie.forge.CampusRooms.Room;
@@ -122,6 +123,25 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return false;
     }
 
+    boolean wiring(CampusJoint joint, CampusFeed run, int sector, Phase phase) {
+        if (passage() == null || !passage().inspectedPower(joint, run) || floors.changed()) return false;
+        CampusWiring route = CampusWiring.snapshot(sync.plan(), run);
+        if (route == null) return false;
+        int start = route.start(sector, phase);
+        // If the selected stage no longer crosses this sector, retain the bill scope on return.
+        if (start < 0) start = route.start(sector, Phase.ALL);
+        if (start < 0) return false;
+        CampusPowerPin target = CampusPowerPin.cursor(joint, run, run.focusEast, route.sector(start));
+        if (target == null) return false;
+        close();
+        map.inspectPower(target.section(target.sector, phase), sector < 0, route, start);
+        return true;
+    }
+
+    int powerScope(CampusPowerPin pin) {
+        return map.wholePower(pin) ? -1 : pin.sector;
+    }
+
     boolean ports(CampusJoint joint, CampusFeed mv, CampusFeed line, int sector) {
         CampusMePin target = CampusMePin.cursor(joint, mv, line, line.focusEast, sector);
         if (target == null || passage() == null) return false;
@@ -157,6 +177,17 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     boolean resume(CampusPowerPin pin) {
         if (pin == null || pin != sync.lastPower && (sync.lastMe == null || pin != sync.lastMe.address)
             && (sync.cursor == null || pin != sync.cursor.address)) return false;
+        return resumeBill(pin);
+    }
+
+    boolean resumeWire(int sector, Phase phase) {
+        CampusPowerPin origin = map.powerOrigin();
+        if (origin == null) return false;
+        CampusPowerPin target = sector < 0 ? origin : origin.section(sector, phase);
+        return target != null && resumeBill(target);
+    }
+
+    private boolean resumeBill(CampusPowerPin pin) {
         CampusService street = reopen(pin.trace.bay, pin.trace.slot, pin.trace.floor);
         if (street == null) return false;
         CampusJoint joint = pin.reopen(street);

@@ -18,6 +18,7 @@ import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusPlan.Mark;
 import com.gtie.forge.CampusPlan.Slice;
+import com.gtie.forge.CampusProjection.Phase;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -48,6 +49,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private boolean inspecting;
     private static final int COPPER = 0xfff0ab77;
     private CampusWiring copper, glassRun, active;
+    private CampusPowerPin supply;
+    private boolean allSupply;
+    private Phase filter = Phase.ALL;
     private int segment = -1, wiringRevision;
 
     private static void drawRoute(CampusWiring path, CampusPlan plan, int selected, int y, boolean zoom, int color) {
@@ -113,8 +117,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     boolean show(int elevation) {
         open = true;
+        clearWiring();
         zoom = false;
-        traceHelp = null;
         card = null;
         y = elevation;
         slice = null;
@@ -242,8 +246,39 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return hasDeck() && sync.lastMe != null && sync.passage != null;
     }
 
+    private void clearWiring() {
+        inspecting = false;
+        active = copper = glassRun = null;
+        supply = null;
+        segment = -1;
+        filter = Phase.ALL;
+        traceHelp = null;
+    }
+
+    void inspectPower(CampusPowerPin target, boolean all, CampusWiring route, int start) {
+        clearWiring();
+        supply = target;
+        allSupply = all;
+        wiringRevision = sync.passage.wiringRevision();
+        copper = route;
+        card = null;
+        inspecting = true;
+        traceHelp = target.trace;
+        filter = target.phase;
+        select(copper, start);
+    }
+
+    // Only the exact entry address restores the original all-sector scope.
+    boolean wholePower(CampusPowerPin pin) {
+        return supply != null && pin == supply && allSupply;
+    }
+
+    CampusPowerPin powerOrigin() {
+        return wiring() && !sync.passage.busy() ? supply : null;
+    }
+
     void inspect(CampusMePin target, boolean all, CampusFeed mv, CampusFeed line) {
-        active = null;
+        clearWiring();
         wiringRevision = sync.passage.wiringRevision();
         copper = CampusWiring.snapshot(sync.plan(), mv);
         glassRun = CampusWiring.snapshot(sync.plan(), line);
@@ -256,7 +291,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean wiring() {
-        return copper != null && glassRun != null && canReturn() && sync.passage.wiringRevision() == wiringRevision;
+        return copper != null && (supply != null || glassRun != null)
+            && canReturn()
+            && sync.passage.wiringRevision() == wiringRevision;
     }
 
     private boolean details() {
@@ -264,19 +301,21 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean jump(CampusWiring route) {
-        if (!wiring()) return false;
+        if (!wiring() || route == null) return false;
         int sector = route.order[route.next];
         route.next = (route.next + 1) % route.count;
         return stop(route, sector);
     }
 
     private boolean stop(CampusWiring route, int sector) {
+        if (route == null) return false;
         Pos p = route.stops[sector];
         return p != null && select(route, route.index(sector, p.y, (p.x & 15) + 16 * (p.z & 15)));
     }
 
     private boolean select(CampusWiring route, int i) {
-        if (!wiring() || i < 0 || i >= route.cells.length) return false;
+        if (!wiring() || route == null || i < 0 || i >= route.cells.length) return false;
+        if (filter != Phase.ALL && route.phase(i) != filter) filter = Phase.ALL;
         active = route;
         segment = i;
         return focus(route.cells[i]);
@@ -284,23 +323,54 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     private boolean pick(int local) {
         if (!wiring()) return false;
-        int glass = glassRun.index(selected, y, local);
+        int glass = glassRun == null ? -1 : glassRun.index(selected, y, local);
         return glass >= 0 ? select(glassRun, glass) : select(copper, copper.index(selected, y, local));
     }
 
     private boolean quote(boolean mv) {
-        if (!details() || sync.passage.busy() || (mv ? copper : glassRun).stops[selected] == null) return false;
-        if (!model.resumeSection(selected, mv)) return false;
-        traceHelp = null;
-        inspecting = false;
-        active = copper = glassRun = null;
+        CampusWiring route = mv ? copper : glassRun;
+        if (!details() || sync.passage.busy() || route == null || route.stops[selected] == null) return false;
+        if (!(supply != null ? model.resumeWire(selected, filter) : model.resumeSection(selected, mv))) return false;
+        clearWiring();
+        return true;
+    }
+
+    private boolean returnBill() {
+        if (!canReturn() || sync.passage.busy()) return false;
+        if (!(supply != null ? model.resumeWire(-1, supply.phase) : model.resume(sync.cursor.address))) return false;
+        clearWiring();
         return true;
     }
 
     private boolean gap(CampusWiring route) {
-        if (!details()) return false;
+        if (!details() || route == null) return false;
         int after = route == active && segment >= 0 && route.missing(segment) ? segment : -1;
-        return select(route, route.nextGap(selected, after));
+        return select(route, route.nextGap(filter == Phase.ALL ? selected : -1, filter, after));
+    }
+
+    private boolean cyclePhase() {
+        if (!details() || supply == null) return false;
+        Phase[] phases = Phase.values();
+        for (int offset = 1; offset <= phases.length; offset++) {
+            Phase next = phases[(filter.ordinal() + offset) % phases.length];
+            int start = copper.start(-1, next);
+            if (start < 0) continue;
+            filter = next;
+            return select(copper, start);
+        }
+        return false;
+    }
+
+    private boolean hasEndpoint(int row) {
+        return hasDeck() && (ports() != null || supply != null && row < 2 && wiring());
+    }
+
+    private Pos endpoint(int row) {
+        CampusPlan plan = sync.plan();
+        if (supply == null) return ports().endpoint(plan, row);
+        CampusTrace t = supply.trace;
+        return row == 0 ? new Pos(plan.dimension, plan.west + t.x, t.floor + 1, plan.north + t.z)
+            : new Pos(plan.dimension, plan.west + t.sx, t.sourceY(), plan.north + t.sz);
     }
 
     private CampusMePin ports() {
@@ -310,11 +380,11 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean focusPort(int row) {
-        CampusMePin pin = ports();
-        if (pin == null || !hasDeck()) return false;
+        if (!hasEndpoint(row)) return false;
         active = null;
+        filter = Phase.ALL;
         segment = -1;
-        return focus(pin.endpoint(sync.plan(), row));
+        return focus(endpoint(row));
     }
 
     private boolean focus(Pos point) {
@@ -328,15 +398,19 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean canReturn() {
-        return inspecting && hasDeck() && ports() != null && ports() == sync.cursor;
+        if (!inspecting || !hasDeck()) return false;
+        if (supply != null) return traceHelp == supply.trace && supply.trace.revision == sync.plan().revision
+            && sync.passage.wiringRevision() == wiringRevision;
+        return ports() != null && ports() == sync.cursor;
     }
 
     private boolean resumeGlass() {
         card = null;
         CampusMePin pin = sync.lastMe;
         port = null;
-        inspecting = false;
-        traceHelp = traceHelp != null || model.resume(pin.address) ? null : pin.address.trace;
+        boolean dismiss = traceHelp != null;
+        clearWiring();
+        traceHelp = dismiss || model.resume(pin.address) ? null : pin.address.trace;
         return true;
     }
 
@@ -503,27 +577,23 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         for (int i = 0; i < 3; i++) {
             int row = i;
             panel.child(Scada.button(() -> {
-                if (ports() == null || !sync.ready()) return "";
-                Pos pos = ports().endpoint(sync.plan(), row);
+                if (!hasEndpoint(row)) return "";
+                Pos pos = endpoint(row);
                 return "> " + CampusPlan.label(
                     sync.plan()
                         .sector(pos.x, pos.z));
             }, this::hasDeck, () -> false, () -> focusPort(row))
                 .pos(269, 45 + 32 * row)
                 .size(32, 17)
-                .setEnabledIf(w -> hasDeck() && ports() != null && !details()));
+                .setEnabledIf(w -> hasEndpoint(row) && !details()));
         }
         panel.child(
-            Scada.button(
-                () -> I18n.format("gtie.model.meReturn"),
-                () -> canReturn() && !sync.passage.busy(),
-                () -> !details(),
-                () -> {
-                    if (!canReturn() || !model.resume(sync.cursor.address)) return false;
-                    traceHelp = null;
-                    inspecting = false;
-                    return true;
-                })
+            Scada
+                .button(
+                    () -> modelText(supply == null ? "meReturn" : "mvReturn"),
+                    () -> canReturn() && !sync.passage.busy(),
+                    () -> !details(),
+                    this::returnBill)
                 .pos(187, 194)
                 .size(114, 18)
                 .setEnabledIf(w -> canReturn()));
@@ -595,13 +665,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .setEnabledIf(w -> activeCard()));
         for (boolean mv : new boolean[] { true, false }) {
             panel.child(Scada.button(() -> {
-                if (!wiring()) return "";
                 CampusWiring route = mv ? copper : glassRun;
+                if (!wiring() || route == null) return "";
                 return (mv ? "MV " : "ME ") + CampusPlan.label(route.order[route.next]) + " >";
             }, this::wiring, () -> false, () -> jump(mv ? copper : glassRun))
                 .pos(mv ? 187 : 245, 173)
                 .size(56, 18)
-                .setEnabledIf(w -> wiring()));
+                .setEnabledIf(w -> wiring() && (mv || glassRun != null)));
         }
         panel.child(
             Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
@@ -631,10 +701,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .setEnabledIf(w -> wiring()));
         panel.child(
             Scada.button(() -> details() ? modelText("mePorts") : label("map"), this::wiring, () -> false, () -> {
-                if (details()) return focusPort(2);
-                traceHelp = null;
-                inspecting = false;
-                active = copper = glassRun = null;
+                if (details()) return focusPort(supply == null ? 2 : 1);
+                clearWiring();
                 return true;
             })
                 .pos(221, 131)
@@ -652,9 +720,30 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     .size(21, 18)
                     .setEnabledIf(w -> details()));
         }
+        panel.child(
+            Scada
+                .button(
+                    () -> I18n.format(filter.key) + " >",
+                    () -> details() && supply != null,
+                    () -> false,
+                    this::cyclePhase)
+                .pos(187, 84)
+                .size(114, 18)
+                .setEnabledIf(w -> details() && supply != null));
+        panel.child(
+            Scada
+                .button(
+                    () -> modelText("wireSeam"),
+                    () -> wiring() && supply != null && copper.nextSeam(-1) >= 0,
+                    () -> false,
+                    () -> wiring() && supply != null && select(copper, copper.nextSeam(segment)))
+                .pos(245, 173)
+                .size(56, 18)
+                .setEnabledIf(w -> wiring() && supply != null));
         for (boolean mv : new boolean[] { true, false }) {
             int top = mv ? 48 : 84;
-            BooleanSupplier crossed = () -> details() && (mv ? copper : glassRun).stops[selected] != null;
+            BooleanSupplier crossed = () -> details() && (mv || glassRun != null)
+                && (mv ? copper : glassRun).stops[selected] != null;
             panel.child(
                 Scada
                     .button(
@@ -666,12 +755,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                     .size(56, 18)
                     .setEnabledIf(w -> crossed.getAsBoolean()));
             panel.child(
-                Scada
-                    .button(
-                        () -> modelText("nextGap"),
-                        () -> crossed.getAsBoolean() && (mv ? copper : glassRun).needed[selected] > 0,
-                        () -> false,
-                        () -> gap(mv ? copper : glassRun))
+                Scada.button(
+                    () -> modelText("nextGap"),
+                    () -> crossed.getAsBoolean() && (filter == Phase.ALL ? (mv ? copper : glassRun).needed[selected] > 0
+                        : copper.nextGap(-1, filter, -1) >= 0),
+                    () -> false,
+                    () -> gap(mv ? copper : glassRun))
                     .pos(245, top)
                     .size(56, 18)
                     .setEnabledIf(w -> crossed.getAsBoolean()));
@@ -684,7 +773,17 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         Scada.alignRight(modelText("mvInstalled"), 255, 3, Scada.MUTED);
         Scada.alignRight(modelText("mvMissing"), 300, 3, Scada.TEXT);
         drawCounts(copper, "MV", 17, COPPER);
-        drawCounts(glassRun, "ME", 53, Scada.ACTION);
+        if (glassRun != null) drawCounts(glassRun, "ME", 53, Scada.ACTION);
+        else {
+            int from = copper.from(segment);
+            String crossing = from < 0 ? "" : CampusPlan.label(from) + " > " + CampusPlan.label(selected);
+            Scada.text(
+                Scada.fit(I18n.format(copper.phase(segment).key), 110 - Scada.width(crossing)),
+                188,
+                53,
+                Scada.TEXT);
+            Scada.alignRight(crossing, 300, 53, Scada.INCOMING);
+        }
         GuiDraw.drawRect(188, 86, 112, 1, Scada.RULE);
         if (port.y != y) {
             Scada.text(modelText("wirePick"), 188, 94, Scada.MUTED);
@@ -728,7 +827,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         if (cell < 0) return Result.IGNORE;
         if (zoom) return pick(cell) ? Result.SUCCESS : Result.IGNORE;
         if (wiring() && (stop(glassRun, cell) || stop(copper, cell))) return Result.SUCCESS;
-        traceHelp = null;
+        clearWiring();
         card = null;
         selected = cell;
         slice = null;
@@ -910,7 +1009,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         else overview(here, hovered());
         if (wiring()) {
             drawRoute(copper, plan, selected, y, zoom, COPPER);
-            drawRoute(glassRun, plan, selected, y, zoom, Scada.ACTION);
+            if (glassRun != null) drawRoute(glassRun, plan, selected, y, zoom, Scada.ACTION);
         }
         GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
         int x = plan.x(selected), z = plan.z(selected);
@@ -938,7 +1037,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
         CampusMePin glass = ports();
         if (details()) drawWiring();
-        else if (traceHelp != null && (hasTrace() || hasPower() || glass != null)) {
+        else if (traceHelp != null && (hasTrace() || hasPower() || glass != null || canReturn())) {
             CampusTrace trace = traceHelp;
             GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
             boolean showPorts = canReturn();
@@ -949,14 +1048,17 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 showPorts ? Scada.TEXT : Scada.WARN);
             if (wiring()) {
                 Scada.text("MV", 266, 3, COPPER);
-                Scada.text("ME", 285, 3, Scada.ACTION);
+                if (glassRun != null) Scada.text("ME", 285, 3, Scada.ACTION);
             }
-            if (glass != null && zoom && port != null && port.y == y && plan.sector(port.x, port.z) == selected)
-                outline(port.x, port.z);
-            if (glass != null && trace == glass.address.trace) {
+            if ((glass != null || canReturn()) && zoom
+                && port != null
+                && port.y == y
+                && plan.sector(port.x, port.z) == selected) outline(port.x, port.z);
+            if (supply != null && canReturn() || glass != null && trace == glass.address.trace) {
                 compactEndpoint("MV", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 16);
                 compactEndpoint("MV 1×1", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 48);
-                compactEndpoint("ME Drive", plan.west + glass.x, trace.floor + 1, plan.north + glass.z, 80);
+                if (glass != null)
+                    compactEndpoint("ME Drive", plan.west + glass.x, trace.floor + 1, plan.north + glass.z, 80);
             } else {
                 endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
                 if (trace.face != 0)

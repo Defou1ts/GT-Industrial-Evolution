@@ -963,6 +963,43 @@ public final class CampusPavingTest {
             assertEquals(5, run.sheet().total.installed[0]);
             assertEquals(57, run.sheet().total.needed[0]);
             CampusRunSheet sheet = run.sheet();
+            CampusWiring copper = CampusWiring.snapshot(plan, run);
+            assertNotNull(copper);
+            assertEquals(62, copper.cells.length);
+            assertEquals(2, copper.installed[49]);
+            assertEquals(11, copper.needed[49]);
+            assertNull(saved.section(-1, supply));
+            assertNull(saved.section(CampusPlan.COUNT, supply));
+            assertNull(saved.section(49, null));
+            for (CampusProjection.Phase p : CampusProjection.Phase.values()) {
+                int cursor = -1;
+                Set<Integer> unique = new HashSet<>();
+                for (int n = 0; n < sheet.total.needed[p.ordinal()]; n++) {
+                    cursor = copper.nextGap(-1, p, cursor);
+                    assertTrue(cursor >= 0 && copper.missing(cursor) && unique.add(cursor));
+                    if (p != CampusProjection.Phase.ALL) assertSame(p, copper.phase(cursor));
+                }
+                assertEquals(sheet.first(-1, p), copper.nextGap(-1, p, cursor));
+                for (int i : sheet.order) {
+                    int first = sheet.first(i, p);
+                    assertEquals(first, copper.nextGap(i, p, -1));
+                    int start = copper.start(i, p);
+                    if (first >= 0) assertEquals(first, start);
+                    if (start < 0) continue;
+                    assertEquals(i, copper.sector(start));
+                    CampusPowerPin sectionPin = saved.section(i, p);
+                    assertSame(saved.trace, sectionPin.trace);
+                    assertSame(saved.wall, sectionPin.wall);
+                    assertEquals(i, sectionPin.sector);
+                    assertSame(p, sectionPin.phase);
+                }
+            }
+            assertEquals(-1, copper.start(0, supply));
+            assertEquals(-1, copper.start(49, CampusProjection.Phase.RISER));
+            org.junit.Assert.assertArrayEquals(
+                saved.encode(),
+                CampusPowerPin.read(plan, owner)
+                    .encode());
             assertEquals(3, sheet.sectors[49].needed[phase]);
             assertEquals(19, sheet.sectors[50].needed[phase]);
             assertEquals(sheet.first(49, supply), sheet.next(-1, supply));
@@ -981,6 +1018,20 @@ public final class CampusPavingTest {
             assertEquals(run.sectorNeed(), view.missing(CampusProjection.Phase.ALL));
             int seam = view.nextSeam(-1, supply);
             assertTrue(seam > 0);
+            assertEquals(seam, copper.nextSeam(-1));
+            assertEquals(49, copper.from(seam));
+            assertEquals(50, copper.sector(seam));
+            int current = -1;
+            for (int i = 1; i < copper.cells.length; i++) {
+                if (copper.sector(i - 1) == copper.sector(i)) {
+                    assertEquals(-1, copper.from(i));
+                    continue;
+                }
+                assertEquals(i, copper.nextSeam(current));
+                current = i;
+                assertEquals(copper.sector(i - 1), copper.from(i));
+            }
+            assertEquals(seam, copper.nextSeam(current));
             assertEquals("E6", view.sectorName(seam - 1));
             assertEquals("F6", view.sectorName(seam));
             assertEquals(-1, view.nextSeam(seam, supply));

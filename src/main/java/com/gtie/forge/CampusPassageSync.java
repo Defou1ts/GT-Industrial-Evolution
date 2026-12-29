@@ -1125,6 +1125,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean canPower(CampusJoint joint, CampusFeed run) {
+        return inspectedPower(joint, run) && run.projectable();
+    }
+
+    boolean inspectedPower(CampusJoint joint, CampusFeed run) {
         return !busy() && checkedJoint == joint
             && checkedMe == null
             && checkedPower == run
@@ -1132,7 +1136,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && joint != null
             && joint.report != null
             && run != null
-            && run.projectable()
+            && run.sheet() != null
             && campus.ready()
             && run.service.layout.plan == campus.plan();
     }

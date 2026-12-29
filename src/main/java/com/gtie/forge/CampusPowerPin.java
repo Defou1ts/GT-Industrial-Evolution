@@ -60,6 +60,11 @@ final class CampusPowerPin {
             Phase.ALL.ordinal());
     }
 
+    // Local selection only. Saving still requires a fresh server-side accepted() result.
+    CampusPowerPin section(int sector, Phase phase) {
+        return phase == null ? null : create(trace, wall, sector, phase.ordinal());
+    }
+
     private static CampusPowerPin create(CampusTrace trace, CampusJointPin wall, int sector, int phase) {
         if (trace == null || trace.face == 0
             || wall == null

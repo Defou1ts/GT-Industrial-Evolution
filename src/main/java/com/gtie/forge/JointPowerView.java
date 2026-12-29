@@ -109,10 +109,11 @@ final class JointPowerView {
             return true;
         }
         CampusFeed power = CampusPowerStage.reopen(joint, saved.trace);
+        int scope = host.powerScope(saved);
         if (power == null || !host.passage()
-            .requestPower(joint, power, saved.sector, saved.phase, false, null)) return false;
+            .requestPower(joint, power, scope, saved.phase, false, null)) return false;
         run = power;
-        sector = saved.sector;
+        sector = scope;
         phase = saved.phase;
         return true;
     }
@@ -187,10 +188,20 @@ final class JointPowerView {
             panel,
             6,
             193,
-            96,
+            60,
             () -> CampusHallCable.next(run.service, -1) < 0 ? model("meScan") : "+ ME >",
             () -> CampusHallCable.next(run.service, -1) >= 0,
             () -> clear() && me.start(joint, run),
+            this::clear);
+        host.viewButton(
+            panel,
+            68,
+            193,
+            34,
+            () -> "9×9",
+            () -> joint.returnPad >= 0 && host.passage()
+                .inspectedPower(joint, run),
+            () -> host.wiring(joint, run, sector, phase),
             this::clear);
         host.viewButton(
             panel,
