@@ -9,6 +9,7 @@ import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusFacade.Choice;
 import com.gtie.forge.CampusFacade.Section;
 import com.gtie.forge.CampusFlight.Bill;
+import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusLayout.Part;
 
 /** Two whole, disjoint inset courses on a single saved floor. No client coordinates. */
@@ -81,6 +82,15 @@ final class CampusTrimPair {
         if (p.meets(q.x, q.z, q.width, q.depth) || !new Bounds(new Bounds(plan, p), new Bounds(plan, q)).fits())
             return null;
         return new CampusTrimPair(left, right);
+    }
+
+    int sector(Point point) {
+        return first.plan.sector(point.pos.x, point.pos.z);
+    }
+
+    CampusFacade owner(Point point) {
+        CampusPlan plan = first.plan;
+        return first.room.meets(point.pos.x - plan.west, point.pos.z - plan.north, 1, 1) ? first : second;
     }
 
     Bill review(SiteReservations sites, ToIntFunction<Pos> read) {

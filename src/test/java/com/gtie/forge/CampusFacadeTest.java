@@ -24,6 +24,7 @@ import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Bay;
+import com.gtie.forge.CampusTrim.Pass;
 import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
@@ -407,6 +408,132 @@ public final class CampusFacadeTest {
         CampusTrimPair complete = pair(changes);
         assertEquals(48, complete.snapshot().done);
         assertTrue(complete.snapshot().missing.isEmpty());
+    }
+
+    private static CampusTrimPair litPair(Map<Pos, Cell> world) {
+        Point lamp = pair(world).first.points.stream()
+            .filter(p -> p.target == Cell.GLOW)
+            .findFirst()
+            .get();
+        world.put(lamp.pos, lamp.target);
+        return pair(world);
+    }
+
+    @Test
+    public void checkedLocatorPicksOnlyOccupiedSectorsAcrossBothNegativeSeams() {
+        CampusTrimPair pair = litPair(new HashMap<>());
+        CampusTrimPair.Bounds box = new CampusTrimPair.Bounds(
+            new CampusTrimPair.Bounds(pair.first.plan, pair.first.room),
+            new CampusTrimPair.Bounds(pair.first.plan, pair.second.room));
+        CampusLedgeMap map = new CampusLedgeMap(pair, box, pair.snapshot());
+        assertEquals(3, map.tiles.size());
+        assertEquals(47, map.missing.size());
+        int x = map.column(-32), y = map.row(0);
+        assertEquals(28, map.pick(x - 0.01, y - 0.01));
+        assertEquals(29, map.pick(x, y - 0.01));
+        assertEquals(38, map.pick(x, y));
+        assertEquals(-1, map.pick(x - 0.01, y));
+        assertEquals(-1, map.pick(map.column(box.east + 1), y));
+        assertEquals(-1, map.pick(x, map.row(box.south + 1)));
+        for (Point p : pair.snapshot().missing) {
+            assertTrue(map.missing.contains(p.pos));
+            assertEquals(pair.sector(p), map.pick(map.column(p.pos.x), map.row(p.pos.z)));
+        }
+    }
+
+    @Test
+    public void selectedSectorIsAnIntersectionWithMaterialAndRoom() {
+        CampusTrimPair pair = litPair(new HashMap<>());
+        Bill whole = pair.snapshot();
+        assertTrue(CampusTrimScope.pending(pair, whole, 29));
+        assertFalse(CampusTrimScope.pending(pair, whole, 0));
+        assertFalse(CampusTrimScope.pending(pair, whole, -2));
+        assertFalse(CampusTrimScope.pending(pair, whole, 81));
+        CampusTrimScope scope = new CampusTrimScope(pair, 29);
+        Bill east = scope.visible(whole, Pass.ALL);
+        assertEquals(41, east.missing.size());
+        assertEquals(1, east.done);
+        assertEquals(6, east.lamps);
+        for (Point p : east.missing) assertEquals(29, pair.sector(p));
+        assertEquals(35, scope.visible(whole, Pass.BLOCKS).missing.size());
+        scope.nextRoom(whole, Pass.ALL);
+        assertEquals(pair.first.room, scope.room());
+        assertEquals(29, scope.visible(whole, Pass.ALL).missing.size());
+        assertEquals(1, scope.visible(whole, Pass.LIGHTS).done);
+        assertEquals(6, scope.visible(whole, Pass.LIGHTS).lamps);
+        assertTrue(scope.mixed());
+        scope.nextRoom(whole, Pass.ALL);
+        assertEquals(pair.second.room, scope.room());
+        Bill bricks = scope.visible(whole, Pass.ALL);
+        assertFalse(scope.mixed());
+        assertEquals(0, bricks.done);
+        assertEquals(12, bricks.missing.size());
+        for (Point p : bricks.missing) assertEquals(Cell.BRICK, p.target);
+        scope.nextRoom(whole, Pass.ALL);
+        assertNull(scope.room());
+        assertEquals(41, scope.visible(whole, Pass.ALL).missing.size());
+        assertEquals(47, whole.missing.size());
+        assertEquals(1, whole.done);
+    }
+
+    @Test
+    public void completedSectorRecountsWithoutSwitchingAndSkipsFinishedWork() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusTrimPair pair = litPair(world);
+        Bill whole = pair.snapshot();
+        CampusTrimScope scope = new CampusTrimScope(pair, -1);
+        scope.nextSector(whole, Pass.ALL);
+        assertEquals(28, scope.sector());
+        Bill west = scope.visible(whole, Pass.ALL);
+        assertEquals(2, west.missing.size());
+        for (Point p : west.missing) world.put(p.pos, p.target);
+        Bill updated = pair.inspect(null, pair(world).first::snapshot);
+        assertEquals(45, updated.missing.size());
+        assertEquals(3, updated.done);
+        assertFalse(CampusTrimScope.pending(pair, updated, 28));
+        assertEquals(28, scope.sector());
+        assertEquals(2, scope.visible(updated, Pass.ALL).done);
+        assertTrue(scope.visible(updated, Pass.ALL).missing.isEmpty());
+        scope.nextSector(updated, Pass.ALL);
+        assertEquals(29, scope.sector());
+        scope.nextSector(updated, Pass.ALL);
+        assertEquals(38, scope.sector());
+        assertEquals(4, scope.visible(updated, Pass.ALL).missing.size());
+        scope.nextSector(updated, Pass.ALL);
+        assertEquals(-1, scope.sector());
+        assertEquals(45, scope.visible(updated, Pass.ALL).missing.size());
+        scope.nextSector(updated, Pass.ALL);
+        assertEquals(29, scope.sector());
+        scope.nextSector(updated, Pass.LIGHTS);
+        assertEquals(-1, scope.sector());
+        scope.nextRoom(updated, Pass.LIGHTS);
+        assertEquals(pair.first.room, scope.room());
+        scope.nextRoom(updated, Pass.LIGHTS);
+        assertNull(scope.room());
+    }
+
+    @Test
+    public void hiddenDoorOverridesAllThreeVisibilityFilters() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusTrimPair pair = litPair(world);
+        CampusTrimScope scope = new CampusTrimScope(pair, 29);
+        scope.nextRoom(pair.snapshot(), Pass.LIGHTS);
+        Pos door = new Pos(0, -20, 82, 3);
+        assertEquals(38, pair.first.plan.sector(door.x, door.z));
+        for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.BLOCK }) {
+            world.put(door, cell);
+            Bill full = pair.inspect(null, pair(world).first::snapshot);
+            assertEquals(cell == Cell.BLOCK ? Issue.HEIGHT : Issue.LOCK, full.issue);
+            scope.nextSector(full, Pass.LIGHTS);
+            scope.nextRoom(full, Pass.LIGHTS);
+            assertEquals(29, scope.sector());
+            assertEquals(pair.first.room, scope.room());
+            Bill shown = scope.visible(full, Pass.LIGHTS);
+            assertEquals(full, shown);
+            assertEquals(door, shown.problem);
+            assertEquals(0, shown.done + shown.missing.size());
+            assertFalse(CampusTrimScope.pending(pair, full, -1));
+        }
     }
 
     @Test

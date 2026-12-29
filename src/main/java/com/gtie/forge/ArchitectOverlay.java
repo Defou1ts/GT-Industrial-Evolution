@@ -100,7 +100,7 @@ public final class ArchitectOverlay {
     }
 
     static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
-        CampusDeck deck, CampusFlight flight, CampusFacade facade, CampusTrimPair pair, String title) {
+        CampusDeck deck, CampusFlight flight, CampusFacade facade, CampusTrimScope scope, String title) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -113,7 +113,7 @@ public final class ArchitectOverlay {
             guide.deck = deck;
             guide.flight = flight;
             guide.facade = facade;
-            guide.pair = pair;
+            guide.scope = scope;
             INSTANCE.shaft = null;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
@@ -649,7 +649,7 @@ public final class ArchitectOverlay {
         CampusDeck deck;
         CampusFlight flight;
         CampusFacade facade;
-        CampusTrimPair pair;
+        CampusTrimScope scope;
         CampusFlight.Bill progress, visible;
         CampusTrim.Pass pass = CampusTrim.Pass.ALL;
         boolean held;
@@ -688,21 +688,25 @@ public final class ArchitectOverlay {
 
         boolean canFilter() {
             if (stopped || facade == null || facade.trim == null || progress == null) return false;
-            if (pair != null) return pair.lamps > 0 && pair.lamps < pair.total;
+            if (scope != null) return scope.mixed() || pass != CampusTrim.Pass.ALL;
             int lamps = facade.trim.lamps[facade.choice.phase];
             return lamps > 0 && lamps < facade.points.size();
         }
 
         private CampusFlight.Bill filtered() {
-            return pair == null ? facade.trim.visible(progress, facade.choice.phase, pass)
-                : CampusTrim.visible(progress, pass, pair.lamps, pair.total);
+            return scope == null ? facade.trim.visible(progress, facade.choice.phase, pass)
+                : scope.visible(progress, pass);
         }
 
         void filter(Minecraft mc) {
             if (facade == null || facade.trim == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
-            if (key && !held && mc.currentScreen == null && canFilter()) {
-                pass = pass.next();
+            if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
+                if (scope != null && GuiScreen.isCtrlKeyDown()) scope.nextSector(progress, pass);
+                else if (scope != null
+                    && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
+                    scope.nextRoom(progress, pass);
+                else if (canFilter()) pass = scope != null && !scope.mixed() ? CampusTrim.Pass.ALL : pass.next();
                 visible = filtered();
             }
             held = key;
@@ -712,10 +716,10 @@ public final class ArchitectOverlay {
             if (stopped) return;
             add = done = blocked = low = missing = 0;
             if (flight != null || facade != null) {
-                progress = pair != null ? pair.inspect(null, this::surface)
+                progress = scope != null ? scope.pair.inspect(null, this::surface)
                     : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
-                visible = canFilter() ? filtered() : progress;
+                visible = scope != null || canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -1002,7 +1006,7 @@ public final class ArchitectOverlay {
         CampusFlight.Bill b = active.visible;
         if (b == null) return;
         int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
-        String side = active.pair != null ? I18n.format("gtie.model.cutList")
+        String side = active.scope != null ? I18n.format("gtie.model.cutList")
             : active.facade != null ? I18n.format("gtie.facade." + active.facade.choice.section.key)
                 : active.flight.choice.east ? "F6" : "D6";
         String next;
@@ -1013,7 +1017,9 @@ public final class ArchitectOverlay {
             next = I18n.format("gtie.facade.rim");
         else if (active.stopped) next = CampusDeckView.problem(b.issue);
         else if (b.missing.isEmpty()) next = active.progress.missing.isEmpty() ? I18n.format("gtie.deck.complete")
-            : I18n.format("gtie.model.trimPassDone", active.progress.missing.size());
+            : I18n.format(
+                active.scope == null ? "gtie.model.trimPassDone" : "gtie.model.pairDone",
+                active.progress.missing.size());
         else {
             CampusFlight.Point point = b.missing.get(0);
             pos = point.pos;
@@ -1021,6 +1027,13 @@ public final class ArchitectOverlay {
                 ? I18n.format("gtie.flight.steps") + "  "
                     + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
                 : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
+        }
+        if (active.scope != null && !active.stopped) {
+            CampusTrimScope scope = active.scope;
+            String area = scope.sector() < 0 ? I18n.format("gtie.model.cutAll") : CampusPlan.label(scope.sector());
+            String room = scope.room() == null ? I18n.format("gtie.model.pairBoth")
+                : CampusDirectoryView.address(scope.room());
+            routeLine("Ctrl+H  " + area + "    Alt+H  " + room, center, y - 39, Scada.INCOMING);
         }
         if (pos != null && active.facade != null)
             side += " " + CampusPlan.label(active.facade.plan.sector(pos.x, pos.z));
@@ -1040,7 +1053,7 @@ public final class ArchitectOverlay {
         boolean shell = active.facade != null && active.facade.shell != null;
         int drawn = 0;
         for (CampusFlight.Point p : active.visible.missing) {
-            if ((shell || active.pair != null) && drawn >= 96) break;
+            if ((shell || active.scope != null) && drawn >= 96) break;
             if (active.player.isSneaking() && p.pos.y != first.pos.y) continue;
             drawn++;
             int x = p.pos.x - c.x, y = p.pos.y - c.y, z = p.pos.z - c.z;

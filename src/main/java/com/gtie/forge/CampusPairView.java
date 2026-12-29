@@ -89,6 +89,12 @@ final class CampusPairView {
     boolean pick(double x, double y) {
         if (x < 0 || y < 0 || x >= CampusCamera.WIDTH || y >= CampusCamera.HEIGHT) return false;
         if (list) {
+            if (ledger.mapping()) {
+                int selected = ledger.pick(x, y);
+                if (selected < 0) return false;
+                sector = selected;
+                return true;
+            }
             if (ledger.detail() || sector >= 0 || y < 32) return false;
             int row = (int) (y - 32) / 13;
             int current = -1;
@@ -284,9 +290,9 @@ final class CampusPairView {
             96,
             () -> list ? I18n.format("gtie.deck.quote") : label(eye == null ? "eyeLevel" : "cutPair"),
             () -> !list || ledger.ready(false),
-            () -> list && !ledger.ready(true),
+            () -> list && !ledger.canGuide(sector),
             () -> {
-                if (list) return ledger.request(false);
+                if (list) return ledger.request(false, -1);
                 eye = eye == null ? viewpoint() : null;
                 return true;
             });
@@ -305,6 +311,7 @@ final class CampusPairView {
             () -> {
                 if (list) {
                     ledger.bounds = !ledger.bounds;
+                    ledger.mapVisible = false;
                     return true;
                 }
                 heading = CampusPair.inward(focus);
@@ -323,11 +330,24 @@ final class CampusPairView {
             206,
             156,
             96,
-            () -> label("pairGuide"),
-            () -> !ledger.bounds && ledger.ready(true),
+            () -> sector < 0 ? label("pairGuide") : CampusPlan.label(sector) + " 1:1",
+            () -> !ledger.bounds && ledger.canGuide(sector),
             () -> true,
-            () -> ledger.request(true),
+            () -> ledger.request(true, sector),
             () -> list);
+        button(
+            panel,
+            58,
+            193,
+            144,
+            () -> label(ledger.mapping() ? "pairTable" : "pairMap"),
+            () -> true,
+            () -> false,
+            () -> {
+                ledger.mapVisible = !ledger.mapVisible;
+                return true;
+            },
+            () -> list && ledger.checked());
         button(panel, 206, 174, 96, () -> label("cutSelect"), () -> true, () -> false, choose);
         button(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::close);
         for (int delta : new int[] { -1, 1 }) button(

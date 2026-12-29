@@ -27,7 +27,8 @@ final class CampusPairLedger {
     private Bounds first, second, both;
     private Bill counted;
     private int[][] gaps;
-    boolean bounds;
+    private CampusLedgeMap map;
+    boolean bounds, mapVisible;
 
     CampusPairLedger(CampusDeckSync guide, BooleanSupplier saved, BooleanSupplier canLeave) {
         this.guide = guide;
@@ -41,6 +42,8 @@ final class CampusPairLedger {
         courses = null;
         counted = null;
         gaps = null;
+        map = null;
+        mapVisible = false;
         bounds = false;
     }
 
@@ -63,15 +66,33 @@ final class CampusPairLedger {
         return bounds || guide.waiting() || result() != null;
     }
 
+    boolean checked() {
+        Bill bill = result();
+        return !bounds && !guide.waiting() && bill != null && bill.issue == Issue.CLEAR;
+    }
+
+    boolean mapping() {
+        return mapVisible && checked();
+    }
+
+    int pick(double x, double y) {
+        return mapping() && counted == result() && map != null ? map.pick(x, y) : -1;
+    }
+
     boolean ready(boolean project) {
         return !guide.waiting() && courses != null
             && saved.getAsBoolean()
             && (!project || canLeave.getAsBoolean() && guide.canProject(courses));
     }
 
-    boolean request(boolean project) {
-        if (!ready(project) || !guide.request(courses, project)) return false;
+    boolean canGuide(int sector) {
+        return ready(true) && CampusTrimScope.pending(courses, result(), sector);
+    }
+
+    boolean request(boolean project, int sector) {
+        if (!(project ? canGuide(sector) : ready(false)) || !guide.request(courses, project, sector)) return false;
         bounds = false;
+        mapVisible = false;
         return true;
     }
 
@@ -119,8 +140,12 @@ final class CampusPairLedger {
             if (bill != counted) {
                 counted = bill;
                 gaps = missing(courses, bill);
+                map = null;
             }
-            table(sector);
+            if (mapVisible) {
+                if (map == null) map = new CampusLedgeMap(courses, both, bill);
+                locator(sector);
+            } else table(sector);
         } else if (bill != null) {
             line(label("pairRefused"), 9, Scada.BLOCKED);
             line(CampusDeckView.problem(bill.issue), 37, Scada.WARN);
@@ -132,29 +157,75 @@ final class CampusPairLedger {
         String status = bounds ? label("pairSurvey")
             : bill == null ? hint()
                 : bill.issue != Issue.CLEAR ? deck("unverified")
-                    : bill.missing.isEmpty() ? deck("complete")
+                    : !CampusTrimScope.pending(courses, bill, sector) ? deck("complete")
                         : canLeave.getAsBoolean() ? deck("manual") : deck("local");
         line(status, 160, Scada.INCOMING);
-        if (!bounds) Scada.text(Scada.fit(label("pairScope"), 138), 55, 180, Scada.MUTED);
+        if (!bounds && !checked()) {
+            String scope = sector < 0 ? label("pairScope")
+                : I18n.format("gtie.model.pairSector", CampusPlan.label(sector));
+            Scada.text(Scada.fit(scope, 138), 55, 180, Scada.MUTED);
+        }
     }
 
     // Columns 0..2 are finishes, 3 is glowstone and 4..5 contain missing totals by room.
     static int[][] missing(CampusTrimPair courses, Bill bill) {
         if (bill.issue != Issue.CLEAR) return null;
         int[][] rows = new int[CampusPlan.COUNT + 1][6];
-        CampusPlan plan = courses.first.plan;
-        Part room = courses.first.room;
         for (Point point : bill.missing) {
-            int x = point.pos.x, z = point.pos.z;
-            boolean first = room.meets(x - plan.west, z - plan.north, 1, 1);
+            boolean first = courses.owner(point) == courses.first;
             int material = point.target == Cell.GLOW ? 3 : (first ? courses.first : courses.second).trim.material.code;
-            int[] row = rows[plan.sector(x, z) + 1];
+            int[] row = rows[courses.sector(point) + 1];
             row[material]++;
             row[first ? 4 : 5]++;
             rows[0][material]++;
             rows[0][first ? 4 : 5]++;
         }
         return rows;
+    }
+
+    private void locator(int sector) {
+        int[] row = gaps[sector + 1];
+        int total = 0;
+        CampusPair.Schedule plan = pair.schedule();
+        for (int n : sector < 0 ? plan.total : plan.quantities[sector]) total += n;
+        int left = row[4] + row[5];
+        line((sector < 0 ? label("cutAll") : CampusPlan.label(sector)) + "   Y " + courses.first.y, 4, Scada.ACTION);
+        for (CampusLedgeMap.Tile t : map.tiles) {
+            GuiDraw.drawRect(t.x, t.y, t.width, t.height, sector == t.sector ? Scada.ACTION : Scada.RULE);
+            GuiDraw.drawRect(
+                t.x + 1,
+                t.y + 1,
+                t.width - 2,
+                t.height - 2,
+                sector == t.sector ? Scada.SURFACE : Scada.CANVAS);
+        }
+        course(courses.first, sector);
+        course(courses.second, sector);
+        key(deck("done"), 21, "" + (total - left), Scada.GOOD);
+        key(label("trimSolids"), 51, "+" + (left - row[3]), Scada.INCOMING);
+        key(label("trimLamps"), 81, "+" + row[3], Scada.WARN);
+        Scada.text(label("pairNeed") + "  +" + left, 128, 121, Scada.TEXT);
+        line(label("pairPick"), 143, Scada.MUTED);
+    }
+
+    private void course(CampusFacade course, int sector) {
+        int x = map.column(course.x), y = map.row(course.z);
+        int width = course.room.width * map.scale, depth = course.room.depth * map.scale;
+        GuiDraw.drawRect(x, y, width, 1, Scada.MUTED);
+        GuiDraw.drawRect(x, y + depth - 1, width, 1, Scada.MUTED);
+        GuiDraw.drawRect(x, y, 1, depth, Scada.MUTED);
+        GuiDraw.drawRect(x + width - 1, y, 1, depth, Scada.MUTED);
+        for (Point p : course.points) {
+            int color = sector >= 0 && courses.sector(p) != sector ? Scada.RULE
+                : !map.missing.contains(p.pos) ? Scada.GOOD : p.target == Cell.GLOW ? Scada.WARN : Scada.INCOMING;
+            GuiDraw.drawRect(map.column(p.pos.x), map.row(p.pos.z), map.scale - 1, map.scale - 1, color);
+        }
+    }
+
+    private static void key(String label, int y, String count, int color) {
+        Scada.text(Scada.fit(label, 64), 128, y, Scada.TEXT);
+        GuiDraw.drawRect(128, y + 13, 6, 6, color);
+        Scada.text(count, 140, y + 12, color);
     }
 
     private void table(int sector) {
