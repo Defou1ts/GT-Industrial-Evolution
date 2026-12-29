@@ -268,6 +268,7 @@ public final class AssetTest {
                     || key.equals("gtie.plan.service")
                     || key.equals("gtie.plan.estimate")
                     || key.equals("gtie.plan.later")
+                    || key.equals("gtie.model.trimPassDone")
                     || key.equals("gtie.harvest.charge")) arguments = 1;
                 if (key.equals("gtie.apiary.reserve") || key.equals("gtie.diagnostic.active")
                     || key.equals("gtie.plan.sides")
