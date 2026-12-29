@@ -291,11 +291,12 @@ final class CampusTrimView {
         Scada.text(room.width + "×" + room.depth + "   Y " + (room.y + 1), 112, 7, Scada.TEXT);
         Scada
             .text(label((preview.room.roomData().trim & 3) == 0 ? "trimLinked" : "trimFixed"), 112, 21, Scada.INCOMING);
-        int row = 36;
+        // Each bay can cross both chunk seams. Reserve four rows above the lamp count.
+        int row = 34;
         for (int s = 0; s < sectors.length; s++) if (sectors[s] > 0) {
             Scada.text(CampusPlan.label(s), 112, row, Scada.TEXT);
             Scada.alignRight("" + sectors[s], 185, row, Scada.ACTION);
-            row += 13;
+            row += 11;
         }
         if (preview.lamps[phase] > 0) Scada.text(glow() + " ×" + preview.lamps[phase], 112, 79, Scada.WARN);
         if (trim.door >= 0) Scada.text(I18n.format("gtie.facade.door") + " 2×2", 112, 91, Scada.WARN);
