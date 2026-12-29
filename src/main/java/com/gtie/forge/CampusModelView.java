@@ -39,7 +39,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusRenderer renderer = new CampusRenderer();
     private final Deque<CampusFloors> undo = new ArrayDeque<>();
     private final DistrictView styles = new DistrictView();
-    private Runnable afterMeCheck;
+    private Runnable afterWiringCheck;
     private CampusCamera camera;
     private CampusAvenue avenue;
     private final GalleryView gallery = new GalleryView();
@@ -291,7 +291,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     void close() {
-        afterMeCheck = null;
+        afterWiringCheck = null;
         styles.close();
         gallery.close();
         camera = null;
@@ -1230,17 +1230,17 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     // Dispatch on the UI tick, once the new quote has arrived. Closing the model cancels navigation.
-    void afterMeCheck(Runnable action) {
-        afterMeCheck = action;
+    void afterWiringCheck(Runnable action) {
+        afterWiringCheck = action;
     }
 
     @Override
     public void onUpdate() {
         super.onUpdate();
         styles.update();
-        if (afterMeCheck != null && (!open() || passage() == null || !passage().busy())) {
-            Runnable action = afterMeCheck;
-            afterMeCheck = null;
+        if (afterWiringCheck != null && (!open() || passage() == null || !passage().busy())) {
+            Runnable action = afterWiringCheck;
+            afterWiringCheck = null;
             if (open() && passage() != null) action.run();
         }
     }

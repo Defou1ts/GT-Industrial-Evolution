@@ -13,54 +13,6 @@ import com.gtie.forge.CampusLayout.Part;
 /** A passive glass stub under one workshop, terminating at a surveyed Drive. No source or channel assumed. */
 final class CampusHallCable {
 
-    // A failed 1:1 request may carry one reason, never a position or a new bill.
-    // Bytes above 64 cannot be part of a valid projection, even for an older reader.
-    enum Refusal {
-
-        UNVERIFIED(0, "meUnverified"),
-        CHANGED(128, "meChanged"),
-        BLOCKED(129, "airBlocked"),
-        SPARE(130, "spareBusy"),
-        BRANCH(131, "mvTee"),
-        RESERVED(132, "mvReserved");
-
-        private final int code;
-        final String label;
-
-        Refusal(int code, String label) {
-            this.code = code;
-            this.label = label;
-        }
-
-        static Refusal from(Bill fresh) {
-            switch (fresh.state) {
-                case CLEAR:
-                    return CHANGED;
-                case BLOCKED:
-                    return BLOCKED;
-                case SPARE:
-                    return SPARE;
-                case BRANCH:
-                    return BRANCH;
-                case RESERVED:
-                    return RESERVED;
-                default:
-                    return UNVERIFIED;
-            }
-        }
-
-        void write(PacketBuffer out) {
-            if (this != UNVERIFIED) out.writeByte(code);
-        }
-
-        static Refusal read(PacketBuffer in) {
-            if (in.readableBytes() != 1) return UNVERIFIED;
-            int code = in.readUnsignedByte();
-            for (Refusal reason : values()) if (reason.code == code) return reason;
-            return UNVERIFIED;
-        }
-    }
-
     final int hall, port;
     final boolean upper, deep, mvEast;
 

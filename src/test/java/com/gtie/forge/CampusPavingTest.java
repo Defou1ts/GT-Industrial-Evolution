@@ -646,7 +646,7 @@ public final class CampusPavingTest {
             show.reviewPower(link, price, paid);
             show.reviewMe(price, paid);
             assertNotNull(show.approvedMe);
-            show.writeMeGuide(out);
+            show.writeGuide(out);
             CampusProjection route = CampusProjection.read(line, false, out);
             assertNotNull(route);
             assertSame(CampusFeed.Material.ME, route.material);
@@ -660,7 +660,7 @@ public final class CampusPavingTest {
             assertTrue(route.mask(seam - 1) >= 0);
             int at = line.service.layout.plan.sector(border.x, border.z);
             assertTrue(line.focusGap(at, CampusProjection.Phase.ALL));
-            show.writeMeGuide(out);
+            show.writeGuide(out);
             CampusProjection scoped = CampusProjection.read(line, false, out, at);
             assertEquals(line.sectorNeed(), scoped.missing);
             assertFalse(scoped.gap(seam - 1, CampusProjection.Phase.ALL));
@@ -669,10 +669,10 @@ public final class CampusPavingTest {
             altered.reviewPower(link, price, read);
             altered.reviewMe(price, read);
             assertNull(altered.approvedMe);
-            altered.writeMeGuide(out);
+            altered.writeGuide(out);
             assertEquals(1, out.readableBytes());
             assertNull(CampusProjection.read(line, false, out, at));
-            assertEquals(CampusHallCable.Refusal.CHANGED, CampusHallCable.Refusal.read(out));
+            assertEquals(CampusProjection.Refusal.CHANGED, CampusProjection.Refusal.read(out));
         } finally {
             out.release();
         }
@@ -743,11 +743,11 @@ public final class CampusPavingTest {
                     show.reviewPower(link, price, changed);
                     show.reviewMe(price, changed);
                     assertNull(show.approvedMe);
-                    show.writeMeGuide(reply);
+                    show.writeGuide(reply);
                     assertEquals(cell == Cell.BLOCK ? 1 : 0, reply.readableBytes());
-                    CampusHallCable.Refusal expected = cell != Cell.BLOCK ? CampusHallCable.Refusal.UNVERIFIED
-                        : spare ? CampusHallCable.Refusal.SPARE : CampusHallCable.Refusal.BLOCKED;
-                    assertEquals(expected, CampusHallCable.Refusal.read(reply));
+                    CampusProjection.Refusal expected = cell != Cell.BLOCK ? CampusProjection.Refusal.UNVERIFIED
+                        : spare ? CampusProjection.Refusal.SPARE : CampusProjection.Refusal.BLOCKED;
+                    assertEquals(expected, CampusProjection.Refusal.read(reply));
                     assertFalse(reply.isReadable());
                 } finally {
                     reply.release();
@@ -761,21 +761,21 @@ public final class CampusPavingTest {
     public void refusalNeverEncodesAPositionOrAValidCableMask() {
         PacketBuffer out = new PacketBuffer(Unpooled.buffer());
         try {
-            for (CampusHallCable.Refusal reason : CampusHallCable.Refusal.values()) {
+            for (CampusProjection.Refusal reason : CampusProjection.Refusal.values()) {
                 reason.write(out);
-                if (reason != CampusHallCable.Refusal.UNVERIFIED) {
+                if (reason != CampusProjection.Refusal.UNVERIFIED) {
                     assertEquals(1, out.readableBytes());
                     assertTrue(out.getUnsignedByte(out.readerIndex()) > 64);
                 }
-                assertEquals(reason, CampusHallCable.Refusal.read(out));
+                assertEquals(reason, CampusProjection.Refusal.read(out));
             }
             for (int unexpected : new int[] { 0, 1, 64, 127, 133, 255 }) {
                 out.writeByte(unexpected);
-                assertEquals(CampusHallCable.Refusal.UNVERIFIED, CampusHallCable.Refusal.read(out));
+                assertEquals(CampusProjection.Refusal.UNVERIFIED, CampusProjection.Refusal.read(out));
             }
-            CampusHallCable.Refusal.SPARE.write(out);
+            CampusProjection.Refusal.SPARE.write(out);
             out.writeByte(0);
-            assertEquals(CampusHallCable.Refusal.UNVERIFIED, CampusHallCable.Refusal.read(out));
+            assertEquals(CampusProjection.Refusal.UNVERIFIED, CampusProjection.Refusal.read(out));
         } finally {
             out.release();
         }
@@ -968,6 +968,12 @@ public final class CampusPavingTest {
                     guide.reviewPower(link, price, changed);
                     assertNull(guide.approvedPower);
                     assertNull(guide.trace);
+                    guide.writeGuide(reply);
+                    assertEquals(cell == Cell.BLOCK ? 1 : 0, reply.readableBytes());
+                    CampusProjection.Refusal expected = cell != Cell.BLOCK ? CampusProjection.Refusal.UNVERIFIED
+                        : spare ? CampusProjection.Refusal.SPARE : CampusProjection.Refusal.BLOCKED;
+                    assertEquals(expected, CampusProjection.Refusal.read(reply));
+                    assertFalse(reply.isReadable());
                 } finally {
                     reply.release();
                 }
@@ -1145,7 +1151,7 @@ public final class CampusPavingTest {
             guide.reviewPower(link, price, read);
             assertNotNull(guide.trace);
             data.clear();
-            data.writeBytes(guide.approvedPower);
+            guide.writeGuide(data);
             CampusProjection view = CampusProjection.read(run, true, data, run.sector());
             assertNotNull(view);
             assertEquals(run.sectorNeed(), view.missing(CampusProjection.Phase.ALL));
@@ -1198,6 +1204,14 @@ public final class CampusPavingTest {
         Request stale = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
         stale.reviewPower(link, price, read);
         assertNull(stale.approvedPower);
+        PacketBuffer hidden = new PacketBuffer(Unpooled.buffer());
+        try {
+            stale.writeGuide(hidden);
+            assertFalse(hidden.isReadable());
+            assertNull(stale.trace);
+        } finally {
+            hidden.release();
+        }
         Request changedWall = packet(pin, address, Branch.HALL_FOUR, 49, 5, 0, 1, 15, pad, phase);
         changedWall.reviewPower(link, price, read);
         assertNull(changedWall.savedPower);

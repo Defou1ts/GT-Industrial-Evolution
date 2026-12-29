@@ -10,7 +10,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusFeed.Bill;
 import com.gtie.forge.CampusFeed.Branch;
 import com.gtie.forge.CampusFeed.State;
-import com.gtie.forge.CampusHallCable.Refusal;
+import com.gtie.forge.CampusProjection.Refusal;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -110,7 +110,7 @@ final class JointMeView {
         CampusFeed requested = line;
         int serial = host.passage()
             .wiringRevision();
-        host.afterMeCheck(() -> {
+        host.afterWiringCheck(() -> {
             if (line == requested && host.passage()
                 .wiringRevision() == serial && locatable()) host.meObstruction(joint, mv, line, sector);
         });
@@ -410,25 +410,6 @@ final class JointMeView {
         }
     }
 
-    private void drawRefusal(Refusal reason) {
-        Scada.text(model("meNoGuide"), 3, 23, Scada.BLOCKED);
-        Scada.text(Scada.fit(model(reason.label), 190), 3, 37, Scada.WARN);
-        GuiDraw.drawRect(3, 53, 190, 1, Scada.RULE);
-        Scada.text(
-            "ME " + (line.focusEast ? "B" : "A") + "   Y " + (line.service.floor - (line.hallCable.deep ? 6 : 4)),
-            3,
-            62,
-            Scada.TEXT);
-        Scada.alignRight(sector < 0 ? model("floorAll") : CampusPlan.label(sector), 193, 62, Scada.TEXT);
-        if (previous != null) {
-            Scada.text(model("meOldNeed"), 3, 80, Scada.MUTED);
-            Scada.alignRight(previous.balance(null, sector), 193, 80, Scada.MUTED);
-        }
-        Scada.text(model("meCheckHint"), 3, 113, Scada.TEXT);
-        Scada.text(model("meCheckPath") + "  >", 3, 128, Scada.ACTION);
-        Scada.text(I18n.format("gtie.cable.unverified"), 3, 145, Scada.WARN);
-    }
-
     void draw() {
         Scada.text(Scada.fit(hall() + "  /  " + model("meGlass"), 192), 3, 3, Scada.TEXT);
         Scada.text(mv.shaft.east ? "F6" : "D6", 205, 3, Scada.INCOMING);
@@ -440,7 +421,11 @@ final class JointMeView {
             }
             Refusal reason = refusal();
             if (reason != null) {
-                drawRefusal(reason);
+                String scope = "ME " + (line.focusEast ? "B" : "A")
+                    + "   Y "
+                    + (line.service.floor - (line.hallCable.deep ? 6 : 4));
+                JointPowerView
+                    .drawRefusal(reason, scope, sector, previous == null ? null : previous.balance(null, sector));
                 return;
             }
             Scada.text(Scada.fit(I18n.format("gtie.campus.scanEnds"), 192), 3, 20, Scada.WARN);

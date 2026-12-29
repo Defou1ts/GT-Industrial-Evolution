@@ -9,11 +9,11 @@ import net.minecraft.network.PacketBuffer;
 import com.cleanroommc.modularui.factory.GuiManager;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.gtie.domain.IndustrialNetwork.Pos;
-import com.gtie.forge.CampusHallCable.Refusal;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.Result;
 import com.gtie.forge.CampusPassage.State;
 import com.gtie.forge.CampusProjection.Phase;
+import com.gtie.forge.CampusProjection.Refusal;
 import com.gtie.forge.CampusService.Route;
 import com.gtie.forge.CampusWalk.Entry;
 
@@ -60,7 +60,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int ME_SAVED = 73;
     static final int SCAN_ME_A = 74, SCAN_ME_B = 75;
     private boolean scanningMe;
-    private CampusFeed checkingMe, checkedMe, refusedMe;
+    private CampusFeed checkingMe, checkedMe, refusedRoute;
     private int refusalSerial;
     private Refusal refusal;
     private boolean savingPower;
@@ -140,8 +140,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         byte[] approvedMe;
         private Refusal refused = Refusal.UNVERIFIED;
 
-        void writeMeGuide(PacketBuffer out) {
-            if (approvedMe != null) out.writeBytes(approvedMe);
+        void writeGuide(PacketBuffer out) {
+            byte[] pieces = glass == null ? approvedPower : approvedMe;
+            if (pieces != null) out.writeBytes(pieces);
             else refused.write(out);
         }
 
@@ -296,6 +297,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                         quotes = fresh;
                     }
                 } else if (approvedPower != null) trace = CampusTrace.of(run, powerChoice == 1);
+                else refused = Refusal.from(previous.quotes[powerChoice], fresh[powerChoice]);
             }
         }
 
@@ -313,9 +315,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 byte[] pieces = CampusProjection.confirm(previous.meBills[meChoice], meBills[meChoice]);
                 if (powerSector < 0) {
                     approvedMe = pieces;
-                    CampusFeed.Bill priorBill = previous.meBills[meChoice];
-                    if (pieces == null && priorBill.pieces != null && priorBill.needsGuide(priorBill.pieces.length))
-                        refused = Refusal.from(meBills[meChoice]);
+                    if (pieces == null) refused = Refusal.from(previous.meBills[meChoice], meBills[meChoice]);
                 } else if (pieces != null) {
                     savedMe = CampusMePin.accepted(link, mv, glass.resolve(link), meChoice == 1, pieces, powerSector);
                     if (savedMe != null) jointReport = link.report;
@@ -869,7 +869,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             syncToClient(save ? ME_SAVED : show ? ME_GUIDE : ME_REPLY, out -> {
                 out.writeInt(request.serial);
                 if (show) {
-                    request.writeMeGuide(out);
+                    request.writeGuide(out);
                 } else if (request.jointReport != null) {
                     if (request.savedMe != null) request.savedMe.write(out);
                     CampusPowerStage.writeBills(out, request.meBills);
@@ -894,7 +894,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             syncToClient(show ? POWER_GUIDE : request.powerPhase != null ? POWER_SAVED : POWER_REPLY, out -> {
                 out.writeInt(request.serial);
                 if (show) {
-                    if (request.approvedPower != null) out.writeBytes(request.approvedPower);
+                    request.writeGuide(out);
                 } else if (request.jointReport != null) {
                     if (request.savedPower != null) request.savedPower.write(out);
                     CampusPowerStage.writeBills(out, request.quotes);
@@ -1164,7 +1164,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     Refusal refusedGuide(CampusFeed line) {
-        return line != null && line == refusedMe
+        return line != null && line == refusedRoute
             && refusalSerial == serial
             && !busy()
             && campus.ready()
@@ -1321,7 +1321,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         checkedJoint = null;
         checkedPower = null;
         checkedMe = null;
-        refusedMe = null;
+        refusedRoute = null;
         measured = null;
         priced = null;
         startPad = start;
@@ -1529,8 +1529,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 int selected = sector;
                 CampusFeed route = line == null ? run : line;
                 CampusProjection guide = CampusProjection.read(route, route.focusEast, in, selected);
-                if (guide == null && line != null) {
-                    refusedMe = line;
+                if (guide == null && route != null) {
+                    refusedRoute = route;
                     refusalSerial = expected;
                     refusal = Refusal.read(in);
                 }

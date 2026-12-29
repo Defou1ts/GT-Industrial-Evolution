@@ -8,6 +8,7 @@ import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusProjection.Phase;
+import com.gtie.forge.CampusProjection.Refusal;
 import com.gtie.forge.CampusRunSheet.Tally;
 
 import cpw.mods.fml.relauncher.Side;
@@ -28,6 +29,7 @@ final class JointPowerView {
     private CampusFeed comparedRun;
     private boolean comparedEast, sameAddress;
     private Phase phase = Phase.ALL;
+    private int priorNeed;
 
     private static String model(String key) {
         return I18n.format("gtie.model." + key);
@@ -77,6 +79,31 @@ final class JointPowerView {
 
     private Tally table() {
         return sector < 0 ? run.sheet().total : run.sheet().sectors[sector];
+    }
+
+    private Refusal refusal() {
+        return powerOnly() && host.open() && idle() ? host.passage()
+            .refusedGuide(run) : null;
+    }
+
+    // Stay on the reviewed sector and phase. An old count is only a label, never a grant.
+    private boolean recheck() {
+        if (refusal() == null) return request();
+        CampusFeed selected = run;
+        int scope = sector;
+        Phase start = phase;
+        if (!host.passage()
+            .requestPower(joint, selected, scope, start, false, null)) return false;
+        int serial = host.passage()
+            .wiringRevision();
+        host.afterWiringCheck(() -> {
+            if (run == selected && scope == sector
+                && phase == start
+                && host.passage()
+                    .wiringRevision() == serial
+                && locatable()) host.obstruction(joint, run, sector, phase);
+        });
+        return true;
     }
 
     private boolean request() {
@@ -147,6 +174,7 @@ final class JointPowerView {
         if (!ready()) return false;
         CampusFeed selected = run;
         Phase start = phase;
+        priorNeed = table().needed[start.ordinal()];
         boolean second = run.focusEast;
         int scope = sector;
         return host.passage()
@@ -253,7 +281,16 @@ final class JointPowerView {
             this::quoted,
             this::bend,
             this::powerOnly);
-        host.viewButton(panel, 206, 134, 96, () -> model("spanRefresh"), this::idle, this::request, this::powerOnly);
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> model(refusal() == null ? "spanRefresh" : "meCheckPath"),
+            this::idle,
+            this::recheck,
+            this::powerOnly,
+            () -> refusal() != null);
         host.viewButton(
             panel,
             206,
@@ -263,7 +300,7 @@ final class JointPowerView {
             this::ready,
             this::project,
             this::powerOnly,
-            () -> true);
+            () -> refusal() == null);
         host.viewButton(panel, 6, 174, 96, () -> model("floorAll"), () -> sector >= 0 || phase != Phase.ALL, () -> {
             sector = -1;
             phase = Phase.ALL;
@@ -308,6 +345,21 @@ final class JointPowerView {
         Scada.alignRight(Integer.toString(n), 293, y, Scada.ACTION);
     }
 
+    static void drawRefusal(Refusal reason, String scope, int sector, String previous) {
+        Scada.text(model("meNoGuide"), 3, 23, Scada.BLOCKED);
+        Scada.text(Scada.fit(model(reason.label), 190), 3, 37, Scada.WARN);
+        GuiDraw.drawRect(3, 53, 190, 1, Scada.RULE);
+        Scada.text(Scada.fit(scope, 113), 3, 62, Scada.TEXT);
+        Scada.alignRight(sector < 0 ? model("floorAll") : CampusPlan.label(sector), 193, 62, Scada.TEXT);
+        if (previous != null) {
+            Scada.text(model("meOldNeed"), 3, 80, Scada.MUTED);
+            Scada.alignRight(previous, 193, 80, Scada.MUTED);
+        }
+        Scada.text(model("meCheckHint"), 3, 113, Scada.TEXT);
+        Scada.text(model("meCheckPath") + "  >", 3, 128, Scada.ACTION);
+        Scada.text(I18n.format("gtie.cable.unverified"), 3, 145, Scada.WARN);
+    }
+
     void draw() {
         if (me.open()) {
             me.draw();
@@ -323,6 +375,11 @@ final class JointPowerView {
             Scada.TEXT);
         Scada.text(Scada.fit(JointView.label("withPower"), 91), 204, 3, Scada.INCOMING);
         if (!quoted()) {
+            Refusal reason = refusal();
+            if (reason != null) {
+                drawRefusal(reason, I18n.format(phase.key), sector, Integer.toString(priorNeed));
+                return;
+            }
             Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 191), 3, 43, Scada.WARN);
             return;
         }
