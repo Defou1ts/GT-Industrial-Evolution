@@ -28,6 +28,10 @@ final class CampusTrimView {
     private final Survey page;
     private final BooleanSupplier openModel, saved, canLeave;
     private CampusTrim trim;
+    private CampusFloors levels;
+    private CampusInterior eye;
+    private Part preview;
+    private boolean before;
     private CampusPlan plan;
     private CampusFacade wall;
     private Finish original, material;
@@ -47,8 +51,9 @@ final class CampusTrimView {
         return trim != null && openModel.getAsBoolean();
     }
 
-    boolean show(CampusPlan plan, Part room) {
-        this.plan = plan;
+    boolean show(CampusLayout layout, Part room) {
+        plan = layout.plan;
+        levels = layout.floors;
         trim = new CampusTrim(room);
         original = CampusFacade.finish(room.bay, room.slot);
         x = plan.west + room.x;
@@ -59,15 +64,27 @@ final class CampusTrimView {
     boolean close() {
         if (trim != null) guide.cancel();
         trim = null;
+        levels = null;
+        plan = null;
+        eye = null;
+        preview = null;
         wall = null;
         return true;
     }
 
     private boolean select(int side, Finish finish) {
+        if (phase != side) eye = null;
         phase = side;
         material = finish;
         guide.cancel();
         Part room = trim.room;
+        before = false;
+        preview = room;
+        if (material != original) {
+            CampusRooms.Change proposal = room.bay.edit(room.slot, finishAction());
+            if (proposal.error == null) preview = proposal.bay.part(levels, room.slot, false);
+            else material = original;
+        }
         wall = reviewable()
             ? CampusFacade.select(plan, page, new Choice(room.bay.id, room.slot, phase, material, Section.TRIM))
             : null;
@@ -90,9 +107,12 @@ final class CampusTrimView {
         return wall != null && wall.frame != null && reviewable();
     }
 
+    private Action finishAction() {
+        return material == Finish.BRICK ? Action.BRICK : material == Finish.QUARTZ ? Action.QUARTZ : Action.GRAPHITE;
+    }
+
     private boolean apply(Function<Action, Boolean> change) {
-        Action action = material == Finish.BRICK ? Action.BRICK
-            : material == Finish.QUARTZ ? Action.QUARTZ : Action.GRAPHITE;
+        Action action = finishAction();
         close();
         return change.apply(action);
     }
@@ -146,14 +166,22 @@ final class CampusTrimView {
                 .pinned(),
             () -> false,
             () -> select(phase, material.next()));
-        button(panel, 206, 143, 96, () -> label("apply"), () -> material != original, () -> true, () -> apply(change));
+        button(
+            panel,
+            206,
+            143,
+            96,
+            () -> label("apply"),
+            () -> material != original && !before,
+            () -> true,
+            () -> apply(change));
         button(
             panel,
             206,
             166,
             96,
             () -> deck("quote"),
-            this::ready,
+            () -> eye == null && ready(),
             () -> guide.result(wall) == null,
             () -> guide.request(wall, false));
         button(
@@ -162,10 +190,36 @@ final class CampusTrimView {
             186,
             96,
             () -> deck("guide"),
-            () -> ready() && canLeave.getAsBoolean() && guide.canProject(wall),
+            () -> eye == null && ready() && canLeave.getAsBoolean() && guide.canProject(wall),
             () -> true,
             () -> guide.request(wall, true));
-        button(panel, 6, 193, 72, () -> I18n.format("gtie.campus.back"), () -> true, () -> false, this::close);
+        button(panel, 6, 193, 72, () -> label("trimBack"), () -> true, () -> false, this::close);
+        button(
+            panel,
+            80,
+            193,
+            72,
+            () -> label(eye == null ? "eyeLevel" : "trimSheet"),
+            () -> trim.count[phase] > 0,
+            () -> false,
+            () -> {
+                eye = eye == null ? new CampusInterior() : null;
+                before = false;
+                return true;
+            });
+        button(
+            panel,
+            154,
+            193,
+            48,
+            () -> label(before ? "trimAfter" : "trimBefore"),
+            () -> eye != null && material != original,
+            () -> false,
+            () -> {
+                before = !before;
+                return true;
+            });
+        button(panel, 87, 2, 49, () -> "90° >", () -> eye != null, () -> false, () -> eye.turn(1));
     }
 
     private void map(Bill bill) {
@@ -212,6 +266,13 @@ final class CampusTrimView {
 
     void draw() {
         Part room = trim.room;
+        if (eye != null) {
+            eye.draw(before ? room : preview);
+            line(block(before ? original : material) + "  × " + trim.count[CampusTrim.ALL], 157, Scada.TEXT);
+            if (material != original)
+                Scada.alignRight(label(before ? "trimBefore" : "trimAfter"), 193, 157, Scada.ACTION);
+            return;
+        }
         Bill bill = ready() ? guide.result(wall) : null;
         boolean clear = bill != null && bill.issue == Issue.CLEAR;
         map(clear ? bill : null);
@@ -251,6 +312,7 @@ final class CampusTrimView {
             line("Z " + (z - 1) + " .. " + (z + room.depth), 141, Scada.TEXT);
             line("Y " + room.y + " .. " + (room.y + 2), 157, Scada.TEXT);
         }
-        Scada.alignRight(Scada.fit(label(SIDES[phase]) + "  × " + trim.count[phase], 116), 194, 179, Scada.ACTION);
+        if (material == original && bill != null)
+            Scada.alignRight(label(SIDES[phase]) + "  × " + trim.count[phase], 194, 157, Scada.ACTION);
     }
 }

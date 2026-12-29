@@ -671,7 +671,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         trim.attach(panel, this::roomAction);
         BooleanSupplier showTrim = () -> {
             pressed = false;
-            return trim.show(camera.layout.plan, camera.selected);
+            return trim.show(camera.layout, camera.selected);
         };
         control(
             panel,
