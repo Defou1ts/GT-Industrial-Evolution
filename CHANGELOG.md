@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Visit two rooms from the street](docs/demo-ru.md#две-комнаты-с-улицы). Inspect the glazing at eye level, line up entrances with chunk boundaries, open one or both facades and step through either door. Return to the same cutaway, or change the selected room’s glazing and undo it from the street.
 - [Build two ledges a sector at a time](docs/demo-ru.md#смета-двух-бордюров). Pick a sector on the checked map or material list. In the 1:1 guide use Ctrl+H for unfinished sectors, Alt+H for rooms and H for lights or blocks. Both entrances stay under review.
 - [Check two saved ledges together](docs/demo-ru.md#смета-двух-бордюров). See the exact survey bounds, subtract installed blocks by room and sector and project both courses after a fresh server check. A blocked entrance stops the pair even with only lights visible.
 - [Review a finish beside its neighbour](docs/demo-ru.md#проверка-отделки-в-разрезе) before applying it. Rotate the cutaway, inspect both entrances and the chunk boundary, look in from either doorway and compare planned ledge materials by sector.
