@@ -1,6 +1,8 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Locate a blocked MV run or spare lane](docs/demo-ru.md#помеха-на-ветке-mv) in its exact sector and slice. Recheck the same stage on either branch.
+- [Open a disconnected room](docs/demo-ru.md#комната-без-отвода) from the comparison table, inspect its outlet at eye level and preview releasing the exclusion.
 - Open [the MV route](docs/demo-ru.md#медь-без-мэ) directly from the workshop bill. Jump to a chunk boundary, follow gaps in a cable phase and recheck either the selected sector or the original bill.
 - [Reserve a sector temporarily](docs/demo-ru.md#обход-на-эскизе) on the tray maps. Inspect conflicts, compare both bends across three designs in one table and see which rooms lose their connection.
 - [Inspect wiring by sector](docs/demo-ru.md#проводка-по-секциям) from the workshop ME bill. Follow individual segments across floors and chunks, skip installed cable and open a fresh MV or ME bill for the selected sector. Projection remains a separate action.
