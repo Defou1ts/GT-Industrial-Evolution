@@ -34,6 +34,9 @@ final class CampusRooms {
         COPY,
         REMOVE,
         WALL,
+        BRICK,
+        QUARTZ,
+        GRAPHITE,
         LIGHT,
         GLASS,
         PLANTS,
@@ -260,8 +263,9 @@ final class CampusRooms {
             if (updated == null) return true;
             for (Room old : rooms) if (old.pinned()) {
                 for (Room next : updated.rooms) {
-                    if (next.pinned() && next.x == old.x && next.z == old.z && next.interior() != old.interior())
-                        return false;
+                    if (next.pinned() && next.x == old.x
+                        && next.z == old.z
+                        && (next.interior() != old.interior() || next.wall() != old.wall())) return false;
                 }
             }
             return true;
@@ -424,6 +428,11 @@ final class CampusRooms {
                     if (next == standard().code) next = (next + 1) & 3;
                     style = (style & 63) | (next << 6);
                     break;
+                case BRICK:
+                case QUARTZ:
+                case GRAPHITE:
+                    int wall = action == Action.BRICK ? 1 : action == Action.QUARTZ ? 2 : 3;
+                    return decorate(slot, old.decorate((style & ~3) | wall));
                 case WALL:
                     style = (style & ~3) | ((old.wall() + 1) & 3);
                     break;

@@ -92,7 +92,7 @@ final class CampusFacadeView {
     }
 
     private boolean section() {
-        Section[] choices = Section.values();
+        Section[] choices = { Section.FRONT, Section.ROOM, Section.WALLS, Section.ROOF };
         Section next = choices[(wall.choice.section.ordinal() + 1) % choices.length];
         return choose(
             CampusFacade

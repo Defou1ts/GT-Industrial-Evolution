@@ -291,6 +291,35 @@ public final class CampusRoomsTest {
     }
 
     @Test
+    public void oneWallChoiceKeepsFittingsAndDoorAcrossReopenAndCannotRepaintAPin() {
+        CampusFloors base = change(LEVELS.style(0, CampusStyle.ATRIUM), 0, Action.INTERIOR);
+        Bay before = base.rooms.find(0);
+        for (Action action : new Action[] { Action.BRICK, Action.QUARTZ, Action.GRAPHITE }) {
+            CampusFloors next = change(base, 0, action);
+            Bay restored = CampusFloors.decode(next.encode()).rooms.find(0);
+            assertEquals(
+                action == Action.BRICK ? 1 : action == Action.QUARTZ ? 2 : 3,
+                restored.room(0)
+                    .wall());
+            assertEquals(before.room(0).finish & ~3, restored.room(0).finish & ~3);
+            assertEquals(
+                CampusAvenue.entrance(before.part(base, 0, false)).access,
+                CampusAvenue.entrance(restored.part(next, 0, false)).access);
+            assertTrue(
+                before.room(1)
+                    .same(restored.room(1)));
+        }
+        CampusFloors pinned = change(LEVELS, 0, Action.PIN);
+        assertEquals(
+            "pinned",
+            pinned.rooms.find(0)
+                .edit(0, Action.BRICK).error);
+        Survey page = local(63, 66, Cell.ACTIVE);
+        CampusFloors forged = change(change(LEVELS, 0, Action.BRICK), 0, Action.PIN);
+        assertFalse(CampusLayout.allowed(PLAN.attach(page, "Works", pinned), page, SiteReservations.EMPTY, forged));
+    }
+
+    @Test
     public void designChoicesRemainLocalAndCopiesCanDiverge() {
         CampusFloors next = LEVELS;
         for (int i = 0; i < 10; i++) next = change(next, 1, Action.NARROW);

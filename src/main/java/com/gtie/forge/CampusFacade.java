@@ -25,7 +25,8 @@ final class CampusFacade {
         FRONT(0, "open"),
         ROOM(1, "shell"),
         WALLS(2, "walls"),
-        ROOF(3, "roof");
+        ROOF(3, "roof"),
+        TRIM(5, "trim");
 
         final int code;
         final String key;
@@ -69,6 +70,12 @@ final class CampusFacade {
         }
 
         boolean valid() {
+            if (section == Section.TRIM) return bay >= 0 && bay < CampusFloors.LIMIT * 36
+                && slot >= 0
+                && slot < CampusRooms.CAPACITY
+                && phase >= 0
+                && phase <= CampusTrim.ALL
+                && material != null;
             return section != null && (bay == 30 || bay == 31)
                 && slot >= 0
                 && slot < 4
@@ -95,6 +102,7 @@ final class CampusFacade {
     final int x, y, z, height, phases, door;
     final PlatformDraft frame;
     final CampusShell shell;
+    final CampusTrim trim;
     final List<Point> points = new ArrayList<>();
 
     static Finish finish(Bay bay, int slot) {
@@ -110,16 +118,46 @@ final class CampusFacade {
         if (choice == null || !choice.valid()
             || plan == null
             || plan.revision <= 0
-            || plan.floors.size() == 0
+            || plan.floors.get(choice.bay / 36) == null
             || !plan.contains(page)) return null;
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
+        if (choice.section == Section.TRIM) {
+            if (!bay.valid(plan.floors) || choice.material != finish(bay, choice.slot)) return null;
+            CampusTrim trim = new CampusTrim(room);
+            return trim.count[choice.phase] == 0 ? null : new CampusFacade(plan, page, choice, trim);
+        }
         if (choice.phase > 0 && choice.phase * choice.band() >= room.height - 1) return null;
         return new CampusFacade(plan, page, choice, room);
     }
 
+    private CampusFacade(CampusPlan plan, Survey page, Choice choice, CampusTrim trim) {
+        this.choice = choice;
+        this.plan = plan;
+        this.page = page;
+        this.trim = trim;
+        room = trim.room;
+        x = plan.west + room.x;
+        y = room.y + 1;
+        z = plan.north + room.z;
+        door = -1;
+        phases = height = 1;
+        shell = null;
+        Pos o = page.origin;
+        frame = x > o.x && maxX() + 1 < o.x + page.width
+            && z > o.z
+            && z + room.depth < o.z + page.depth
+            && y > o.y
+            && y + 1 < o.y + page.height
+                ? PlatformDraft.local(page, x - o.x, y - o.y, z - o.z, 1, 1)
+                    .withFinish(choice.material)
+                : null;
+        trim.generate(this);
+    }
+
     private CampusFacade(CampusPlan plan, Survey page, Choice choice, Part room) {
+        trim = null;
         this.choice = choice;
         this.plan = plan;
         this.page = page;
@@ -164,7 +202,7 @@ final class CampusFacade {
     }
 
     int maxX() {
-        return shell == null ? x : shell.left + room.width - 1;
+        return shell == null && trim == null ? x : minX() + room.width - 1;
     }
 
     private boolean threshold(int j) {
@@ -219,6 +257,7 @@ final class CampusFacade {
     Bill inspect(ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         if (frame == null) return bill.fail(Issue.MARGIN, null);
+        if (trim != null) return trim.inspect(this, read, compare);
         if (shell != null) return shell.inspect(read, compare);
         boolean[][] installed = new boolean[height][room.depth];
         for (int k = y - 1; k < y + height; k++)

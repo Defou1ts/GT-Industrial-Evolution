@@ -86,7 +86,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         this.platform = platform;
         this.floors = new CampusFloorView(sync, elevation -> level(elevation - y));
         this.deck = new CampusDeckView(page, sync, guide, canLeave);
-        this.model = new CampusModelView(this, page, platform, sync, floors);
+        this.model = new CampusModelView(this, page, platform, sync, floors, guide, canLeave);
         if (sync.returning()) {
             open = returning = true;
             y = page.origin.y + page.height - 1;

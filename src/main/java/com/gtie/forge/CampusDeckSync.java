@@ -76,7 +76,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
                 .writeInt(serial);
             if (wall != null) {
                 out.writeByte(wall.bay)
-                    .writeByte(wall.slot)
+                    .writeByte(wall.slot | ((wall.bay >>> 8) << 2))
                     .writeByte(wall.encodedPhase())
                     .writeByte(wall.material.code);
                 return;
@@ -107,6 +107,11 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             long token = in.readLong();
             int number = in.readInt();
             int bay = in.readUnsignedByte(), slot = in.readUnsignedByte(), phase = in.readUnsignedByte();
+            // Only the inset course addresses all eight floors. Slot bits 0..1 are unchanged.
+            if (phase >>> 4 == CampusFacade.Section.TRIM.code && (slot & 4) != 0) {
+                bay |= 256;
+                slot &= ~4;
+            }
             CampusFacade.Choice choice = new CampusFacade.Choice(
                 bay,
                 slot,
@@ -327,8 +332,15 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
                     : flight.inspect(flight::snapshot, false);
                 if (quote.issue != status) quote.fail(status == Issue.CLEAR ? Issue.RESCAN : status, null);
                 bill = quote;
-                if (r.project && wall != null && canProject(wall)) ArchitectOverlay
-                    .showDeck(display, this, r.serial, wall.frame, null, null, wall, wall.plan.floors.get(0).name);
+                if (r.project && wall != null && canProject(wall)) ArchitectOverlay.showDeck(
+                    display,
+                    this,
+                    r.serial,
+                    wall.frame,
+                    null,
+                    null,
+                    wall,
+                    wall.plan.floors.get(wall.room.level).name);
                 else if (r.project && flight != null && canProject(flight)) ArchitectOverlay
                     .showDeck(display, this, r.serial, flight.frame, null, flight, null, flight.bottom.name);
             }

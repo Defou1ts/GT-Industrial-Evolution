@@ -174,6 +174,110 @@ public final class CampusFacadeTest {
         return CampusFacade.select(CampusPlan.read((NBTTagCompound) data.copy(), null), page, choice);
     }
 
+    private static Choice trim(int side) {
+        return new Choice(12, 0, side, Finish.QUARTZ, Section.TRIM);
+    }
+
+    @Test
+    public void ledgeAcrossA4A5CountsCornersOnceAndKeepsTheEntryAndOutletClear() {
+        CampusFloors floors = CampusFloors.EMPTY.edit(0, "Works", 80, 5)
+            .style(3, CampusStyle.ATRIUM);
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFacade all = room(floors, trim(CampusTrim.ALL), world);
+        assertNotNull(all.frame);
+        assertEquals(16, all.points.size());
+        int north = 0;
+        for (Point p : all.points) {
+            assertEquals(Cell.QUARTZ, p.target);
+            assertEquals(81, p.pos.y);
+            assertFalse(all.trim.threshold(p.pos.x - all.x, p.pos.z - all.z));
+            assertFalse(p.pos.x == all.x + 4 && p.pos.z == all.z + 4);
+            if (all.plan.sector(p.pos.x, p.pos.z) == 27) north++;
+            else assertEquals(36, all.plan.sector(p.pos.x, p.pos.z));
+        }
+        assertEquals(10, north);
+        int[] counts = { 6, 4, 2, 4 };
+        for (int side = 0; side < 4; side++) {
+            CampusFacade wall = room(floors, trim(side), world);
+            assertEquals(counts[side], wall.points.size());
+            Bill first = wall.review(SiteReservations.EMPTY, wall::snapshot);
+            assertEquals(Issue.CLEAR, first.issue);
+            for (Point p : first.missing) assertNull(world.put(p.pos, p.target));
+        }
+        CampusFacade done = room(floors, all.choice, world);
+        Bill paid = done.review(SiteReservations.EMPTY, done::snapshot);
+        assertEquals(16, paid.done);
+        assertEquals(0, paid.solids());
+        assertEquals(0, paid.glass + paid.lamps);
+        assertNull(CampusFacade.select(all.plan, all.page, new Choice(12, 0, 0, Finish.BRICK, Section.TRIM)));
+        assertNull(CampusFacade.select(all.plan, all.page, new Choice(16, 0, 0, Finish.QUARTZ, Section.TRIM)));
+        assertNull(CampusFacade.select(all.plan, all.page, new Choice(256, 0, 0, Finish.QUARTZ, Section.TRIM)));
+    }
+
+    @Test
+    public void changedBlockedOrUnseenLedgeNeverKeepsPartialCredit() {
+        CampusFloors floors = CampusFloors.EMPTY.edit(0, "Works", 80, 5)
+            .style(3, CampusStyle.ATRIUM);
+        Map<Pos, Cell> world = new HashMap<>();
+        Choice choice = trim(CampusTrim.EAST);
+        CampusFacade f = room(floors, choice, world);
+        Pos first = f.points.get(0).pos, last = f.points.get(3).pos;
+        assertEquals(-66, first.z);
+        assertEquals(-63, last.z);
+        world.put(first, Cell.QUARTZ);
+        CampusFacade one = room(floors, choice, world);
+        Bill bill = one.review(SiteReservations.EMPTY, one::snapshot);
+        assertEquals(1, bill.done);
+        assertEquals(3, bill.solids());
+        assertEquals(Issue.RESCAN, f.review(SiteReservations.EMPTY, one::snapshot).issue);
+        for (Cell cell : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.CABLE, Cell.ACTIVE, Cell.NETWORK, Cell.BRICK }) {
+            world.put(last, cell);
+            CampusFacade bad = room(floors, choice, world);
+            Bill blocked = bad.review(SiteReservations.EMPTY, bad::snapshot);
+            assertEquals(cell == Cell.BRICK ? Issue.FLOOR : Issue.LOCK, blocked.issue);
+            assertEquals(0, blocked.done + blocked.solids());
+            assertEquals(0, one.inspect(bad::snapshot, false).done);
+        }
+        world.remove(last);
+        Pos atDoor = new Pos(0, f.x + 4, 82, f.z + 8);
+        world.put(atDoor, Cell.BLOCK);
+        CampusFacade door = room(floors, choice, world);
+        assertEquals(Issue.HEIGHT, door.review(SiteReservations.EMPTY, door::snapshot).issue);
+        world.remove(atDoor);
+        world.put(new Pos(0, last.x, 80, last.z), Cell.AIR);
+        CampusFacade gap = room(floors, choice, world);
+        assertEquals(Issue.SUPPORT, gap.review(SiteReservations.EMPTY, gap::snapshot).issue);
+        SiteReservations sites = SiteReservations.EMPTY.with(PlatformDraft.local(f.page, 0, 0, 0, 1, 1), false);
+        assertEquals(Issue.LOCK, f.review(sites, f::snapshot).issue);
+        Survey shortPage = Survey.capture(f.page.origin, new Pos(0, f.x + 8, 81, f.z + 8), p -> Cell.AIR);
+        assertNull(CampusFacade.select(f.plan, shortPage, choice).frame);
+    }
+
+    @Test
+    public void ledgeWireBindsSideAndNinthBayBitWithoutIncreasingPacketSize() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        Choice high = new Choice(268, 3, CampusTrim.WEST, Finish.BRICK, Section.TRIM);
+        Request quote = new Request(1, 1, null, null, high, false);
+        new Request(1, 2, null, null, high, true).write(buf);
+        assertEquals(16, buf.readableBytes());
+        Request guide = CampusDeckSync.decode(8, buf);
+        assertTrue(guide.matches(quote));
+        assertFalse(
+            guide.matches(new Request(1, 1, null, null, new Choice(12, 3, 3, Finish.BRICK, Section.TRIM), false)));
+        assertFalse(
+            guide.matches(new Request(1, 1, null, null, new Choice(268, 3, 2, Finish.BRICK, Section.TRIM), false)));
+        for (int bad : new int[] { 5, 8, 15 }) {
+            buf.clear();
+            quote.write(buf);
+            buf.setByte(14, Section.TRIM.code << 4 | bad);
+            assertNull(CampusDeckSync.decode(7, buf));
+        }
+        buf.clear();
+        quote.write(buf);
+        buf.setByte(13, 8);
+        assertNull(CampusDeckSync.decode(7, buf));
+    }
+
     private static Choice choose(Section section) {
         return new Choice(30, 0, 0, Finish.BRICK, section);
     }
