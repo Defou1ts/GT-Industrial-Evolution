@@ -5,7 +5,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** One short-lived navigation target. Keep no survey contents, quote, permissions or references to the world. */
 final class CampusPaneBookmark {
 
-    final int section, start, doorway, bearing;
+    final int section, start, doorway, bearing, deskSide, deskLane;
     final Pos step;
     private final int minX, maxX;
     private final int dimension, west, north, revision;
@@ -21,6 +21,12 @@ final class CampusPaneBookmark {
     }
 
     CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk) {
+        this(scope, tick, doorway, walk, -1, 0);
+    }
+
+    CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk, int side, int lane) {
+        deskSide = side;
+        deskLane = lane;
         this.doorway = doorway;
         step = walk == null ? null : walk.here().floor;
         bearing = walk == null ? 0 : walk.bearing;

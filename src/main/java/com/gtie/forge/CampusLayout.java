@@ -299,6 +299,15 @@ final class CampusLayout {
     }
 
     CampusLayout(CampusPlan plan, CampusFloors floors, Survey page, SiteReservations sites) {
+        this(plan, floors, page, sites, false);
+    }
+
+    // A desk needs only the south wing and bands that could intersect its two blocks of headroom.
+    static CampusLayout workshops(CampusPlan plan, Survey page) {
+        return new CampusLayout(plan, plan.floors, page, SiteReservations.EMPTY, true);
+    }
+
+    private CampusLayout(CampusPlan plan, CampusFloors floors, Survey page, SiteReservations sites, boolean workshops) {
         this.plan = plan;
         this.floors = floors;
         this.page = page;
@@ -319,7 +328,11 @@ final class CampusLayout {
         for (int i : order) {
             level = i;
             floor = floors.get(level);
-            band();
+            if (!workshops) band();
+            else if (floor.y >= floors.get(0).y && floor.y <= floors.get(0).y + 2) {
+                district = 7;
+                wing(48, 96);
+            }
         }
         low = new int[order.length];
         // Two clear cells above a floor. Compare the next bands only where headroom can overlap.

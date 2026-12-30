@@ -57,6 +57,8 @@ final class CampusPaneReview {
             && player != null
             && owner.get() == player
             && bookmark.active(player.ticksExisted)
+            && bookmark.deskSide == (desk == null ? -1 : bench.side)
+            && (desk == null || bookmark.deskLane == bench.lane)
             && bookmark.doorway == (eye == null ? -1 : eye.door.state())
             && (walk() == null ? bookmark.step == null
                 : walk().here().floor.equals(bookmark.step) && bookmark.bearing == walk().bearing)
@@ -71,7 +73,14 @@ final class CampusPaneReview {
             owner = null;
         } else {
             owner = new WeakReference<>(player);
-            bookmark = new CampusPaneBookmark(scope, player.ticksExisted, eye == null ? -1 : eye.door.state(), walk());
+            bookmark = new CampusPaneBookmark(
+                scope,
+                player.ticksExisted,
+                eye == null ? -1 : eye.door.state(),
+                walk(),
+                desk == null ? -1 : bench.side,
+                desk == null ? 0 : bench.lane);
+            if (desk != null) desk.bounds = true;
             if (walk() == null) bounds = true;
         }
         return true;
@@ -87,6 +96,7 @@ final class CampusPaneReview {
 
     boolean close() {
         if (open()) sync.cancel();
+        desk = null;
         bench = null;
         comparison = null;
         benchEdits = 0;
@@ -234,6 +244,7 @@ final class CampusPaneReview {
     }
 
     boolean pick(double u, double v) {
+        if (desk != null) return !sync.waiting() && desk.pick(u, v);
         if (fitting()) {
             if (!bench.map) return false;
             comparison.scene.walk = bench.path();
@@ -292,6 +303,7 @@ final class CampusPaneReview {
         if (target.step != null) {
             startWalk();
             walk().restore(target.step, target.bearing);
+            if (target.deskSide >= 0) return fit(target.deskSide, target.deskLane) && openDesk();
         }
         return true;
     }
@@ -321,6 +333,7 @@ final class CampusPaneReview {
 
     private BooleanSupplier canFit;
     private CampusBench bench;
+    private CampusDeskView desk;
     private CampusThresholdView comparison;
     private int benchEdits;
     private CampusPanels unpinned;
@@ -366,7 +379,7 @@ final class CampusPaneReview {
 
     private void benchButton(ModularPanel panel, int x, int y, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action) {
-        control(panel, x, y, 96, title, enabled, () -> false, action, this::fitting);
+        control(panel, x, y, 96, title, enabled, () -> false, action, () -> fitting() && desk == null);
     }
 
     private void benchControls(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
@@ -436,7 +449,14 @@ final class CampusPaneReview {
             comparison = null;
             return true;
         });
-        benchButton(panel, 6, 193, () -> label("cutUndo"), () -> ready.getAsBoolean() && benchEdits > 0, undo);
+        deskControls(panel);
+        benchButton(
+            panel,
+            6,
+            193,
+            () -> label(canOpenDesk() ? "deskOpen" : "cutUndo"),
+            () -> canOpenDesk() || ready.getAsBoolean() && benchEdits > 0,
+            () -> canOpenDesk() ? openDesk() : undo.getAsBoolean());
         control(
             panel,
             104,
@@ -446,7 +466,7 @@ final class CampusPaneReview {
             () -> ready.getAsBoolean() && bench.preview && bench.proposal != null,
             () -> true,
             apply,
-            this::fitting);
+            () -> fitting() && desk == null);
         benchButton(
             panel,
             206,
@@ -455,6 +475,123 @@ final class CampusPaneReview {
             () -> !bench.map,
             () -> bench.path()
                 .turn(4));
+    }
+
+    private boolean canOpenDesk() {
+        return benchEdits == 0 && unpinned == null && canCheck() && CampusDesk.available(sheet.room, bench.side);
+    }
+
+    private boolean openDesk() {
+        if (!canOpenDesk()) return false;
+        CampusFacade.Choice choice = new CampusFacade.Choice(
+            sheet.room.bay.id,
+            sheet.room.slot,
+            bench.side,
+            sheet.material,
+            CampusFacade.Section.DESK);
+        CampusFacade selected = CampusFacade.select(sheet.layout.plan, page, choice);
+        if (selected == null) return false;
+        desk = new CampusDeskView(selected);
+        bench.preview = false;
+        return true;
+    }
+
+    private boolean leaveDesk() {
+        if (sync.result(desk.wall) != null) sync.cancel();
+        desk = null;
+        // A new construction quote replaces the entrance check, including any verified waypoints.
+        result();
+        if (walk().bill != full) {
+            Pos position = walk().here().floor;
+            int bearing = walk().bearing;
+            startWalk();
+            walk().restore(position, bearing);
+            fit(bench.side, bench.lane);
+            bench.preview = false;
+        }
+        return true;
+    }
+
+    private void deskControls(ModularPanel panel) {
+        BooleanSupplier visible = () -> desk != null;
+        control(
+            panel,
+            206,
+            153,
+            96,
+            () -> label(desk.lane < 0 ? "walkMap" : desk.lane == 0 ? "walkLane" : "benchTable")
+                + (desk.lane < 0 ? " 1" : desk.lane == 0 ? " 2" : ""),
+            () -> {
+                Bill bill = sync.result(desk.wall);
+                return bill != null && bill.issue == Issue.CLEAR;
+            },
+            () -> false,
+            () -> desk.cycle(),
+            visible);
+        control(
+            panel,
+            6,
+            174,
+            96,
+            () -> deck("quote"),
+            () -> saved() && desk.wall.frame != null,
+            () -> desk != null && sync.result(desk.wall) == null,
+            () -> {
+                desk.bounds = false;
+                desk.cursor = desk.wall.desk.first = 0;
+                desk.lane = -1;
+                return sync.request(desk.wall, false);
+            },
+            visible);
+        control(
+            panel,
+            104,
+            174,
+            96,
+            () -> label(desk.bounds ? "benchTable" : "doorBounds"),
+            () -> true,
+            () -> false,
+            () -> {
+                desk.lane = -1;
+                desk.bounds = !desk.bounds;
+                return true;
+            },
+            visible);
+        control(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(marked() ? "paneForget" : "paneRemember"),
+            () -> saved() && canLeave.getAsBoolean(),
+            () -> desk != null && desk.wall.frame == null && !marked(),
+            this::remember,
+            visible);
+        control(
+            panel,
+            6,
+            193,
+            96,
+            () -> label("nextGap"),
+            () -> sync.canProject(desk.wall),
+            () -> false,
+            () -> desk.next(sync.result(desk.wall)),
+            visible);
+        control(
+            panel,
+            104,
+            193,
+            96,
+            () -> deck("guide"),
+            () -> saved() && canLeave.getAsBoolean() && sync.canProject(desk.wall),
+            () -> desk != null && sync.canProject(desk.wall),
+            () -> {
+                Bill bill = sync.result(desk.wall);
+                desk.wall.desk.first = bill.missing.contains(desk.wall.points.get(desk.cursor)) ? desk.cursor : 0;
+                return sync.request(desk.wall, true);
+            },
+            visible);
+        control(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::leaveDesk, visible);
     }
 
     private boolean front() {
@@ -806,6 +943,11 @@ final class CampusPaneReview {
     }
 
     void draw() {
+        if (desk != null) {
+            if (!saved()) close();
+            else desk.draw(sync.result(desk.wall), sync.waiting(), marked());
+            return;
+        }
         if (atDoor()) {
             result();
             if (walk() != null && walk().bill != full) {
