@@ -198,6 +198,7 @@ final class DistrictTapScene {
         if (linked == null) {
             ledge(room);
             if (room.roomData().bed != 0) greenhouse(new CampusBed(room), street, face, opening);
+            if (room.roomData().terrace != 0) new TerraceScene(this, room, street).draw();
             if (rack != 0) toolRack(room, rack - 1);
             for (int side = 0; side < 2; side++) if ((benches & (1 << side)) != 0) workstation(room, side);
         }

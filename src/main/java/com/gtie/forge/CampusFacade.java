@@ -30,7 +30,8 @@ final class CampusFacade {
         DESK(6, "desk"),
         DESKS(7, "desks"),
         RACK(8, "rack"),
-        BED(9, "bed");
+        BED(9, "bed"),
+        TERRACE(10, "terrace");
 
         final int code;
         final String key;
@@ -73,8 +74,12 @@ final class CampusFacade {
             return section.code << 4 | phase;
         }
 
+        boolean garden() {
+            return section == Section.BED || section == Section.TERRACE;
+        }
+
         boolean valid() {
-            if (section == Section.BED) return CampusBed.terrace(bay) && slot >= 0
+            if (garden()) return CampusBed.terrace(bay) && slot >= 0
                 && slot < CampusRooms.CAPACITY
                 && (phase == 0 || phase == 1)
                 && material != null;
@@ -135,9 +140,9 @@ final class CampusFacade {
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
-        if (choice.section == Section.BED) {
+        if (choice.garden()) {
             if (!bay.valid(plan.floors) || !CampusBed.fits(room)
-                || room.roomData().bed != choice.phase + 1
+                || (choice.section == Section.BED ? room.roomData().bed : room.roomData().terrace) != choice.phase + 1
                 || !CampusBed.central(bay.entrance(choice.slot))
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);
@@ -192,7 +197,7 @@ final class CampusFacade {
         this.plan = plan;
         this.page = page;
         this.room = room;
-        if (choice.section == Section.BED) {
+        if (choice.garden()) {
             bed = new CampusBed(room);
             desk = null;
             shell = null;
@@ -210,7 +215,8 @@ final class CampusFacade {
                     ? PlatformDraft.local(page, x + bed.left - o.x, y - o.y, z + bed.row - o.z, bed.span, 1)
                         .withFinish(choice.material)
                     : null;
-            bed.generate(this);
+            if (choice.section == Section.TERRACE) bed.terrace.generate(this);
+            else bed.generate(this);
             return;
         }
         bed = null;

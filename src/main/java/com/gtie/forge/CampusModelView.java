@@ -311,8 +311,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (wall == null || floors.changed() || !show(wall.plan.sector(wall.x, wall.z), wall.y)) return false;
         if (wall.bed != null) {
             Part selected = room(camera, wall.choice.bay, wall.choice.slot);
-            if (selected != null && editAddress(selected) && toggleFocus() && bed.resume(camera.layout, selected))
-                return true;
+            if (selected != null && editAddress(selected)
+                && toggleFocus()
+                && bed.resume(camera.layout, selected, wall.choice.section)) return true;
             close();
             return false;
         }

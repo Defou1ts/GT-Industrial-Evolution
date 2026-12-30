@@ -104,7 +104,7 @@ public final class AssetTest {
                         .isEmpty());
                 int arguments = 0;
                 if (key.equals("gtie.plan.hud")) arguments = 5;
-                if (key.equals("gtie.plan.phase")) arguments = 3;
+                if (key.equals("gtie.plan.phase") || key.equals("gtie.model.terraceInset")) arguments = 3;
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
                     || key.equals("gtie.stock.scope")
                     || key.equals("gtie.bath.title")

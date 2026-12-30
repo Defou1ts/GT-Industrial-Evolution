@@ -232,7 +232,10 @@ final class CampusLayout {
     private static boolean available(CampusFloors floors, CampusRooms.Bay bay, CampusPlan plan, Survey page,
         SiteReservations sites, int[] rows) {
         for (int slot = 0; slot < bay.size(); slot++) {
-            if (excluded(bay.part(floors, slot, false), plan, page, sites, rows)) return false;
+            Part room = bay.part(floors, slot, false);
+            if (excluded(room, plan, page, sites, rows)
+                || room.roomData().terrace != 0 && excluded(CampusTerrace.footprint(room), plan, page, sites, rows))
+                return false;
             Part lane = bay.part(floors, slot, true);
             if (lane != null && excluded(lane, plan, page, sites, rows)) return false;
         }
@@ -244,7 +247,9 @@ final class CampusLayout {
     }
 
     boolean clearSlot(CampusRooms.Bay bay, int slot) {
-        if (protectedArea(bay.part(floors, slot, false))) return false;
+        Part room = bay.part(floors, slot, false);
+        if (protectedArea(room) || room.roomData().terrace != 0 && protectedArea(CampusTerrace.footprint(room)))
+            return false;
         Part lane = bay.part(floors, slot, true);
         return lane == null || !protectedArea(lane);
     }
@@ -378,7 +383,9 @@ final class CampusLayout {
         int[] rows = new int[page.depth];
         protect(plan, page, sites, rows);
         Part lane = room.bay.part(plan.floors, room.slot, true);
-        return excluded(room, plan, page, sites, rows) || lane != null && excluded(lane, plan, page, sites, rows);
+        return excluded(room, plan, page, sites, rows)
+            || room.roomData().terrace != 0 && excluded(CampusTerrace.footprint(room), plan, page, sites, rows)
+            || lane != null && excluded(lane, plan, page, sites, rows);
     }
 
     private static boolean excluded(Part part, CampusPlan plan, Survey page, SiteReservations sites,

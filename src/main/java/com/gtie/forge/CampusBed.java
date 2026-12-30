@@ -15,6 +15,7 @@ import com.gtie.forge.Survey.Cell;
 final class CampusBed {
 
     final Part room;
+    final CampusTerrace terrace;
     final int row, left, span, west, east;
     final Finish material;
     // A cursor only affects local ordering after the server approves the complete bed.
@@ -36,6 +37,27 @@ final class CampusBed {
             }
         }
         return null;
+    }
+
+    private static int sector(CampusFacade wall, Point p) {
+        return wall.plan.sector(p.pos.x, p.pos.z);
+    }
+
+    // Choose the next unfinished chunk in map order, skipping completed chunks and individual installed blocks.
+    Point nextSector(CampusFacade wall, Bill bill, boolean advance) {
+        Point start = selected(wall, bill, false);
+        if (start == null || wall.choice.section != CampusFacade.Section.TERRACE) return null;
+        int current = sector(wall, start), best = CampusPlan.COUNT;
+        Point next = null;
+        for (Point p : bill.missing) {
+            int distance = Math.floorMod(sector(wall, p) - current, CampusPlan.COUNT);
+            if (distance != 0 && distance < best) {
+                next = p;
+                best = distance;
+            }
+        }
+        if (advance && next != null) first = wall.points.indexOf(next);
+        return next;
     }
 
     static boolean terrace(int bay) {
@@ -61,6 +83,7 @@ final class CampusBed {
 
     CampusBed(Part room) {
         this.room = room;
+        terrace = room.roomData().terrace == 0 ? null : new CampusTerrace(room);
         span = Math.min(6, room.width - 4);
         left = (room.width - span) / 2;
         row = room.roomData().bed == 1 ? 2 : room.depth - 3;
@@ -100,41 +123,54 @@ final class CampusBed {
     boolean clear(CampusPlan plan, Survey page) {
         int x = plan.west + room.x - page.origin.x, z = plan.north + room.z - page.origin.z;
         for (int j = 0; j < room.depth; j++) for (int i = west; i <= east; i++) {
-            if (!caseAt(i, j) && !aisle(i, j)) continue;
+            boolean landing = terrace != null && terrace.contains(i, j);
+            if (!landing && !caseAt(i, j) && !aisle(i, j)) continue;
             if (x + i < 0 || x + i >= page.width || z + j < 0 || z + j >= page.depth) continue;
-            for (int k = 0; k <= 2; k++) {
+            for (int k = 0; k <= (landing ? 3 : 2); k++) {
                 int y = room.y + k - page.origin.y;
                 if (y < 0 || y >= page.height) continue;
                 Cell cell = page.at(x + i, y, z + j);
-                if (k == 0 ? !CampusDeck.support(cell)
-                    : cell != Cell.AIR && (!caseAt(i, j) || cell != target(i - left, k))) return false;
+                if (k == 0) {
+                    if (!CampusDeck.support(cell)) return false;
+                } else if (cell != Cell.AIR) {
+                    Cell wanted = landing ? terrace.target(i, j, k) : caseAt(i, j) ? target(i - left, k) : Cell.AIR;
+                    if (cell != wanted) return false;
+                }
             }
         }
         return true;
     }
 
-    // At most 22 * 2 * 3 approach samples, 6 * 6 * 3 aisle samples and an 8 * 3 * 4 case with margin.
+    // Up to 336 samples for the bed and approach. A landing adds at most 4 * 6 * 4 + 4 * 2 = 104.
+    // The two material lists never overlap. Both phases check the route and the planter.
     Bill inspect(CampusFacade wall, ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
-        boolean[] placed = new boolean[2 * span];
+        boolean buildingTerrace = wall.choice.section == CampusFacade.Section.TERRACE;
+        boolean[] placed = new boolean[wall.points.size()];
         for (int j = 0; j < room.depth; j++) for (int i = west; i <= east; i++) {
             boolean path = aisle(i, j), bed = caseAt(i, j);
             boolean rim = Math.abs(j - row) <= 1 && i >= left - 1 && i <= left + span;
-            if (!path && !rim) continue;
-            for (int k = 0; k <= (rim ? 3 : 2); k++) {
+            boolean landing = buildingTerrace && terrace.contains(i, j);
+            if (!path && !rim && !landing) continue;
+            for (int k = 0; k <= (rim || landing ? 3 : 2); k++) {
                 Pos pos = new Pos(wall.plan.dimension, wall.x + i, room.y + k, wall.z + j);
                 int code = read.applyAsInt(pos);
                 if (compare && code != wall.snapshot(pos)) return bill.fail(Issue.RESCAN, null);
                 Cell cell = Survey.type(code);
                 if (CampusLayout.protectedCell(cell)) return bill.fail(Issue.LOCK, pos);
                 if (k == 0) {
-                    if ((path || bed) && !CampusDeck.support(cell)) return bill.fail(Issue.SUPPORT, pos);
+                    if ((path || bed || landing) && !CampusDeck.support(cell)) return bill.fail(Issue.SUPPORT, pos);
+                } else if (landing) {
+                    Integer index = terrace.index(pos);
+                    if (index != null && cell == wall.points.get(index).target) placed[index] = true;
+                    else if (cell != Cell.AIR) return bill.fail(index == null ? Issue.HEIGHT : Issue.FLOOR, pos);
                 } else if (k <= 2) {
                     if (path && cell != Cell.AIR) return bill.fail(Issue.HEIGHT, pos);
                     if (bed) {
                         int index = (k - 1) * span + i - left;
-                        if (cell == wall.points.get(index).target) placed[index] = true;
-                        else if (cell != Cell.AIR) return bill.fail(Issue.FLOOR, pos);
+                        if (cell == target(i - left, k)) {
+                            if (!buildingTerrace) placed[index] = true;
+                        } else if (cell != Cell.AIR) return bill.fail(Issue.FLOOR, pos);
                     }
                 }
             }
@@ -148,6 +184,12 @@ final class CampusBed {
                 if (point.target == Cell.GLASS) bill.glass++;
                 if (point.target == Cell.GLOW) bill.lamps++;
             }
+        }
+        if (buildingTerrace && !bill.missing.isEmpty()) {
+            // Local scheduling only. Validate and credit both sides even while building a single sector.
+            int start = sector(wall, wall.points.get(first));
+            bill.missing
+                .sort(java.util.Comparator.comparingInt(p -> Math.floorMod(sector(wall, p) - start, CampusPlan.COUNT)));
         }
         return bill;
     }

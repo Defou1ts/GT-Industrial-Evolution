@@ -79,7 +79,7 @@ final class CampusPaneBookmark {
         return dimension == o.dimension && o.x <= minX
             && o.x + page.width > maxX
             && o.y < y
-            && o.y + page.height >= y + height + (choice.section == CampusFacade.Section.BED ? 1 : 0)
+            && o.y + page.height >= y + height + (choice.garden() ? 1 : 0)
             && o.z < z
             && o.z + page.depth > z + depth;
     }

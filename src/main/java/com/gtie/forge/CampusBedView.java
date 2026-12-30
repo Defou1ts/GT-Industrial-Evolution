@@ -35,7 +35,8 @@ final class CampusBedView {
     private GalleryRenderer renderer;
     private boolean street, sheet, before;
     private String reason;
-    private int side;
+    private int side, cascade;
+    private boolean terraceMode, lookout;
 
     CampusBedView(CampusDeckSync guide, BooleanSupplier saved, BooleanSupplier canLeave) {
         this.guide = guide;
@@ -51,12 +52,14 @@ final class CampusBedView {
         this.layout = layout;
         room = selected;
         neighbour = new CampusPair(layout, room).other();
-        street = sheet = false;
+        street = sheet = terraceMode = lookout = false;
+        cascade = room.roomData().terrace;
         return choose(Math.max(1, room.roomData().bed));
     }
 
-    boolean resume(CampusLayout layout, Part selected) {
+    boolean resume(CampusLayout layout, Part selected, Section section) {
         show(layout, selected);
+        if (section == Section.TERRACE) switchPhase();
         sheet = true;
         return ready();
     }
@@ -79,40 +82,61 @@ final class CampusBedView {
             && CampusBed.terrace(room.bay.id)) && CampusBed.headroom(layout.floors);
     }
 
+    private boolean switchPhase() {
+        terraceMode = !terraceMode;
+        if (terraceMode && cascade == 0) cascade = 1;
+        if (!terraceMode) cascade = room.roomData().terrace;
+        street = lookout = false;
+        return choose(Math.max(1, side));
+    }
+
     private boolean choose(int value) {
         guide.cancel();
         renderer = null;
         side = value;
+        sheet = false;
+        if (side == 0) cascade = 0;
         before = false;
         reason = null;
         preview = room;
         proposal = null;
         wall = null;
         if (!canFit()) reason = "bedSize";
-        else if (side == room.roomData().bed && CampusBed.central(CampusAvenue.entrance(room))) {
-            Choice choice = new Choice(
-                room.bay.id,
-                room.slot,
-                side - 1,
-                CampusFacade.finish(room.bay, room.slot),
-                Section.BED);
-            if (saved.getAsBoolean()) wall = CampusFacade.select(layout.plan, layout.page, choice);
-        } else if (room.roomData()
-            .pinned()) reason = "bedUnlock";
+        else if (side == room.roomData().bed && cascade == room.roomData().terrace
+            && CampusBed.central(CampusAvenue.entrance(room))) {
+                Choice choice = new Choice(
+                    room.bay.id,
+                    room.slot,
+                    (terraceMode ? cascade : side) - 1,
+                    CampusFacade.finish(room.bay, room.slot),
+                    terraceMode ? Section.TERRACE : Section.BED);
+                if (saved.getAsBoolean()) wall = CampusFacade.select(layout.plan, layout.page, choice);
+            } else if (room.roomData()
+                .pinned()) reason = "bedUnlock";
         else {
-            Change candidate = room.bay.bed(room.slot, side, room.height < 4);
+            Change candidate = terraceMode ? room.bay.terrace(room.slot, side, cascade, room.height < 4)
+                : room.bay.bed(room.slot, side, room.height < 4);
             if (candidate.error != null) reason = candidate.error;
             else {
                 preview = candidate.bay.part(layout.floors, room.slot, false);
                 CampusFloors next = layout.floors.patch(room.bay.id, candidate.bay);
                 CampusRooms.Bay old = layout.plan.floors.rooms.find(room.bay.id);
-                if (old != null && !old.preservesBenches(candidate.bay)) reason = "benchRelease";
+                if (old != null && !old.preservesBenches(candidate.bay)) reason = "bedUnlock";
                 else if (!layout.canEdit(next)) reason = "bedClash";
                 else proposal = candidate;
+                if (reason != null) preview = room;
             }
         }
         bed = new CampusBed(preview);
         return true;
+    }
+
+    private Point nextSector(boolean advance) {
+        return sheet && terraceMode && ready() ? wall.bed.nextSector(wall, guide.result(wall), advance) : null;
+    }
+
+    private String sectorName(Point point) {
+        return CampusPlan.label(layout.plan.sector(point.pos.x, point.pos.z));
     }
 
     private boolean ready() {
@@ -145,43 +169,61 @@ final class CampusBedView {
         button(
             panel,
             206,
-            39,
+            20,
             96,
-            () -> label(side == 1 ? "benchSouth" : "benchNorth"),
-            () -> !room.roomData()
-                .pinned() && canFit(),
+            () -> label(terraceMode ? "bedPhase" : "terracePhase") + " >",
+            () -> true,
             () -> false,
-            () -> choose(side == 1 ? 2 : 1));
+            this::switchPhase);
         button(
             panel,
             206,
-            58,
+            39,
             96,
-            () -> label(before ? "trimAfter" : "trimBefore"),
-            () -> !sheet && preview != room,
+            () -> label(
+                terraceMode ? (cascade == 1 ? "fallSouth" : "fallNorth") : side == 1 ? "benchSouth" : "benchNorth"),
+            () -> !room.roomData()
+                .pinned() && canFit(),
             () -> false,
             () -> {
-                before = !before;
-                renderer = null;
-                return true;
+                if (!terraceMode) return choose(side == 1 ? 2 : 1);
+                cascade = cascade == 1 ? 2 : 1;
+                lookout = false;
+                return choose(side);
             });
+        button(panel, 206, 58, 96, () -> {
+            Point other = nextSector(false);
+            return other != null ? label("terraceFirst") + " " + sectorName(other) + " >"
+                : label(before ? "trimAfter" : "trimBefore");
+        }, () -> !sheet && preview != room || nextSector(false) != null, () -> false, () -> {
+            if (sheet) return nextSector(true) != null;
+            before = !before;
+            renderer = null;
+            return true;
+        });
         button(
             panel,
             206,
             77,
             96,
-            () -> label("bedRemove"),
+            () -> label(terraceMode ? "terraceRemove" : "bedRemove"),
             () -> !room.roomData()
-                .pinned() && room.roomData().bed != 0 && side != 0,
+                .pinned()
+                && (terraceMode ? room.roomData().terrace != 0 && cascade != 0 : room.roomData().bed != 0 && side != 0),
             () -> false,
-            () -> choose(0));
+            () -> {
+                if (!terraceMode) return choose(0);
+                cascade = 0;
+                return choose(side);
+            });
         button(
             panel,
             206,
             96,
             96,
-            () -> side != 0 && preview.height > room.height ? I18n.format("gtie.model.bedLift", preview.height)
-                : label(side == 0 ? "apply" : "bedFit"),
+            () -> terraceMode ? label(cascade == 0 ? "apply" : "terraceFit")
+                : side != 0 && preview.height > room.height ? I18n.format("gtie.model.bedLift", preview.height)
+                    : label(side == 0 ? "apply" : "bedFit"),
             () -> !before && proposal != null,
             () -> !before && proposal != null,
             () -> {
@@ -241,7 +283,18 @@ final class CampusBedView {
                 return CampusPaneReview.markBed(wall);
             });
         button(panel, 6, 193, 65, () -> label("trimBack"), () -> true, () -> false, this::close);
-        button(panel, 73, 193, 63, () -> label("eyeLevel"), () -> sheet || street, () -> false, () -> view(false));
+        button(
+            panel,
+            73,
+            193,
+            63,
+            () -> label(terraceMode && !street && !sheet ? (lookout ? "cascade" : "lookout") : "eyeLevel"),
+            () -> sheet || street || terraceMode,
+            () -> false,
+            () -> {
+                lookout = terraceMode && !sheet && !street && !lookout;
+                return view(false);
+            });
         button(
             panel,
             138,
@@ -256,6 +309,7 @@ final class CampusBedView {
     private boolean view(boolean outside) {
         sheet = false;
         street = outside;
+        if (outside) lookout = false;
         renderer = null;
         return true;
     }
@@ -269,14 +323,25 @@ final class CampusBedView {
         } else {
             if (renderer == null)
                 renderer = new GalleryRenderer(new DistrictTapScene(shown, shown.bay.interior(shown.slot)));
-            int facing = side == 2 ? CampusWalk.SOUTH : CampusWalk.NORTH;
-            double distance = Math.min(3.4, room.depth - 5.5);
-            renderer.render(room.width * .5, side == 2 ? room.depth - 2.5 - distance : 2.5 + distance, facing);
+            if (terraceMode) {
+                boolean north = (cascade != 2) != lookout;
+                double x = (shown.bay.q & 1) == 0 ? shown.width + 2 : -2;
+                renderer.render(x, room.depth / 2 + (north ? .78 : -.78), north ? CampusWalk.NORTH : CampusWalk.SOUTH);
+            } else {
+                int facing = side == 2 ? CampusWalk.SOUTH : CampusWalk.NORTH;
+                double distance = Math.min(3.4, room.depth - 5.5);
+                renderer.render(room.width * .5, side == 2 ? room.depth - 2.5 - distance : 2.5 + distance, facing);
+            }
         }
         String id = "#" + shown.number + (street ? " + #" + neighbour.number : "");
         String state = preview == room ? "" : "   " + label(before ? "trimBefore" : "trimAfter");
-        line(id + state, 3, Scada.ACTION);
-        if (shown.roomData().bed != 0) line(label("bedDecor"), 121, Scada.TEXT);
+        int direction = terraceMode ? shown.roomData().terrace : shown.roomData().bed;
+        String title = direction == 0 ? ""
+            : label(
+                terraceMode ? (direction == 1 ? "fallNorth" : "fallSouth")
+                    : (direction == 1 ? "benchNorth" : "benchSouth"));
+        line(id + state + "   " + title, 3, Scada.ACTION);
+        if (shown.roomData().bed != 0) line(label(terraceMode ? "terraceDry" : "bedDecor"), 121, Scada.TEXT);
     }
 
     private static void line(String text, int y, int color) {
@@ -290,12 +355,19 @@ final class CampusBedView {
         line("X  " + (x + bed.west) + " … " + (x + bed.east), 18, Scada.TEXT);
         line("Y  " + room.y + " … " + (room.y + 3), 31, Scada.TEXT);
         line("Z  " + (z - 1) + " … " + (z + room.depth), 44, Scada.TEXT);
-        if (preview.roomData().bed == 0) return;
+        if (preview.roomData().bed == 0 || terraceMode && bed.terrace == null) return;
         boolean checked = bill != null && bill.issue == Issue.CLEAR;
-        line(label("bedCost") + "   " + (checked ? bill.done : "?") + "/" + bed.span * 2, 61, Scada.ACTION);
+        line(
+            label(terraceMode ? "terraceCost" : "bedCost") + "   "
+                + (checked ? bill.done : "?")
+                + "/"
+                + (terraceMode ? CampusTerrace.COUNT : bed.span * 2),
+            61,
+            Scada.ACTION);
         int y = 75;
         for (Cell cell : new Cell[] { bed.material.cell, Cell.HEDGE, Cell.GLASS, Cell.GLOW }) {
             int total = cell == Cell.HEDGE || cell == Cell.GLASS ? bed.span - 2 : 2;
+            if (terraceMode) total = bed.terrace.count(cell);
             int need = 0;
             if (checked) for (Point point : bill.missing) if (point.target == cell) need++;
             Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(cell)), 4, y, WorkshopBay.color(cell));
@@ -314,14 +386,16 @@ final class CampusBedView {
         Bill bill = ready() ? guide.result(wall) : null;
         Part shown = before ? room : preview;
         int selected = shown.roomData().bed;
-        String title = selected == 0 ? label("greenhouse") : label(selected == 1 ? "benchNorth" : "benchSouth");
-        Scada.text(Scada.fit(title, 90), 202, 5, Scada.ACTION);
         if (sheet) bounds(bill);
         else scene(shown);
         String hint;
         if (guide.waiting()) hint = I18n.format("gtie.campus.checking");
         else if (reason != null) hint = label(reason);
-        else if (proposal != null) hint = label(before ? "trimBefore" : side == 0 ? "bedKeep" : "bedPin");
+        else if (proposal != null && !before && preview.width != room.width)
+            hint = I18n.format("gtie.model.terraceInset", room.width, preview.width, preview.height);
+        else if (proposal != null) hint = label(
+            before ? "trimBefore"
+                : terraceMode ? (cascade == 0 ? "terraceKeep" : "terracePin") : side == 0 ? "bedKeep" : "bedPin");
         else if (!saved.getAsBoolean()) hint = label("savePath");
         else if (sheet && bill == null && CampusPaneReview.bedMarked(wall)) hint = label("paneRescan");
         else if (!ready()) hint = deck("margin");
@@ -331,11 +405,22 @@ final class CampusBedView {
         line(hint, 141, reason != null || bill != null && bill.issue != Issue.CLEAR ? Scada.WARN : Scada.TEXT);
         Point next = bill == null ? null : wall.bed.selected(wall, bill, false);
         if (sheet && next != null) {
-            String target = CampusPlan.label(layout.plan.sector(next.pos.x, next.pos.z)) + "   "
+            String sector = sectorName(next);
+            int pending = 0;
+            if (terraceMode) for (Point point : bill.missing) if (sectorName(point).equals(sector)) pending++;
+            String target = sector + (terraceMode ? "  +" + pending : "")
+                + "   "
                 + I18n.format("gtie.plan." + WorkshopBay.key(next.target));
             line(target, 128, Scada.ACTION);
             Scada.text(next.pos.x + " / " + next.pos.y + " / " + next.pos.z, 3, 159, Scada.TEXT);
-        } else if (selected != 0) {
+        } else if (terraceMode && shown.roomData().terrace != 0) {
+            Part footprint = CampusTerrace.footprint(shown);
+            int x = layout.plan.west + footprint.x, z = layout.plan.north + footprint.z;
+            int a = layout.plan.sector(x, z), b = layout.plan.sector(x + 3, z + 7);
+            String sectors = CampusPlan.label(a) + (a == b ? "" : "–" + CampusPlan.label(b));
+            Scada
+                .text(Scada.fit(sectors + "   X " + x + "   Y " + (room.y + 1) + "   Z " + z, 191), 3, 159, Scada.TEXT);
+        } else if (selected != 0 && !terraceMode) {
             int x = layout.plan.west + room.x + bed.left, z = layout.plan.north + room.z + bed.row;
             int a = layout.plan.sector(x, z), b = layout.plan.sector(x + bed.span - 1, z);
             String sectors = CampusPlan.label(a) + (a == b ? "" : "–" + CampusPlan.label(b));

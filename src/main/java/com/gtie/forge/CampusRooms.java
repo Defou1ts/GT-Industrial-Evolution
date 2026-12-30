@@ -74,6 +74,8 @@ final class CampusRooms {
         final int rack;
         // Propagation bed on the east terraces. Zero leaves the existing room untouched.
         final int bed;
+        // Recessed cascade beside the entrance. 0 absent, 1 north, 2 south.
+        final int terrace;
         final boolean tall;
 
         Room(int x, int z, int w, int d, int pose, int access) {
@@ -85,16 +87,17 @@ final class CampusRooms {
         }
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim) {
-            this(x, z, w, d, pose, access, finish, panes, trim, false, 0, 0, 0);
+            this(x, z, w, d, pose, access, finish, panes, trim, false, 0, 0, 0, 0);
         }
 
         Room fullHeight(boolean value) {
             return tall == value ? this
-                : new Room(x, z, w, d, pose, access, finish, panes, trim, value, benches, rack, bed);
+                : new Room(x, z, w, d, pose, access, finish, panes, trim, value, benches, rack, bed, terrace);
         }
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall,
-            int benches, int rack, int bed) {
+            int benches, int rack, int bed, int terrace) {
+            this.terrace = terrace;
             this.bed = bed;
             this.rack = rack;
             this.benches = benches;
@@ -127,23 +130,45 @@ final class CampusRooms {
         }
 
         Room windows(int mask) {
-            return new Room(x, z, w, d, pose, access, finish, mask, trim, tall, benches, rack, bed);
+            return new Room(x, z, w, d, pose, access, finish, mask, trim, tall, benches, rack, bed, terrace);
         }
 
         Room withTrim(int value) {
-            return new Room(x, z, w, d, pose, access, finish, panes, value, tall, benches, rack, bed);
+            return new Room(x, z, w, d, pose, access, finish, panes, value, tall, benches, rack, bed, terrace);
         }
 
         Room withBenches(int mask) {
-            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, mask, rack, bed);
+            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, mask, rack, bed, terrace);
         }
 
         Room withRack(int value) {
-            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, value, bed);
+            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, value, bed, terrace);
         }
 
         Room withBed(int side) {
-            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, side);
+            return new Room(
+                x,
+                z,
+                w,
+                d,
+                pose,
+                access,
+                finish,
+                panes,
+                trim,
+                tall,
+                benches,
+                rack,
+                side,
+                side == 0 ? 0 : terrace);
+        }
+
+        Room withTerrace(int side) {
+            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, bed, side);
+        }
+
+        Room landing(int q) {
+            return new Room((q & 1) == 0 ? x + w : x - 4, z + d / 2 - 4, 4, 8, 0, 0);
         }
 
         boolean planted() {
@@ -155,7 +180,7 @@ final class CampusRooms {
         }
 
         Room decorate(int value) {
-            return new Room(x, z, w, d, pose, access, value, panes, trim, tall, benches, rack, bed);
+            return new Room(x, z, w, d, pose, access, value, panes, trim, tall, benches, rack, bed, terrace);
         }
 
         boolean pinned() {
@@ -173,6 +198,7 @@ final class CampusRooms {
                 && benches == other.benches
                 && rack == other.rack
                 && bed == other.bed
+                && terrace == other.terrace
                 && trim == other.trim
                 && tall == other.tall;
         }
@@ -196,6 +222,7 @@ final class CampusRooms {
                 && trim >= 0
                 && trim < 8
                 && (rack == 0 || rack >= 1 && rack <= 2 && alongX() && CampusRack.fits(w, d))
+                && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 2)
                 && (bed == 0 || bed >= 1 && bed <= 2 && w >= 8 && d >= 8 && panes == 0 && benches == 0 && rack == 0)
                 && benches >= 0
                 && benches < 4
@@ -227,7 +254,7 @@ final class CampusRooms {
         }
 
         Room withAccess(int edge) {
-            return new Room(x, z, w, d, pose, edge, finish, panes, trim, tall, benches, rack, bed);
+            return new Room(x, z, w, d, pose, edge, finish, panes, trim, tall, benches, rack, bed, terrace);
         }
 
         Room transform(Action action) {
@@ -400,6 +427,7 @@ final class CampusRooms {
             Room old = previous == null ? null : previous.numbered(number(slot));
             return old != null && old.sameShape(rooms[slot])
                 && old.bed == rooms[slot].bed
+                && old.terrace == rooms[slot].terrace
                 && old.wall() == rooms[slot].wall()
                 && old.access == rooms[slot].access;
         }
@@ -415,12 +443,15 @@ final class CampusRooms {
                 Room old = rooms[i];
                 if (!old.pinned()) continue;
                 Room retained = updated == null ? null : updated.numbered(number(i));
-                if (old.bed != (retained == null ? 0 : retained.bed) || old.bed != 0 && !old.sameShape(retained))
-                    return false;
+                if (old.bed != (retained == null ? 0 : retained.bed)
+                    || old.bed != 0 && (!old.sameShape(retained) || old.terrace != retained.terrace)) return false;
                 if (old.benches != (retained == null ? 0 : retained.benches)
                     || old.rack != (retained == null ? 0 : retained.rack)) return false;
                 if (updated != null) for (Room next : updated.rooms) if (next.x == old.x && next.z == old.z
-                    && (next.benches != old.benches || next.rack != old.rack || next.bed != old.bed)) return false;
+                    && (next.benches != old.benches || next.rack != old.rack
+                        || next.bed != old.bed
+                        || next.terrace != old.terrace))
+                    return false;
             }
             return true;
         }
@@ -444,6 +475,7 @@ final class CampusRooms {
                             || next.benches != old.benches
                             || next.rack != old.rack
                             || next.bed != old.bed
+                            || next.terrace != old.terrace
                             || next.trim != old.trim
                             || next.tall != old.tall
                             || old.interior() == 0 && standard() != updated.standard()))
@@ -495,6 +527,7 @@ final class CampusRooms {
                     .withBenches(old.benches)
                     .withRack(old.rack)
                     .withBed(old.bed)
+                    .withTerrace(old.terrace)
                     .fullHeight(old.tall));
         }
 
@@ -518,6 +551,7 @@ final class CampusRooms {
                 if (!r.fits() || r.tall && setback() == 0 || r.panes != 0 && !frontage() || conflict(r, r) != null)
                     return false;
                 Room door = entrance(slot);
+                if (r.terrace != 0 && (!landingFits(slot, r) || !CampusTerrace.headroom(levels))) return false;
                 if (r.bed != 0 && (!CampusBed.terrace(id) || part(levels, slot, false).height < 4
                     || !CampusBed.headroom(levels)
                     || door.pinned() && !CampusBed.central(door))) return false;
@@ -554,6 +588,43 @@ final class CampusRooms {
                 value &= CampusTrim.LIT;
             }
             return decorate(slot, old.withTrim(value));
+        }
+
+        private boolean landingFits(int slot, Room r) {
+            Room landing = r.landing(q);
+            return landing.fits() && conflict(landing, room(slot)) == null;
+        }
+
+        Change terrace(int slot, int bedSide, int side, boolean raise) {
+            if (side < 0 || side > 2 || bedSide < 1 || bedSide > 2) return new Change("edge");
+            Change fitted = bed(slot, bedSide, raise);
+            if (fitted.error != null) return fitted;
+            Room next = fitted.bay.room(slot)
+                .withTerrace(side);
+            if (side != 0 && !landingFits(slot, next)) {
+                // A full-width hybrid shed may give up its front strip. Never shift a saved planter.
+                if (room(slot).bed != 0 || next.trim != 0) return new Change("terraceSpace");
+                for (int inset = 1; inset <= 4 && next.w - inset >= 8; inset++) {
+                    Room cut = new Room(
+                        next.x + ((q & 1) == 0 ? 0 : inset),
+                        next.z,
+                        next.w - inset,
+                        next.d,
+                        next.pose,
+                        next.access,
+                        next.finish,
+                        0,
+                        0,
+                        next.tall,
+                        0,
+                        0,
+                        bedSide,
+                        side);
+                    if (geometryConflict(slot, cut) == null) return reshape(slot, cut);
+                }
+                return new Change("terraceSpace");
+            }
+            return decorate(slot, next);
         }
 
         Change bed(int slot, int side) {
@@ -608,6 +679,8 @@ final class CampusRooms {
                 Room other = rooms[i];
                 if (other == ignore) continue;
                 if (other.overlaps(next)) return "overlap";
+                if (other.terrace != 0 && other.landing(q)
+                    .overlaps(next)) return "terraceSpace";
                 Room lane = entrance(i).lane(q, curb());
                 if (lane != null && lane.overlaps(next)) return "path";
             }
@@ -629,6 +702,7 @@ final class CampusRooms {
 
         private String geometryConflict(int slot, Room next) {
             Room old = room(slot);
+            if (next.terrace != 0 && !landingFits(slot, next)) return "terraceSpace";
             String error = conflict(next, old);
             if (error != null || !next.pinned() && template == CampusStyle.HYBRID) return error;
             Room door = next.pinned() ? next
@@ -717,7 +791,8 @@ final class CampusRooms {
                     old.tall && setback() != 0,
                     old.benches,
                     old.rack,
-                    old.bed);
+                    old.bed,
+                    old.terrace);
                 if (!candidate.fits()) continue;
                 if (geometryConflict(slot, candidate) != null) continue;
                 Bay bay = replacing(slot, candidate);
@@ -835,6 +910,7 @@ final class CampusRooms {
                 .withBenches(old.benches)
                 .withRack(old.rack)
                 .withBed(old.bed)
+                .withTerrace(old.terrace)
                 .fullHeight(old.tall);
             return reshape(slot, moved);
         }
@@ -968,7 +1044,8 @@ final class CampusRooms {
                 if (r.rack != 0) tag = r.rack | (r.tall ? 4 : 0);
                 out.writeByte(r.d | tag << 5);
                 // Old readers reject a tagged pose. Require both halves of the extension on read.
-                out.writeByte(r.pose | ((r.bed != 0 ? r.bed : r.panes) << 3) | (r.benches == 0 ? 0 : 128));
+                out.writeByte(
+                    r.pose | ((r.bed != 0 ? r.bed | r.terrace << 2 : r.panes) << 3) | (r.benches == 0 ? 0 : 128));
                 out.writeByte((r.access + (r.rack == 0 ? 0 : 40)) | (r.benches << 6));
                 out.writeByte(r.finish);
             }
@@ -1017,9 +1094,11 @@ final class CampusRooms {
                 if (((pose & 128) != 0) != (benches != 0) || benches != 0 && id != 30 && id != 31) return null;
                 pose &= 127;
                 int tag = depth >>> 5;
-                int bed = 0;
+                int bed = 0, terrace = 0;
                 if (tag == 3 || tag == 4) {
-                    bed = pose >>> 3;
+                    bed = (pose >>> 3) & 3;
+                    terrace = pose >>> 5;
+                    if (terrace > 2) return null;
                     if (!CampusBed.terrace(id) || windows || bed < 1 || bed > 2 || access >= 40) return null;
                     pose &= 7;
                 }
@@ -1049,7 +1128,8 @@ final class CampusRooms {
                     tall,
                     benches,
                     rack,
-                    bed);
+                    bed,
+                    terrace);
             }
             bays[i] = new Bay(id, (flags & 128) != 0, template, shape, rooms, numbers);
             if (pins != bays[i].taggedPins() || trimmed != bays[i].hasTrim() || treatment != bays[i].treatment())

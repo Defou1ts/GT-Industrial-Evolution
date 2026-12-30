@@ -62,9 +62,13 @@ final class CampusRenderer {
                     sx = b.ay > 0 ? 1 : -1;
                     sz = b.by > 0 ? 1 : -1;
                 }
+                boolean apron = b.part.room() && b.part.bay != null && b.part.roomData().terrace != 0;
+                boolean front = apron && ((b.part.bay.q & 1) == 0) == (sx > 0);
+                if (apron && !front) terrace(b.part);
                 if (camera.focus && camera.facade && b.part.bay != null && b.part.room()) facade(b);
                 else if (camera.focus) inside(b);
                 else draw(b, camera, hover == b.part);
+                if (front) terrace(b.part);
             }
             mesh.draw();
         } finally {
@@ -73,6 +77,17 @@ final class CampusRenderer {
     }
 
     // Mirror east and west so both cutaways read from the ring on the right to the stair on the left.
+    // Four coarse masses per landing. Only the local eye view expands the individual panels.
+    private void terrace(Part room) {
+        double du = 4.0 / room.width, dv = 1.0 / room.depth, rise = 1.0 / room.height;
+        double u = ((room.bay.q & 1) == 0 ? 1 : -1) * sx * (1 + du);
+        double mid = (room.depth % 2 == 0 ? 0 : -dv) * sz, fall = (room.roomData().terrace == 1 ? -1 : 1) * sz * dv;
+        block(0x47806a, u, mid - 5 * fall, du, 3 * dv, 0, rise);
+        block(0x99eadc, u, mid - 7 * fall, du, dv, rise, rise * 2);
+        block(0x305866, u, mid + 5 * fall, du, 3 * dv, 0, rise);
+        block(0x37cbde, u, mid + 7 * fall, du, dv, rise, rise * 3);
+    }
+
     private void stairs(CampusStair route) {
         double unit = Math.min(7.7, 119 / (route.rise * .90 + 7.7));
         h = unit * .90;
