@@ -176,7 +176,7 @@ final class CampusBed {
             }
         }
         for (int n = 0; n < placed.length; n++) {
-            int index = (first + n) % placed.length;
+            int index = buildingTerrace ? n : (first + n) % placed.length;
             if (placed[index]) bill.done++;
             else {
                 Point point = wall.points.get(index);
@@ -188,8 +188,12 @@ final class CampusBed {
         if (buildingTerrace && !bill.missing.isEmpty()) {
             // Local scheduling only. Validate and credit both sides even while building a single sector.
             int start = sector(wall, wall.points.get(first));
-            bill.missing
-                .sort(java.util.Comparator.comparingInt(p -> Math.floorMod(sector(wall, p) - start, CampusPlan.COUNT)));
+            // Only rotate the selected sector. Other sectors must resume at their lowest unfinished course.
+            bill.missing.sort(java.util.Comparator.comparingInt(p -> {
+                int distance = Math.floorMod(sector(wall, p) - start, CampusPlan.COUNT);
+                if (distance > 0) return distance * placed.length;
+                return Math.floorMod(terrace.index(p.pos) - first, placed.length);
+            }));
         }
         return bill;
     }

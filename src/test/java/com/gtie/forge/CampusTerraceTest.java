@@ -190,8 +190,10 @@ public final class CampusTerraceTest {
             assertNotNull(other);
             assertNotEquals(first.pos.z < 0, other.pos.z < 0);
             assertSame(other, wall.bed.selected(wall, quote, false));
+            boolean partial = side == 1;
+            if (partial) built.put(first.pos, first.target.ordinal());
             boolean crossed = false;
-            for (int n = 0; n <= 36; n++) {
+            for (int n = partial ? 1 : 0; n <= 36; n++) {
                 Bill live = wall.inspect(p -> built.getOrDefault(p, wall.snapshot(p)), false);
                 assertEquals(Issue.CLEAR, live.issue);
                 assertEquals(n, live.done);
@@ -200,7 +202,10 @@ public final class CampusTerraceTest {
                 Point p = live.missing.get(0);
                 assertTrue(p.pos.x < 0);
                 assertFalse(wall.bed.aisle(p.pos.x - wall.x, p.pos.z - wall.z));
-                if ((p.pos.z < 0) != (other.pos.z < 0)) crossed = true;
+                if (!crossed && (p.pos.z < 0) != (other.pos.z < 0)) {
+                    assertSame(wall.points.get(partial ? 1 : 0), p);
+                    crossed = true;
+                }
                 if (crossed) assertNotEquals(p.pos.z < 0, other.pos.z < 0);
                 assertNull(built.put(p.pos, p.target.ordinal()));
             }
