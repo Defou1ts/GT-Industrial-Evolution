@@ -25,23 +25,79 @@ final class TerraceWalk {
         return outer() ? 7 : 6;
     }
 
+    private int near() {
+        return outer() ? 1 : 2;
+    }
+
+    private int far() {
+        return CampusTerrace.BRIDGE_WIDTH - 1 - near();
+    }
+
+    private int span() {
+        return far() - near();
+    }
+
+    // The last stretch retraces the open avenue at street level, not the glass deck above it.
+    private int streetStart() {
+        return 2 * bend() + span();
+    }
+
     private int column() {
-        return at - bend() + (outer() ? 1 : 2);
+        if (terrace.through && at >= streetStart()) return far() - (at - streetStart());
+        int n = near() + Math.max(0, at - bend());
+        return terrace.through ? Math.min(n, far()) : n;
+    }
+
+    private int flightStep() {
+        if (!terrace.through) return at;
+        return Math.max(0, Math.min(at, streetStart() - at));
     }
 
     int stops() {
+        if (terrace.through) return streetStart() + span() + 1;
         return terrace.bridge ? (outer() ? 16 : 14) : DISTANCE.length;
     }
 
+    boolean street() {
+        return terrace.through && (descending ? at > streetStart() : at >= streetStart() && at < stops() - 1);
+    }
+
     boolean crossing() {
-        return terrace.bridge && (at > bend() || at == bend() && !descending);
+        if (!terrace.bridge || at < bend() || at == bend() && descending) return false;
+        if (!terrace.through) return true;
+        int turn = bend() + span();
+        return at < turn || at == turn && descending;
+    }
+
+    boolean downhill() {
+        if (!terrace.through || at == stops() - 1) return descending;
+        return descending != (at >= bend() + span());
+    }
+
+    boolean nearRoom() {
+        return column() <= (CampusTerrace.BRIDGE_WIDTH - 1) / 2;
+    }
+
+    // A camera shortcut. The material cursor changes only through the separate start-underfoot action.
+    void otherEntry() {
+        if (!terrace.through) return;
+        descending = nearRoom();
+        at = descending ? streetStart() : 0;
     }
 
     void switchLane() {
         int n = column();
-        boolean span = terrace.bridge && at > 6;
+        boolean street = terrace.through && at >= streetStart();
+        boolean second = terrace.through && at >= streetStart() - 6;
+        int step = flightStep();
+        boolean finish = at == stops() - 1;
         lane = 1 - lane;
-        if (span) at = bend() + Math.max(0, n - (outer() ? 1 : 2));
+        if (street) at = finish ? stops() - 1 : streetStart() + Math.max(0, far() - Math.max(near(), n));
+        else if (second) at = streetStart() - step;
+        else if (terrace.bridge && at > 6) {
+            if (terrace.through) n = Math.min(far(), n);
+            at = bend() + Math.max(0, n - near());
+        }
     }
 
     boolean move() {
@@ -56,8 +112,9 @@ final class TerraceWalk {
     }
 
     int heading() {
+        if (street()) return (terrace.outward == 1) == descending ? CampusWalk.EAST : CampusWalk.WEST;
         if (crossing()) return (terrace.outward == 1) != descending ? CampusWalk.EAST : CampusWalk.WEST;
-        return (direction == 1) != descending ? CampusWalk.SOUTH : CampusWalk.NORTH;
+        return (direction == 1) != downhill() ? CampusWalk.SOUTH : CampusWalk.NORTH;
     }
 
     double x() {
@@ -66,8 +123,9 @@ final class TerraceWalk {
     }
 
     double z() {
-        if (terrace.bridge && at > 6) return terrace.middle + direction * (outer() ? 4.5 : 3.5);
-        return terrace.middle + direction * DISTANCE[at];
+        int step = flightStep();
+        double offset = step >= DISTANCE.length ? (outer() ? 4.5 : 3.5) : DISTANCE[step];
+        return terrace.middle + direction * offset;
     }
 
     boolean below(CampusFacade wall, CampusFlight.Point point) {
@@ -82,6 +140,6 @@ final class TerraceWalk {
     }
 
     double rise() {
-        return Math.min(4, Math.max(0, at - 1)) * .5;
+        return Math.min(4, Math.max(0, flightStep() - 1)) * .5;
     }
 }

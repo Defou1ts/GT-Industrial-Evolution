@@ -43,9 +43,16 @@ final class TerraceScene {
     void draw() {
         int back = landing.bridge ? -6 : landing.stepped ? -5 : -4;
         add(DARK, 0, back, 4, 4 - back, -.27, -.03);
-        for (int n = 0; n < 4; n++) {
+        for (int col = 0; col < (landing.through ? landing.width() : 4); col++) {
+            int n = landing.localX(col) - landing.left;
             add(STEEL, n + .015, -1, .97, 2, -.03, 0);
             for (int sign : new int[] { -1, 1 }) add(LIGHT, n + .12, sign * .87 - .03, .76, .06, 0, .015);
+            if (landing.through) {
+                boolean stair = col == 1 || col == 2 || col == 8 || col == 9;
+                add(stair ? COPPER : CYAN, n + .05, -.52, .9, .08, 0, .02);
+                if (stair)
+                    for (int mark = 0; mark < 3; mark++) add(IVORY, n + .28, -.74 + mark * .14, .44, .055, .02, .03);
+            }
         }
         for (int col = 0; col < landing.width(); col++) {
             int n = landing.localX(col) - landing.left;
@@ -93,6 +100,8 @@ final class TerraceScene {
     }
 
     private void block(Cell cell, int x, int z, int y) {
+        int column = landing.column(landing.left + x);
+        boolean sideRail = landing.through && (column == 7 || column == 10);
         if (cell == landing.stair()) {
             for (int half = 0; half < 2; half++) {
                 double front = z + (1 - half) * .5;
@@ -102,10 +111,11 @@ final class TerraceScene {
                 add(IVORY, x, front + .44, 1, .06, top, top + .015);
                 add(LIGHT, x + .15, front + .49, .7, .025, top - .15, top - .1);
             }
-        } else if (cell == Cell.GLASS && landing.bridge && (z <= -4 || z == -3 && (x < 0 || x > 3))) {
+        } else if (cell == Cell.GLASS && landing.bridge && (z <= -4 || z == -3 && !sideRail && (x < 0 || x > 3))) {
             spanGlass(x, z, y);
         } else if (cell == Cell.GLASS && landing.stepped && (z == -2 || z == -3)) {
-            double rail = x == 0 ? .84 : 3.04;
+            boolean leftEdge = sideRail ? (column == 7) == (landing.outward > 0) : x == 0;
+            double rail = x + (leftEdge ? .84 : .04);
             if (street) scene.panes.add(piece(GLASS, rail, z, .12, 1, y, y + 1));
             add(STEEL, rail, z, .12, .1, y, y + 1);
             add(STEEL, rail, z + .9, .12, .1, y, y + 1);

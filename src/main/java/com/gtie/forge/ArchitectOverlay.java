@@ -709,8 +709,12 @@ public final class ArchitectOverlay {
             if (facade == null || pane == null && garden == null && facade.trim == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
-                if (garden != null) garden.next(progress, GuiScreen.isCtrlKeyDown());
-                else if (pane != null) pane.next(progress);
+                if (garden != null) {
+                    if (garden.hasParts()
+                        && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
+                        garden.nextPart(progress);
+                    else garden.next(progress, GuiScreen.isCtrlKeyDown());
+                } else if (pane != null) pane.next(progress);
                 else if (scope != null && GuiScreen.isCtrlKeyDown()) scope.nextSector(progress, pass);
                 else if (scope != null
                     && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
@@ -1060,6 +1064,11 @@ public final class ArchitectOverlay {
             int sector = active.garden.sector(), height = active.garden.height();
             String area = sector < 0 ? I18n.format("gtie.model.cutAll") : CampusPlan.label(sector);
             String course = height < 0 ? "*" : Integer.toString(height);
+            if (active.garden.hasParts()) routeLine(
+                "Alt+H  " + I18n.format("gtie.model." + active.garden.partKey()),
+                center,
+                y - 52,
+                Scada.INCOMING);
             routeLine(
                 "Ctrl+H  " + area
                     + "    H  Y "

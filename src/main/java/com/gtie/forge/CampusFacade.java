@@ -33,7 +33,8 @@ final class CampusFacade {
         BED(9, "bed"),
         TERRACE(10, "terrace"),
         GARDEN_STAIR(11, "gardenStair"),
-        GARDEN_BRIDGE(12, "gardenBridge");
+        GARDEN_BRIDGE(12, "gardenBridge"),
+        GARDEN_LOOP(13, "gardenLoop");
 
         final int code;
         final String key;
@@ -85,7 +86,8 @@ final class CampusFacade {
         }
 
         boolean stairs() {
-            return section == Section.GARDEN_STAIR || section == Section.GARDEN_BRIDGE;
+            return section == Section.GARDEN_STAIR || section == Section.GARDEN_BRIDGE
+                || section == Section.GARDEN_LOOP;
         }
 
         boolean valid() {
@@ -156,10 +158,8 @@ final class CampusFacade {
                     : room.roomData()
                         .cascade())
                     != choice.phase + 1
-                || choice.landing() && room.roomData()
-                    .stepped() != choice.stairs()
-                || choice.stairs() && room.roomData()
-                    .bridged() != (choice.section == Section.GARDEN_BRIDGE)
+                || choice.landing() && choice.section != room.roomData()
+                    .gardenSection()
                 || !CampusBed.central(bay.entrance(choice.slot))
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);

@@ -173,7 +173,8 @@ final class CampusBed {
     // Up to 336 samples for the bed and approach. A landing adds at most 4 * 6 * 4 + 4 * 2 = 104.
     // Stairs add a four-column row and four overhead cells, up to 460 in all.
     // The two material lists never overlap. Both phases check the route and the planter.
-    // The bridge adds 32 columns of four and 16 head cells. At most 604 reads after page verification.
+    // The bridge adds 32 columns of four and 16 head cells. The second stair adds 4 columns,
+    // 2 upper checks and 14 street checks. At most 636 reads after page verification.
     Bill inspect(CampusFacade wall, ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         boolean buildingTerrace = wall.choice.landing();

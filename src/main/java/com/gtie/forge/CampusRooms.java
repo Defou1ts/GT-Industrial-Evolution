@@ -74,7 +74,8 @@ final class CampusRooms {
         final int rack;
         // Propagation bed on the east terraces. Zero leaves the existing room untouched.
         final int bed;
-        // Cascade north/south. Pairs 1–2, 3–4 and 5–6 select a terrace, stair and glazed bridge.
+        // Cascade north/south. Pairs 1–2, 3–4 and 5–6 select a terrace, stair and glazed bridge. Values 7–8 add a
+        // second stair.
         final int terrace;
         final boolean tall;
 
@@ -179,6 +180,16 @@ final class CampusRooms {
             return terrace > 4;
         }
 
+        boolean through() {
+            return terrace > 6;
+        }
+
+        CampusFacade.Section gardenSection() {
+            if (through()) return CampusFacade.Section.GARDEN_LOOP;
+            if (bridged()) return CampusFacade.Section.GARDEN_BRIDGE;
+            return stepped() ? CampusFacade.Section.GARDEN_STAIR : CampusFacade.Section.TERRACE;
+        }
+
         Room landing(int q) {
             int extra = bridged() ? 2 : stepped() ? 1 : 0;
             int start = z + d / 2 - 4 - (cascade() == 2 ? extra : 0);
@@ -237,7 +248,7 @@ final class CampusRooms {
                 && trim >= 0
                 && trim < 8
                 && (rack == 0 || rack >= 1 && rack <= 2 && alongX() && CampusRack.fits(w, d))
-                && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 6)
+                && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 8)
                 && (bed == 0 || bed >= 1 && bed <= 2 && w >= 8 && d >= 8 && panes == 0 && benches == 0 && rack == 0)
                 && benches >= 0
                 && benches < 4
@@ -611,7 +622,7 @@ final class CampusRooms {
         }
 
         Change terrace(int slot, int bedSide, int side, boolean raise) {
-            if (side < 0 || side > 6 || bedSide < 1 || bedSide > 2) return new Change("edge");
+            if (side < 0 || side > 8 || bedSide < 1 || bedSide > 2) return new Change("edge");
             Change fitted = bed(slot, bedSide, raise);
             if (fitted.error != null) return fitted;
             Room next = fitted.bay.room(slot)
@@ -1054,16 +1065,18 @@ final class CampusRooms {
                 out.writeByte(r.w | (r.trim << 5));
                 // Preserve the legacy 000/111 depth tags. Rack codes 001/010 (+100 for tall)
                 // use 40..59 to distinguish a tagged X entrance from every legacy entrance (0..39).
-                // East beds use the other two depth tags and a matching pose tag. No extra bytes.
+                // In east bays tag 1/5 means bridge, 2/6 means two stairs. The pose must agree.
                 int tag = r.tall ? 7 : 0;
-                if (r.bed != 0) tag = r.bridged() ? (r.tall ? 5 : 1) : r.tall ? 4 : 3;
+                if (r.bed != 0) tag = r.tall ? 4 : 3;
+                if (r.bridged()) tag = (r.tall ? 4 : 0) | (r.through() ? 2 : 1);
                 if (r.rack != 0) tag = r.rack | (r.tall ? 4 : 0);
                 out.writeByte(r.d | tag << 5);
-                // Cascade code 3 is invalid in older readers. Its X door offset encodes the bridge direction.
-                int cascade = r.bridged() ? 3 : r.cascade();
+                // Use the reserved bed code 3 on a through walk, cascade code 3 on a short bridge.
+                // Both use the X door offset for direction. All other rooms keep their original bytes.
+                int detail = r.bed == 0 ? r.panes : r.bed | r.cascade() << 2;
+                if (r.bridged()) detail = r.through() ? 3 | r.bed << 2 : r.bed | 3 << 2;
                 int offset = r.bridged() ? 20 * r.cascade() : r.rack != 0 || r.stepped() ? 40 : 0;
-                out.writeByte(
-                    r.pose | ((r.bed != 0 ? r.bed | cascade << 2 : r.panes) << 3) | (r.benches == 0 ? 0 : 128));
+                out.writeByte(r.pose | detail << 3 | (r.benches == 0 ? 0 : 128));
                 out.writeByte((r.access + offset) | (r.benches << 6));
                 out.writeByte(r.finish);
             }
@@ -1113,15 +1126,21 @@ final class CampusRooms {
                 pose &= 127;
                 int tag = depth >>> 5;
                 int bed = 0, terrace = 0;
-                boolean bridge = (tag == 1 || tag == 5) && CampusBed.terrace(id);
+                boolean through = (tag == 2 || tag == 6) && CampusBed.terrace(id);
+                boolean bridge = through || (tag == 1 || tag == 5) && CampusBed.terrace(id);
                 if (bridge || tag == 3 || tag == 4) {
                     bed = (pose >>> 3) & 3;
                     terrace = pose >>> 5;
+                    if (through) {
+                        if (bed != 3) return null;
+                        bed = terrace;
+                        terrace = 3;
+                    }
                     if (!CampusBed.terrace(id) || windows || bed < 1 || bed > 2) return null;
                     if ((terrace == 3) != bridge) return null;
                     if (bridge) {
                         if (access < 20 || access >= 60) return null;
-                        terrace = 4 + access / 20;
+                        terrace = (through ? 6 : 4) + access / 20;
                         access %= 20;
                     } else if (access >= 40) {
                         if (terrace == 0 || access > 59) return null;

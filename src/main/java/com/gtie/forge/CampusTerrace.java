@@ -17,7 +17,7 @@ final class CampusTerrace {
     // Stair and elbow (4), glass span (4), second landing (2), end rail (1).
     static final int BRIDGE_WIDTH = 11;
     final int left, middle, side, firstRow, endRow, outward;
-    final boolean stepped, bridge;
+    final boolean stepped, bridge, through;
     private final Cell masonry;
     private int[] totals;
     private final Map<Pos, Integer> indices = new HashMap<>();
@@ -31,6 +31,8 @@ final class CampusTerrace {
             .stepped();
         bridge = room.roomData()
             .bridged();
+        through = room.roomData()
+            .through();
         outward = (room.bay.q & 1) == 0 ? 1 : -1;
         int reach = bridge ? 6 : stepped ? 5 : 4;
         firstRow = middle - (side == 2 ? reach : 4);
@@ -104,6 +106,7 @@ final class CampusTerrace {
     boolean contains(int i, int j) {
         int n = column(i);
         if (n < 0 || n >= width() || j < firstRow || j >= endRow) return false;
+        if (through && (j == middle || j == middle - 1 || n >= 7 && j == row(false, 0))) return true;
         return n < 4 || (side == 1 ? j >= middle + 2 : j < middle - 2);
     }
 
@@ -118,7 +121,8 @@ final class CampusTerrace {
     int top(int i, int j) {
         int n = column(i);
         if (bridge && n > 0 && n < BRIDGE_WIDTH - 1 && (j == row(false, 2) || j == row(false, 3))) return 4;
-        return stepped && (n == 1 || n == 2) && (j == row(false, 1) || j == row(false, 2)) ? 4 : 3;
+        boolean lane = n == 1 || n == 2 || through && (n == 8 || n == 9);
+        return stepped && lane && (j == row(false, 1) || j == row(false, 2)) ? 4 : 3;
     }
 
     private Cell lookout(boolean edge, int step, int rise) {
@@ -136,6 +140,8 @@ final class CampusTerrace {
     private Cell bridgeBlock(int n, int step, int rise) {
         // The outer rail of the stair opens onto the deck. Keep the inner planter.
         if (n < 4 && step < 2) return lookout(n == 0 || n == 3, step, rise);
+        // Both flights rise away from the avenue. The walker descends the second one facing back.
+        if (through && n >= 7 && step < 2) return lookout(n == 7 || n == 10, step, rise);
         boolean rail = step == 4 || n == 0 || n == BRIDGE_WIDTH - 1 || step == 1;
         boolean span = n >= 4 && n < 8;
         if (rise == 1) return span ? Cell.AIR : masonry;

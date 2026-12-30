@@ -62,10 +62,14 @@ public final class CampusTerraceTest {
     }
 
     private static CampusFacade bridge() {
+        return bridge(false);
+    }
+
+    private static CampusFacade bridge(boolean through) {
         CampusFloors base = original();
         Bay rooms = CampusRooms.layout(base, 20);
         assertEquals("bridgeSpace", rooms.terrace(0, 1, 5, true).error);
-        Bay linked = rooms.terrace(0, 1, 6, true).bay;
+        Bay linked = rooms.terrace(0, 1, through ? 8 : 6, true).bay;
         assertNotNull(linked);
         assertTrue(
             linked.room(1)
@@ -83,8 +87,173 @@ public final class CampusTerraceTest {
         assertTrue(START.store(saved, START.attach(page, "East", next)));
         CampusPlan restored = CampusPlan.read((NBTTagCompound) saved.copy(), null);
         assertArrayEquals(next.encode(), restored.floors.encode());
-        Choice option = new Choice(20, 0, 1, CampusFacade.finish(linked, 0), Section.GARDEN_BRIDGE);
+        Choice option = new Choice(
+            20,
+            0,
+            1,
+            CampusFacade.finish(linked, 0),
+            through ? Section.GARDEN_LOOP : Section.GARDEN_BRIDGE);
         return CampusFacade.select(restored, page, option);
+    }
+
+    @Test
+    public void throughBridgeRequiresBothTagsAnExplicitReleaseAndANewQuote() {
+        CampusFacade wall = bridge(true), old = bridge();
+        assertEquals(8, wall.room.roomData().terrace);
+        assertEquals(6, old.room.roomData().terrace);
+        assertNull(CampusFacade.select(old.plan, old.page, wall.choice));
+        assertNull(CampusFacade.select(wall.plan, wall.page, old.choice));
+        assertNull(
+            CampusFacade.select(wall.plan, wall.page, new Choice(20, 0, 0, wall.choice.material, Section.GARDEN_LOOP)));
+        assertNotNull(new CampusPaneBookmark(wall, 0).resolve(wall.plan, wall.page));
+        assertFalse(CampusLayout.allowed(old.plan, old.page, SiteReservations.EMPTY, wall.plan.floors));
+        assertFalse(CampusLayout.allowed(wall.plan, wall.page, SiteReservations.EMPTY, old.plan.floors));
+        Bay released = old.room.bay.edit(0, Action.PIN).bay;
+        CampusFloors loose = old.plan.floors.patch(20, released);
+        assertTrue(CampusLayout.allowed(old.plan, old.page, SiteReservations.EMPTY, loose));
+        assertTrue(
+            CampusLayout
+                .allowed(old.plan.attach(old.page, "East", loose), old.page, SiteReservations.EMPTY, wall.plan.floors));
+        byte[] closed = old.plan.floors.encode(), open = wall.plan.floors.encode();
+        assertEquals(closed.length, open.length);
+        int changes = 0;
+        for (int i = 0; i < open.length; i++) if (open[i] != closed[i]) {
+            changes++;
+            byte[] broken = open.clone();
+            broken[i] = closed[i];
+            assertNull(CampusFloors.decode(broken));
+        }
+        assertEquals(2, changes);
+        Request quote = new Request(13, 0, null, null, old.choice, false);
+        assertFalse(new Request(13, 1, null, null, wall.choice, true).matches(quote));
+        SiteReservations lock = SiteReservations.EMPTY.with(PlatformDraft.local(wall.page, 18, 0, 4, 1, 1), false);
+        assertEquals(Issue.LOCK, wall.review(lock, p -> { throw new AssertionError(); }).issue);
+    }
+
+    @Test
+    public void bothStairsReachTheAvenueAndEveryStepHasHeadroomOnBothLanes() {
+        CampusFacade wall = bridge(true);
+        CampusTerrace t = wall.bed.terrace;
+        Map<Pos, Cell> targets = new HashMap<>();
+        Map<Pos, Integer> read = new HashMap<>();
+        for (Point p : wall.points) assertNull(targets.put(p.pos, p.target));
+        Bill bill = wall.review(SiteReservations.EMPTY, p -> {
+            assertNull(read.put(p, 1));
+            return wall.snapshot(p);
+        });
+        assertEquals(Issue.CLEAR, bill.issue);
+        assertEquals(465, read.size());
+        assertEquals(127, bill.missing.size());
+        assertEquals(8, bill.steps);
+        assertEquals(39, bill.glass);
+        assertEquals(10, bill.lamps);
+        assertEquals(60, t.count(wall.choice.material.cell));
+        assertEquals(10, t.count(Cell.HEDGE));
+        assertEquals(
+            127,
+            wall.inspect(
+                p -> targets.containsKey(p) ? targets.get(p)
+                    .ordinal() : wall.snapshot(p),
+                false).done);
+        for (int lane = 0; lane < 2; lane++) {
+            TerraceWalk w = new TerraceWalk(t);
+            w.lane = lane;
+            assertEquals(lane == 0 ? 31 : 25, w.stops());
+            double x0 = w.x(), z0 = w.z();
+            for (int pass = 0; pass < 2; pass++) {
+                w.descending = pass == 1;
+                int stops = 0, up = 0, down = 0, street = 0;
+                do {
+                    stops++;
+                    int x = wall.x + (int) Math.floor(w.x()), z = wall.z + (int) Math.floor(w.z());
+                    int y = wall.room.y + (int) Math.ceil(w.rise());
+                    if (w.street()) {
+                        street++;
+                        assertEquals(0, w.rise(), 0);
+                        assertTrue(wall.bed.aisle(x - wall.x, z - wall.z));
+                    }
+                    if (w.rise() > 0) assertTrue(targets.containsKey(new Pos(0, x, y, z)));
+                    for (int k = 1; k <= 2; k++) {
+                        Pos head = new Pos(0, x, y + k, z);
+                        assertTrue(read.containsKey(head));
+                        assertFalse(targets.containsKey(head));
+                        assertEquals(
+                            Issue.HEIGHT,
+                            wall.inspect(p -> p.equals(head) ? Cell.BLOCK.ordinal() : wall.snapshot(p), false).issue);
+                    }
+                    if (w.end()) break;
+                    double x1 = w.x(), z1 = w.z(), y1 = w.rise();
+                    int heading = w.heading();
+                    assertTrue(w.move());
+                    double distance = Math.abs(w.x() - x1) + Math.abs(w.z() - z1);
+                    assertTrue(distance > 0 && distance <= 1);
+                    assertEquals(
+                        w.x() > x1 ? CampusWalk.EAST
+                            : w.x() < x1 ? CampusWalk.WEST : w.z() > z1 ? CampusWalk.SOUTH : CampusWalk.NORTH,
+                        heading);
+                    assertTrue(Math.abs(w.rise() - y1) <= .5);
+                    if (w.rise() > y1) up++;
+                    if (w.rise() < y1) down++;
+                } while (true);
+                assertEquals(w.stops(), stops);
+                assertEquals(4, up);
+                assertEquals(4, down);
+                assertEquals(lane == 0 ? 8 : 6, street);
+                assertFalse(w.move());
+                assertEquals(x0, w.x(), 0);
+                assertEquals(z0, w.z(), 0);
+            }
+        }
+    }
+
+    @Test
+    public void startAtFarStairAndCombinePartsWithSectorAndHeightWithoutHidingFailures() {
+        CampusFacade wall = bridge(true);
+        Bill all = wall.review(SiteReservations.EMPTY, wall::snapshot);
+        TerraceWalk walk = new TerraceWalk(wall.bed.terrace);
+        walk.otherEntry();
+        assertTrue(walk.descending && !walk.nearRoom());
+        for (int i = 0; i < 4; i++) assertTrue(walk.move());
+        assertEquals(1.5, walk.rise(), 0);
+        walk.switchLane();
+        assertEquals(1.5, walk.rise(), 0);
+        assertTrue(wall.bed.startUnderfoot(wall, all, walk));
+        Point support = wall.review(SiteReservations.EMPTY, wall::snapshot).missing.get(0);
+        assertTrue(walk.below(wall, support));
+        assertEquals(200, support.pos.y);
+        Bill partial = wall.inspect(p -> p.equals(support.pos) ? support.target.ordinal() : wall.snapshot(p), false);
+        assertTrue(walk.below(wall, partial.missing.get(0)));
+        assertEquals(Cell.STEPS_NORTH, partial.missing.get(0).target);
+        walk.otherEntry();
+        assertEquals(0, walk.at);
+        CampusGardenScope filter = new CampusGardenScope(wall);
+        int[] sizes = { 46, 22, 38, 20 };
+        Map<Pos, Cell> seen = new HashMap<>();
+        for (int n = 0; n < 4; n++) {
+            filter.nextPart(partial);
+            Bill shown = filter.visible(partial);
+            assertEquals(sizes[n], shown.missing.size());
+            assertEquals(n == 2 ? 1 : 0, shown.done);
+            for (Point p : shown.missing) assertNull(seen.put(p.pos, p.target));
+            if (n != 2) continue;
+            filter.next(partial, true);
+            filter.next(partial, false);
+            Bill slice = filter.visible(partial);
+            assertEquals(1, slice.done);
+            for (Point p : slice.missing) assertEquals(200, p.pos.y);
+            Pos hidden = new Pos(0, wall.x + 9, 203, wall.z);
+            for (Cell c : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.ACTIVE, Cell.BLOCK }) {
+                Bill stop = wall.inspect(p -> p.equals(hidden) ? c.ordinal() : wall.snapshot(p), false);
+                assertNotEquals(Issue.CLEAR, stop.issue);
+                assertSame(stop, filter.visible(stop));
+                assertTrue(stop.missing.isEmpty());
+            }
+            for (int i = 0; i < 3; i++) filter.next(partial, false);
+            filter.next(partial, true);
+        }
+        assertEquals(126, seen.size());
+        filter.nextPart(partial);
+        assertSame(partial, filter.visible(partial));
     }
 
     @Test

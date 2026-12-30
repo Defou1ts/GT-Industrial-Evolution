@@ -61,8 +61,9 @@ final class CampusBedView {
 
     boolean resume(CampusLayout layout, Part selected, Section section) {
         show(layout, selected);
-        if (section == Section.TERRACE || section == Section.GARDEN_STAIR || section == Section.GARDEN_BRIDGE)
-            switchPhase();
+        if (section == Section.TERRACE || section == Section.GARDEN_STAIR
+            || section == Section.GARDEN_BRIDGE
+            || section == Section.GARDEN_LOOP) switchPhase();
         sheet = true;
         return ready();
     }
@@ -115,11 +116,8 @@ final class CampusBedView {
                     (terraceMode ? room.roomData()
                         .cascade() : side) - 1,
                     CampusFacade.finish(room.bay, room.slot),
-                    !terraceMode ? Section.BED
-                        : room.roomData()
-                            .bridged() ? Section.GARDEN_BRIDGE
-                                : room.roomData()
-                                    .stepped() ? Section.GARDEN_STAIR : Section.TERRACE);
+                    terraceMode ? room.roomData()
+                        .gardenSection() : Section.BED);
                 if (saved.getAsBoolean()) wall = CampusFacade.select(layout.plan, layout.page, choice);
             } else if (room.roomData()
                 .pinned()) reason = "bedUnlock";
@@ -168,7 +166,7 @@ final class CampusBedView {
             return true;
         }
         if (changeFlight()) {
-            cascade += cascade > 4 ? -4 : 2;
+            cascade += cascade > 6 ? -6 : 2;
             street = lookout = false;
             return choose(side);
         }
@@ -179,7 +177,8 @@ final class CampusBedView {
     private String walkAction() {
         if (walk == null) return label(
             ascent() ? "climb" : terraceMode && !street && !sheet ? (lookout ? "cascade" : "lookout") : "eyeLevel");
-        return label(walk.crossing() ? "crossBridge" : walk.descending ? "goDown" : "goUp");
+        return label(
+            walk.street() ? "streetStep" : walk.crossing() ? "crossBridge" : walk.downhill() ? "goDown" : "goUp");
     }
 
     private boolean walkStep() {
@@ -191,6 +190,10 @@ final class CampusBedView {
         }
         lookout = terraceMode && !sheet && !street && !lookout;
         return view(false);
+    }
+
+    private boolean secondEntry() {
+        return walk != null && bed.terrace.through;
     }
 
     private boolean leaveWalk() {
@@ -287,12 +290,19 @@ final class CampusBedView {
             206,
             77,
             96,
-            () -> label(terraceMode ? "terraceRemove" : "bedRemove"),
-            () -> !room.roomData()
+            () -> label(
+                secondEntry() ? (walk.nearRoom() ? "farEntry" : "nearEntry")
+                    : terraceMode ? "terraceRemove" : "bedRemove"),
+            () -> secondEntry() || !room.roomData()
                 .pinned()
                 && (terraceMode ? room.roomData().terrace != 0 && cascade != 0 : room.roomData().bed != 0 && side != 0),
             () -> false,
             () -> {
+                if (secondEntry()) {
+                    walk.otherEntry();
+                    renderer = null;
+                    return true;
+                }
                 if (!terraceMode) return choose(0);
                 cascade = 0;
                 return choose(side);
@@ -303,7 +313,9 @@ final class CampusBedView {
             96,
             96,
             () -> terraceMode
-                ? label(cascade == 0 ? "apply" : cascade > 4 ? "bridgeFit" : cascade > 2 ? "stairFit" : "terraceFit")
+                ? label(
+                    cascade == 0 ? "apply"
+                        : cascade > 6 ? "loopFit" : cascade > 4 ? "bridgeFit" : cascade > 2 ? "stairFit" : "terraceFit")
                 : side != 0 && preview.height > room.height ? I18n.format("gtie.model.bedLift", preview.height)
                     : label(side == 0 ? "apply" : "bedFit"),
             () -> !before && proposal != null,
@@ -318,8 +330,11 @@ final class CampusBedView {
             206,
             115,
             96,
-            () -> walk != null ? label(walk.crossing() ? "changeLane" : walk.lane == 0 ? "laneEast" : "laneWest")
-                : changeFlight() ? label(cascade > 4 ? "flatDeck" : cascade > 2 ? "addBridge" : "addFlight")
+            () -> walk != null
+                ? label(walk.crossing() || secondEntry() ? "changeLane" : walk.lane == 0 ? "laneEast" : "laneWest")
+                : changeFlight()
+                    ? label(
+                        cascade > 6 ? "flatDeck" : cascade > 4 ? "addExit" : cascade > 2 ? "addBridge" : "addFlight")
                     : label("nextGap"),
             () -> walk != null || changeFlight()
                 || ready() && guide.canProject(wall) && guide.result(wall).missing.size() > 1,
@@ -410,8 +425,9 @@ final class CampusBedView {
 
     private void scene(Part shown) {
         if (walk != null) {
-            if (renderer == null || crossing != walk.crossing()) {
-                crossing = walk.crossing();
+            boolean horizontal = walk.crossing() || walk.street();
+            if (renderer == null || crossing != horizontal) {
+                crossing = horizontal;
                 renderer = new GalleryRenderer(new DistrictTapScene(shown, shown.bay.interior(shown.slot)), walk);
             }
             renderer.render(walk);
@@ -423,7 +439,14 @@ final class CampusBedView {
                 "#" + shown.number + "   " + heading + "   " + label("step") + " " + (walk.at + 1) + "/" + walk.stops(),
                 3,
                 Scada.ACTION);
-            line(label("terraceDry"), 121, Scada.TEXT);
+            line(
+                label(
+                    secondEntry()
+                        ? walk.street() ? "streetReturn"
+                            : walk.crossing() ? "crossBridge" : walk.nearRoom() ? "nearEntry" : "farEntry"
+                        : "terraceDry"),
+                121,
+                Scada.TEXT);
             return;
         }
         if (street) {
@@ -524,7 +547,8 @@ final class CampusBedView {
             before ? "trimBefore"
                 : terraceMode
                     ? (cascade == 0 ? "terraceKeep"
-                        : cascade > 4 ? "bridgePin" : cascade > 2 ? "flightPin" : "terracePin")
+                        : cascade > 6 ? "loopPin"
+                            : cascade > 4 ? "bridgePin" : cascade > 2 ? "flightPin" : "terracePin")
                     : side == 0 ? "bedKeep" : "bedPin");
         else if (!saved.getAsBoolean()) hint = label("savePath");
         else if (sheet && bill == null && CampusPaneReview.bedMarked(wall)) hint = label("paneRescan");
