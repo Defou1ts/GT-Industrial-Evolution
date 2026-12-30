@@ -125,6 +125,29 @@ final class CampusAvenue {
             .edit(p.slot, CampusRooms.Action.PIN, bay -> !p.low && clear(bay.part(layout.floors, p.slot, false)));
     }
 
+    boolean canFurnish() {
+        Part p = current();
+        return p != null && p.bay.template == CampusStyle.HYBRID
+            && !p.roomData()
+                .pinned()
+            && CampusBench.fits(p);
+    }
+
+    // A temporary street door lets an unpinned hybrid room try furniture without changing the draft.
+    CampusPanels previewEntrance() {
+        if (!canFurnish()) return null;
+        Part p = current();
+        Bay candidate = pin().bay;
+        if (candidate == null) return null;
+        CampusFloors levels = layout.floors.patch(candidate.id, candidate);
+        if (levels == null || !layout.canEdit(levels)) return null;
+        CampusLayout preview = layout.expand(levels);
+        for (Part other : preview.parts)
+            if (other.room() && other.bay == candidate && other.slot == p.slot && CampusThreshold.available(other))
+                return new CampusPanels(preview, other, section);
+        return null;
+    }
+
     boolean canFaceBoth() {
         Part p = current();
         return p != null && p.bay.size() == 2 && !p.bay.pinned() && p.bay.template == CampusStyle.HYBRID;
@@ -151,6 +174,7 @@ final class CampusAvenue {
             int d = i == 0 ? depth : old.d - depth - 2;
             rooms[i] = new Room(old.x, z, old.w, d, old.pose, z + d / 2, old.finish).windows(old.panes)
                 .withTrim(old.trim)
+                .withBenches(old.benches)
                 .fullHeight(old.tall);
         }
         return frontages(bay, rooms);
@@ -174,6 +198,7 @@ final class CampusAvenue {
                 int z = Math.min(north, 20 - width) + r.x - left;
                 r = new Room(x, z, r.d, r.w, r.transform(CampusRooms.Action.TURN).pose, 0, r.finish).windows(r.panes)
                     .withTrim(r.trim)
+                    .withBenches(r.benches)
                     .fullHeight(r.tall);
             }
             rooms[i] = r.withAccess(r.z + r.d / 2);

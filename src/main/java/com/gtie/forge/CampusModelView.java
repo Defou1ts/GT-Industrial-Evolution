@@ -799,7 +799,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (sheet == null || !sync.ready() || sheet.layout != camera.layout || camera.layout.plan != sync.plan())
             return false;
         if (restore && undo.isEmpty()) return false;
-        CampusFloors levels = restore ? undo.peek().floors : sheet.proposal(camera.layout);
+        CampusFloors levels = restore ? undo.peek().floors : panes.proposal(camera.layout);
         if (levels == null) panes.warn("limit");
         else if (!change(levels, restore)) panes.warn("guard");
         else {
@@ -1331,16 +1331,13 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 && avenue.stairs == null
                 && avenue.interior == null
                 && avenue.current() != null);
-        BooleanSupplier threshold = () -> detail.getAsBoolean() && CampusThreshold.available(avenue.current());
-        button(
-            panel,
-            6,
-            193,
-            48,
-            () -> label("threshold"),
-            present,
-            () -> panes.entrance(camera.layout, avenue.current(), avenue.section),
-            threshold);
+        BooleanSupplier threshold = () -> detail.getAsBoolean()
+            && (CampusThreshold.available(avenue.current()) || avenue.canFurnish());
+        button(panel, 6, 193, 48, () -> label(avenue.canFurnish() ? "benchTable" : "threshold"), present, () -> {
+            if (!avenue.canFurnish()) return panes.entrance(camera.layout, avenue.current(), avenue.section);
+            warning = panes.furnish(avenue) ? null : "blockedDoor";
+            return true;
+        }, threshold);
         BooleanSupplier walk = () -> avenue != null && avenue.stairs == null
             && avenue.interior == null
             && !threshold.getAsBoolean();

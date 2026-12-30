@@ -68,6 +68,8 @@ final class CampusRooms {
         final int panes;
         // Zero follows the wall. Bits 0..1 select the ledge material, bit 2 adds light insets.
         final int trim;
+        // Bit 0 = north workstation, bit 1 = south. Relative to the street, independent of camera rotation.
+        final int benches;
         final boolean tall;
 
         Room(int x, int z, int w, int d, int pose, int access) {
@@ -79,14 +81,16 @@ final class CampusRooms {
         }
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim) {
-            this(x, z, w, d, pose, access, finish, panes, trim, false);
+            this(x, z, w, d, pose, access, finish, panes, trim, false, 0);
         }
 
         Room fullHeight(boolean value) {
-            return tall == value ? this : new Room(x, z, w, d, pose, access, finish, panes, trim, value);
+            return tall == value ? this : new Room(x, z, w, d, pose, access, finish, panes, trim, value, benches);
         }
 
-        private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall) {
+        private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall,
+            int benches) {
+            this.benches = benches;
             this.tall = tall;
             this.trim = trim;
             this.panes = panes;
@@ -116,11 +120,15 @@ final class CampusRooms {
         }
 
         Room windows(int mask) {
-            return new Room(x, z, w, d, pose, access, finish, mask, trim, tall);
+            return new Room(x, z, w, d, pose, access, finish, mask, trim, tall, benches);
         }
 
         Room withTrim(int value) {
-            return new Room(x, z, w, d, pose, access, finish, panes, value, tall);
+            return new Room(x, z, w, d, pose, access, finish, panes, value, tall, benches);
+        }
+
+        Room withBenches(int mask) {
+            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, mask);
         }
 
         boolean planted() {
@@ -132,7 +140,7 @@ final class CampusRooms {
         }
 
         Room decorate(int value) {
-            return new Room(x, z, w, d, pose, access, value, panes, trim, tall);
+            return new Room(x, z, w, d, pose, access, value, panes, trim, tall, benches);
         }
 
         boolean pinned() {
@@ -147,6 +155,7 @@ final class CampusRooms {
             return sameShape(other) && access == other.access
                 && finish == other.finish
                 && panes == other.panes
+                && benches == other.benches
                 && trim == other.trim
                 && tall == other.tall;
         }
@@ -168,7 +177,10 @@ final class CampusRooms {
                 && panes >= 0
                 && panes < 16
                 && trim >= 0
-                && trim < 8;
+                && trim < 8
+                && benches >= 0
+                && benches < 4
+                && (benches == 0 || w >= 8 && d >= 7);
         }
 
         boolean alongX() {
@@ -196,7 +208,7 @@ final class CampusRooms {
         }
 
         Room withAccess(int edge) {
-            return new Room(x, z, w, d, pose, edge, finish, panes, trim, tall);
+            return new Room(x, z, w, d, pose, edge, finish, panes, trim, tall, benches);
         }
 
         Room transform(Action action) {
@@ -361,6 +373,21 @@ final class CampusRooms {
             return template != CampusStyle.HYBRID && pinned();
         }
 
+        // On save, require a separate revision to release a retained pin before changing its workstations.
+        // Draft undo is local and may still restore the exact previous geometry in one step.
+        boolean preservesBenches(Bay updated) {
+            if (!frontage()) return true;
+            for (int i = 0; i < size(); i++) {
+                Room old = rooms[i];
+                if (!old.pinned()) continue;
+                Room retained = updated == null ? null : updated.numbered(number(i));
+                if (old.benches != (retained == null ? 0 : retained.benches)) return false;
+                if (updated != null) for (Room next : updated.rooms)
+                    if (next.x == old.x && next.z == old.z && next.benches != old.benches) return false;
+            }
+            return true;
+        }
+
         boolean preservesFittings(Bay updated) {
             if (updated == null) return true;
             // Template slots have stable identities. Moving a sibling cannot resize a retained pin.
@@ -377,6 +404,7 @@ final class CampusRooms {
                     if (next.pinned() && next.x == old.x
                         && next.z == old.z
                         && (next.interior() != old.interior() || next.wall() != old.wall()
+                            || next.benches != old.benches
                             || next.trim != old.trim
                             || next.tall != old.tall
                             || old.interior() == 0 && standard() != updated.standard()))
@@ -425,6 +453,7 @@ final class CampusRooms {
                 original.decorate(old.finish)
                     .windows(old.panes)
                     .withTrim(old.trim)
+                    .withBenches(old.benches)
                     .fullHeight(old.tall));
         }
 
@@ -448,6 +477,8 @@ final class CampusRooms {
                 if (!r.fits() || r.tall && setback() == 0 || r.panes != 0 && !frontage() || conflict(r, r) != null)
                     return false;
                 Room door = entrance(slot);
+                if (r.benches != 0 && (!frontage() || !door.alongX() || part(levels, slot, false).height < 4))
+                    return false;
                 if (door.pinned()) {
                     Room lane = door.lane(q, curb());
                     if (lane == null || conflict(lane, r) != null) return false;
@@ -479,6 +510,20 @@ final class CampusRooms {
                 value &= CampusTrim.LIT;
             }
             return decorate(slot, old.withTrim(value));
+        }
+
+        Change benches(int slot, int mask, int entry) {
+            Room r = room(slot);
+            if (r == null || !frontage()
+                || !r.withBenches(mask)
+                    .fits())
+                return new Change("edge");
+            if (r.pinned()) return new Change("pinned");
+            if (entry != 0 && (template != CampusStyle.HYBRID || entry < 1 || entry > 19)) return new Change("path");
+            return decorate(
+                slot,
+                r.withBenches(mask)
+                    .withAccess(entry));
         }
 
         Change window(int slot, int section) {
@@ -581,7 +626,7 @@ final class CampusRooms {
                 || slot >= CAPACITY
                 || slot < size() && rooms[slot].pinned()
                 || old == null
-                || old.panes != 0 && !frontage()) return result;
+                || (old.panes != 0 || old.benches != 0) && !frontage()) return result;
             Room shape = old;
             for (int i = 0; i < (turns & 3); i++) shape = shape.transform(Action.TURN);
             int w = shape.w, d = shape.d;
@@ -597,7 +642,9 @@ final class CampusRooms {
                     old.finish,
                     old.panes,
                     old.trim,
-                    old.tall && setback() != 0);
+                    old.tall && setback() != 0,
+                    old.benches);
+                if (!candidate.fits()) continue;
                 if (geometryConflict(slot, candidate) != null) continue;
                 Bay bay = replacing(slot, candidate);
                 if (clear.test(bay)) result.add(bay);
@@ -708,6 +755,7 @@ final class CampusRooms {
                 .decorate(old.finish)
                 .windows(old.panes)
                 .withTrim(old.trim)
+                .withBenches(old.benches)
                 .fullHeight(old.tall);
             return reshape(slot, moved);
         }
@@ -835,8 +883,9 @@ final class CampusRooms {
                 out.writeByte(r.w | (r.trim << 5));
                 // A full-height ceiling uses all three spare depth bits. Old readers reject the oversized depth.
                 out.writeByte(r.d | (r.tall ? 0xe0 : 0));
-                out.writeByte(r.pose | (r.panes << 3));
-                out.writeByte(r.access);
+                // Old readers reject a tagged pose. Require both halves of the extension on read.
+                out.writeByte(r.pose | (r.panes << 3) | (r.benches == 0 ? 0 : 128));
+                out.writeByte(r.access | (r.benches << 6));
                 out.writeByte(r.finish);
             }
         }
@@ -878,7 +927,10 @@ final class CampusRooms {
                     x &= 31;
                     z &= 31;
                 } else if (x >= 32 || z >= 32) return null;
-                int pose = in.readUnsignedByte();
+                int pose = in.readUnsignedByte(), access = in.readUnsignedByte();
+                int benches = access >>> 6;
+                if (((pose & 128) != 0) != (benches != 0) || benches != 0 && id != 30 && id != 31) return null;
+                pose &= 127;
                 if (pose >= (windows ? 128 : 8) || !trimmed && width >= 32) return null;
                 boolean tall = (depth & 0xe0) == 0xe0;
                 if (tall) depth &= 31;
@@ -888,11 +940,12 @@ final class CampusRooms {
                     width & 31,
                     depth,
                     pose & 7,
-                    in.readUnsignedByte(),
+                    access & 63,
                     in.readUnsignedByte(),
                     pose >>> 3,
                     width >>> 5,
-                    tall);
+                    tall,
+                    benches);
             }
             bays[i] = new Bay(id, (flags & 128) != 0, template, shape, rooms, numbers);
             if (pins != bays[i].taggedPins() || trimmed != bays[i].hasTrim() || treatment != bays[i].treatment())

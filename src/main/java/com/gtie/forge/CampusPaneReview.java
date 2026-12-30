@@ -87,6 +87,10 @@ final class CampusPaneReview {
 
     boolean close() {
         if (open()) sync.cancel();
+        bench = null;
+        comparison = null;
+        benchEdits = 0;
+        unpinned = null;
         eye = null;
         sheet = null;
         wall = null;
@@ -230,7 +234,19 @@ final class CampusPaneReview {
     }
 
     boolean pick(double u, double v) {
-        if (walk() != null) return eye.pickStep(u, v);
+        if (fitting()) {
+            if (!bench.map) return false;
+            comparison.scene.walk = bench.path();
+            comparison.scene.walk.map = true;
+            if (!comparison.pickStep(u, v)) return false;
+            return bench.move(bench.path().index);
+        }
+        if (walk() != null) {
+            if (walk().map) return eye.pickStep(u, v);
+            if (walk().bounds || !canFit.getAsBoolean() || !CampusBench.fits(sheet.room)) return false;
+            int side = eye.scene.pickWall(u, v);
+            return side >= 0 && fit(side, walk().lane);
+        }
         if (atDoor()) return pickDoor(u, v);
         if (bounds || u < 6 || u >= 190 || v < 23 || v >= 96 || sync.waiting()) return false;
         int col = 0;
@@ -303,13 +319,160 @@ final class CampusPaneReview {
         return true;
     }
 
+    private BooleanSupplier canFit;
+    private CampusBench bench;
+    private CampusThresholdView comparison;
+    private int benchEdits;
+    private CampusPanels unpinned;
+
+    boolean furnish(CampusPanels source, CampusPanels temporary) {
+        if (sync.waiting() || open()) return false;
+        sheet = temporary;
+        unpinned = source;
+        eye = new CampusThresholdView(new CampusThreshold(sheet));
+        bounds = false;
+        startWalk();
+        return fit(0, walk().lane);
+    }
+
+    boolean fitting() {
+        return bench != null;
+    }
+
+    CampusFloors fittingChange(CampusLayout layout) {
+        return bench.apply(layout);
+    }
+
+    // The existing model owns the undo stack. Re-enter only the replaced room, never carry a quote forward.
+    void rebound(CampusPanels source, boolean undo) {
+        int count = benchEdits;
+        int state = eye.door.state(), side = bench.side, lane = bench.lane;
+        Pos position = walk().here().floor;
+        int bearing = walk().bearing;
+        close();
+        if (!enter(source, state)) return;
+        startWalk();
+        walk().restore(position, bearing);
+        benchEdits = undo ? count - 1 : Math.min(32, count + 1);
+        fit(side, lane);
+        bench.preview = false;
+    }
+
+    private boolean fit(int side, int lane) {
+        bench = new CampusBench(eye.door, lane, side, full, unpinned == null ? sheet : unpinned);
+        comparison = new CampusThresholdView(eye.door, bench.mask);
+        return true;
+    }
+
+    private void benchButton(ModularPanel panel, int x, int y, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action) {
+        control(panel, x, y, 96, title, enabled, () -> false, action, this::fitting);
+    }
+
+    private void benchControls(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
+        walkButton(
+            panel,
+            206,
+            153,
+            () -> label(CampusBench.fits(sheet.room) ? "benchOpen" : "benchSmall"),
+            () -> ready.getAsBoolean() && CampusBench.fits(sheet.room),
+            () -> fit(walk().bearing == 4 ? 1 : 0, walk().lane));
+        benchButton(
+            panel,
+            206,
+            20,
+            () -> label(bench.side == 0 ? "benchSouth" : "benchNorth"),
+            () -> true,
+            () -> fit(1 - bench.side, bench.lane));
+        benchButton(panel, 206, 39, () -> label(bench.preview ? "trimBefore" : "trimAfter"), () -> true, () -> {
+            bench.preview = !bench.preview;
+            return true;
+        });
+        benchButton(panel, 206, 58, () -> label(bench.map ? "walkEye" : "walkMap"), () -> true, () -> {
+            bench.map = !bench.map;
+            return true;
+        });
+        benchButton(panel, 206, 77, () -> label("walkLane") + " " + (2 - bench.lane), () -> true, () -> {
+            bench.lane ^= 1;
+            return true;
+        });
+        benchButton(panel, 206, 96, () -> label("walkStreet"), () -> bench.path().index > 0, () -> bench.move(0));
+        benchButton(
+            panel,
+            206,
+            115,
+            () -> label(
+                bench.path()
+                    .reached() ? "benchHere" : "paneLocate"),
+            () -> bench.path()
+                .here()
+                != bench.path()
+                    .last(),
+            () -> bench.move(bench.path().path.size() - 1));
+        benchButton(panel, 206, 134, () -> label(eye.door.dusk ? "streetDay" : "streetDusk"), () -> !bench.map, () -> {
+            eye.door.dusk = !eye.door.dusk;
+            return true;
+        });
+        benchButton(
+            panel,
+            6,
+            174,
+            () -> "< " + label("step"),
+            () -> bench.path().index > 0,
+            () -> bench.move(bench.path().index - 1));
+        benchButton(
+            panel,
+            104,
+            174,
+            () -> label("step") + " >",
+            () -> bench.path()
+                .here()
+                != bench.path()
+                    .last(),
+            () -> bench.move(bench.path().index + 1));
+        benchButton(panel, 206, 174, () -> label("cutCancel"), () -> true, () -> {
+            if (unpinned != null) return close();
+            bench = null;
+            comparison = null;
+            return true;
+        });
+        benchButton(panel, 6, 193, () -> label("cutUndo"), () -> ready.getAsBoolean() && benchEdits > 0, undo);
+        control(
+            panel,
+            104,
+            193,
+            96,
+            () -> label(bench.newDoor ? "benchPin" : "apply"),
+            () -> ready.getAsBoolean() && bench.preview && bench.proposal != null,
+            () -> true,
+            apply,
+            this::fitting);
+        benchButton(
+            panel,
+            206,
+            193,
+            () -> label("benchTurn"),
+            () -> !bench.map,
+            () -> bench.path()
+                .turn(4));
+    }
+
     private boolean front() {
         return atDoor() && walk() == null;
     }
 
     private void walkButton(ModularPanel panel, int x, int y, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action) {
-        control(panel, x, y, 96, title, enabled, () -> false, action, () -> walk() != null && !walk().bounds);
+        control(
+            panel,
+            x,
+            y,
+            96,
+            title,
+            enabled,
+            () -> false,
+            action,
+            () -> walk() != null && !fitting() && !walk().bounds);
     }
 
     private void walkControls(ModularPanel panel) {
@@ -354,7 +517,7 @@ final class CampusPaneReview {
             () -> walk().here() != walk().last(),
             () -> walk() != null && walk().here() != walk().last(),
             () -> walk().move(walk().index + 1),
-            () -> walk() != null && !walk().bounds);
+            () -> walk() != null && !fitting() && !walk().bounds);
         walkButton(panel, 206, 174, () -> label("threshold"), () -> true, () -> {
             eye.scene.walk = null;
             return true;
@@ -477,8 +640,10 @@ final class CampusPaneReview {
         control(panel, 255, 193, 47, () -> label("walkEnter"), () -> true, () -> false, this::startWalk, this::front);
     }
 
-    void attach(ModularPanel panel) {
+    void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
         doorwayControls(panel);
+        canFit = ready;
+        benchControls(panel, ready, apply, undo);
         button(
             panel,
             206,
@@ -643,7 +808,20 @@ final class CampusPaneReview {
     void draw() {
         if (atDoor()) {
             result();
-            if (walk() != null && walk().bill != full) eye.scene.walk = null;
+            if (walk() != null && walk().bill != full) {
+                eye.scene.walk = null;
+                bench = null;
+                comparison = null;
+            }
+            if (fitting()) {
+                CampusWorkshopWalk original = eye.scene.walk;
+                try {
+                    (bench.preview ? comparison : eye).fittings(bench, benchEdits > 0);
+                } finally {
+                    eye.scene.walk = original;
+                }
+                return;
+            }
             if (walk() != null) eye.tour(marked(), canCheck() && canLeave.getAsBoolean());
             else eye.draw(canCheck() ? wall : null, full, sync.waiting());
             return;

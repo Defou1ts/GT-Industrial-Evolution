@@ -35,6 +35,10 @@ final class CampusPaneView {
         return sheet != null;
     }
 
+    CampusFloors proposal(CampusLayout layout) {
+        return review.fitting() ? review.fittingChange(layout) : sheet.proposal(layout);
+    }
+
     private CampusPanels displayed() {
         return comparison == null ? sheet : comparison;
     }
@@ -42,6 +46,14 @@ final class CampusPaneView {
     boolean resume(CampusLayout layout, Part room, CampusPaneBookmark target, int phase) {
         return show(layout, room, target.section) && review.show(sheet, phase)
             && (target.doorway < 0 || review.resumeDoor(sheet, target));
+    }
+
+    boolean furnish(CampusAvenue street) {
+        CampusPanels door = street.previewEntrance();
+        if (door == null || !show(street.layout, street.current(), street.section)) return false;
+        if (review.furnish(sheet, door)) return true;
+        close();
+        return false;
     }
 
     boolean entrance(CampusLayout layout, Part room, int i) {
@@ -69,6 +81,7 @@ final class CampusPaneView {
         }
         sheet = new CampusPanels(layout, room, sheet.selected);
         if (peer != null) peer = sheet.neighbour(peer);
+        if (review.fitting()) review.rebound(sheet, undo);
         edits = undo ? edits - 1 : Math.min(edits + 1, 32);
         warning = null;
     }
@@ -110,7 +123,7 @@ final class CampusPaneView {
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
-        review.attach(panel);
+        review.attach(panel, () -> ready.getAsBoolean() && comparison == null, apply, undo);
         button(
             panel,
             104,

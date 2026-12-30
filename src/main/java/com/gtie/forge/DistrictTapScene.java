@@ -58,16 +58,16 @@ final class DistrictTapScene {
         return new DistrictTapScene(room, null, room.bay.interior(room.slot), mask, true);
     }
 
-    static DistrictTapScene doorway(Part room) {
-        return new DistrictTapScene(room, null, room.bay.interior(room.slot), -1, true, true);
+    static DistrictTapScene doorway(Part room, int benches) {
+        return new DistrictTapScene(room, null, room.bay.interior(room.slot), -1, true, true, benches);
     }
 
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street) {
-        this(room, linked, fittings, mask, street, false);
+        this(room, linked, fittings, mask, street, false, room.roomData().benches);
     }
 
-    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street,
-        boolean doorway) {
+    private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street, boolean doorway,
+        int benches) {
         cut = mask;
         w = room.width;
         d = room.depth;
@@ -195,7 +195,45 @@ final class DistrictTapScene {
             box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
         }
         if (fittings != null && top >= 3) furnish(room, face, fittings);
-        if (linked == null) ledge(room);
+        if (linked == null) {
+            ledge(room);
+            for (int side = 0; side < 2; side++) if ((benches & (1 << side)) != 0) workstation(room, side);
+        }
+    }
+
+    // A one-block-deep service console. Keep every surface within its own reserved row and two-block height.
+    private void workstation(Part room, int side) {
+        int start = CampusBench.left(room), n = CampusBench.span(room);
+        double z = side == 0 ? 2 : d - 3;
+        double front = z + (side == 0 ? .88 : .04);
+        double back = z + (side == 0 ? .05 : .82);
+        boolean garden = room.bay.interior(room.slot) == CampusStyle.TERRACES;
+        int accent = garden ? LIME : room.bay.interior(room.slot) == CampusStyle.BOULEVARD ? GOLD : CYAN;
+        box(DARK, start + .04, z + .06, n - .08, .88, .06, .90);
+        box(IVORY, start, z, n, 1, .9, 1);
+        box(accent, start, front, n, .08, .82, .89);
+        for (int i = 0; i < n; i++) {
+            double x = start + i;
+            box(STEEL, x + .08, front, .84, .08, .19, .76);
+            box(DARK, x + .25, front, .5, .08, .61, .68);
+            box(IVORY, x + .02, back, .96, .13, 1.07, 1.93);
+            double face = back + (side == 0 ? .13 : -.04);
+            box(DARK, x + .075, face, .85, .04, 1.13, 1.86);
+            double line = face + (side == 0 ? .041 : -.02);
+            box(LIGHT, x + .12, line, .76, .02, 1.78, 1.82);
+            for (int j = 0; j < 5; j++) {
+                double h = .11 + ((i * 3 + j * 7) % 5) * .085;
+                box(j == 2 ? LIGHT : accent, x + .16 + j * .14, line, .095, .02, 1.21, 1.21 + h);
+            }
+            if (garden) {
+                box(COPPER, x + .25, z + .34, .5, .3, 1, 1.15);
+                box(LEAF, x + .18, z + .3, .64, .38, 1.15, 1.29);
+                box(LIME, x + .34, z + .37, .22, .24, 1.29, 1.46);
+            } else {
+                box(STEEL, x + .13, z + .35, .74, .29, 1, 1.06);
+                for (int k = 0; k < 3; k++) box(k == 0 ? accent : DARK, x + .22 + k * .2, z + .4, .12, .16, 1.06, 1.1);
+            }
+        }
     }
 
     private void ledge(Part room) {

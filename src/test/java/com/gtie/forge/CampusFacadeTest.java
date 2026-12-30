@@ -83,6 +83,230 @@ public final class CampusFacadeTest {
         return CampusFacade.select(wall.plan, page, wall.choice);
     }
 
+    private static CampusFacade automatic(int bay) {
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Glass", 80, 6)
+            .style(7, CampusStyle.TERRACES);
+        Bay generated = CampusRooms.layout(levels, bay);
+        return wall(levels, new Choice(bay, 0, 0, CampusFacade.finish(generated, 0)), new HashMap<>());
+    }
+
+    @Test
+    public void benchFitsOneSideOnlyAndSurvivesPacketAndSavedProject() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade facade = automatic(id);
+            CampusPanels sheet = panel(facade, 0);
+            CampusThreshold door = new CampusThreshold(sheet);
+            byte[] old = sheet.layout.floors.encode();
+            CampusBench north = new CampusBench(door, 0, 0, null);
+            assertTrue(north.partial);
+            assertEquals(4, north.width(0));
+            assertEquals(3, north.width(north.mask));
+            assertNull(north.apply(panel(facade, 0).layout));
+            north.preview = false;
+            assertNull(north.apply(sheet.layout));
+            north.preview = true;
+            CampusFloors next = north.apply(sheet.layout);
+            assertNotNull(north.reason, next);
+            Bay fitted = next.rooms.find(id);
+            assertEquals(1, fitted.room(0).benches);
+            assertTrue(
+                sheet.room.bay.room(1)
+                    .same(fitted.room(1)));
+            assertTrue(java.util.Arrays.equals(old, sheet.layout.floors.encode()));
+            assertTrue(
+                java.util.Arrays.equals(
+                    old,
+                    CampusFloors.decode(old)
+                        .encode()));
+            CampusFacade loaded = wall(next, facade.choice, new HashMap<>());
+            assertEquals(1, loaded.room.roomData().benches);
+            CampusPanels restored = panel(loaded, 0);
+            CampusBench south = new CampusBench(new CampusThreshold(restored), 1, 1, null);
+            CampusFloors both = south.apply(restored.layout);
+            assertNotNull(south.reason, both);
+            assertEquals(
+                3,
+                both.rooms.find(id)
+                    .room(0).benches);
+            assertEquals(2, south.width(south.mask));
+            assertEquals(next.encode().length, both.encode().length);
+            PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+            try {
+                buf.writeLong(14);
+                PlatformBook.writeName(buf, "Glass");
+                both.write(buf);
+                assertTrue(java.util.Arrays.equals(both.encode(), CampusSync.decode(2, buf).floors.encode()));
+            } finally {
+                buf.release();
+            }
+            CampusBench clear = new CampusBench(new CampusThreshold(restored), 1, 0, null);
+            assertTrue(
+                java.util.Arrays.equals(
+                    old,
+                    clear.apply(restored.layout)
+                        .encode()));
+        }
+    }
+
+    @Test
+    public void furnitureTagsRequireBothBytesAndNeverChangeAPinnedRoom() {
+        CampusFacade facade = automatic(30);
+        CampusFloors base = facade.plan.floors;
+        Bay first = CampusRooms.layout(base, 30);
+        Bay north = first.benches(0, 1, 0).bay;
+        byte[] tagged = base.patch(30, north)
+            .encode();
+        byte[] old = base.patch(30, first)
+            .encode();
+        assertEquals(old.length, tagged.length);
+        int differences = 0;
+        for (int i = 0; i < tagged.length; i++) if (old[i] != tagged[i]) {
+            differences++;
+            byte[] bad = tagged.clone();
+            bad[i] = old[i];
+            assertNull(CampusFloors.decode(bad));
+        }
+        assertEquals(2, differences);
+        Bay pinned = north.edit(0, Action.PIN).bay;
+        assertEquals("pinned", pinned.benches(0, 2, 0).error);
+        assertFalse(pinned.preservesFittings(first.edit(0, Action.PIN).bay));
+        CampusFacade held = wall(base.patch(30, pinned), facade.choice, new HashMap<>());
+        CampusPanels sheet = panel(held, 1);
+        CampusBench trial = new CampusBench(new CampusThreshold(sheet), 0, 1, null);
+        assertEquals("benchPinned", trial.reason);
+        assertNull(trial.apply(sheet.layout));
+        assertFalse(sheet.layout.canEdit(base.patch(30, first.edit(0, Action.PIN).bay)));
+        assertEquals(1, pinned.room(0).benches);
+        assertFalse(CampusLayout.allowed(held.plan, held.page, SiteReservations.EMPTY, base.patch(30, first)));
+        CampusFloors released = base.patch(30, north);
+        assertTrue(CampusLayout.allowed(held.plan, held.page, SiteReservations.EMPTY, released));
+        CampusLayout transientEdit = sheet.layout.expand(released);
+        for (CampusLayout.Part part : transientEdit.parts) {
+            if (!part.room() || part.bay == null || part.bay.id != 30 || part.slot != 0) continue;
+            CampusBench blocked = new CampusBench(
+                new CampusThreshold(new CampusPanels(transientEdit, part, 0)),
+                0,
+                1,
+                null);
+            assertEquals("benchRelease", blocked.reason);
+            assertNull(blocked.proposal);
+        }
+        assertNull(first.benches(0, 4, 0).bay);
+        assertNull(
+            CampusRooms.layout(base, 3)
+                .benches(0, 1, 0).bay);
+    }
+
+    @Test
+    public void sideRoutesReachBothHalvesOfTheSameDoorAndReportBlockedSurveyCells() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade base = automatic(id);
+            for (int side = 0; side < 2; side++) {
+                CampusFacade full = aisle(base, new HashMap<>());
+                CampusThreshold door = new CampusThreshold(panel(full, 1));
+                CampusBench fit = new CampusBench(door, 1, side, null);
+                assertFalse(fit.partial);
+                assertNotNull(fit.proposal);
+                for (int lane = 0; lane < 2; lane++) {
+                    fit.lane = lane;
+                    CampusWorkshopWalk walk = fit.path();
+                    assertTrue(walk.reached());
+                    assertEquals(side * 4, walk.bearing);
+                    while (walk.index > 0) {
+                        Pos old = walk.here().floor;
+                        assertTrue(fit.move(walk.index - 1));
+                        Pos now = walk.here().floor;
+                        assertEquals(1, Math.abs(old.x - now.x) + Math.abs(old.z - now.z));
+                        assertFalse(
+                            walk.here()
+                                .blocked());
+                    }
+                    assertEquals(door.floor(lane), walk.here().floor);
+                }
+                Pos at = fit.after[0].desk;
+                Pos obstruction = new Pos(at.dimension, at.x, at.y + 2, at.z + (side == 0 ? -1 : 1));
+                for (Cell cell : new Cell[] { Cell.BLOCK, Cell.UNKNOWN, Cell.PRIVATE, Cell.ACTIVE }) {
+                    Map<Pos, Cell> world = new HashMap<>();
+                    world.put(obstruction, cell);
+                    CampusFacade changed = aisle(base, world);
+                    if (cell != Cell.BLOCK) {
+                        CampusLayout protectedArea = new CampusLayout(
+                            changed.plan,
+                            changed.plan.floors,
+                            changed.page,
+                            SiteReservations.EMPTY);
+                        assertFalse(protectedArea.canEdit(fit.proposal));
+                        assertFalse(protectedArea.clearSlot(changed.room.bay, changed.room.slot));
+                        for (CampusLayout.Part part : protectedArea.parts)
+                            assertFalse(part.room() && part.bay != null && part.bay.id == id && part.slot == 0);
+                        continue;
+                    }
+                    CampusThreshold invalid = new CampusThreshold(panel(changed, 0));
+                    CampusBench denied = new CampusBench(invalid, 0, side, null);
+                    assertNotNull(denied.conflict);
+                    assertNull(denied.proposal);
+                    assertEquals(Issue.HEIGHT, denied.conflict.issue);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void hybridProposesOneNewDoorAndBenchAndCanUndoWithoutSaving() {
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 6);
+        CampusFacade base = wall(levels, WEST, new HashMap<>());
+        CampusPanels sheet = panel(base, 0);
+        CampusAvenue street = new CampusAvenue(sheet.layout);
+        assertTrue(street.canFurnish());
+        CampusPanels proposed = street.previewEntrance();
+        assertNotNull(proposed);
+        CampusPanels original = new CampusPanels(sheet.layout, street.current(), street.section);
+        CampusBench fit = new CampusBench(new CampusThreshold(proposed), 0, 1, null, original);
+        assertTrue(fit.newDoor);
+        CampusFloors result = fit.apply(sheet.layout);
+        assertNotNull(fit.reason, result);
+        assertTrue(
+            result.rooms.find(30)
+                .room(0)
+                .pinned());
+        assertEquals(
+            2,
+            result.rooms.find(30)
+                .room(0).benches);
+        CampusLayout changed = sheet.layout.expand(result);
+        assertTrue(changed.canEdit(sheet.layout.floors));
+        assertFalse(new CampusAvenue(changed).canFurnish());
+        assertNull(sheet.layout.floors.rooms.find(30));
+        assertEquals(2, wall(result, WEST, new HashMap<>()).room.roomData().benches);
+    }
+
+    @Test
+    public void sideWallPickUsesTheRenderedDepthAndIgnoresStaleFrames() {
+        int[] pixels = new int[StreetLens.WIDTH * StreetLens.HEIGHT];
+        float[] depth = new float[pixels.length];
+        for (int id : new int[] { 30, 31 }) {
+            CampusThreshold door = new CampusThreshold(panel(automatic(id), 0));
+            for (int side = 0; side < 2; side++) {
+                CampusBench bench = new CampusBench(door, 0, side, null);
+                ThresholdScene scene = new ThresholdScene(door, bench.mask);
+                scene.walk = bench.path();
+                assertEquals(-1, scene.pickWall(98, 79));
+                scene.revision(null);
+                scene.paint(pixels, depth);
+                assertEquals(side, scene.pickWall(98, 79));
+                int[] after = pixels.clone();
+                scene.walk.turn(4);
+                assertEquals(-1, scene.pickWall(98, 79));
+                scene = new ThresholdScene(door);
+                scene.walk = bench.before[0];
+                scene.revision(null);
+                scene.paint(pixels, depth);
+                assertEquals(side, scene.pickWall(98, 79));
+                assertFalse(java.util.Arrays.equals(after, pixels));
+            }
+        }
+    }
+
     @Test
     public void streetToBenchAndBackStopsGivingCreditAtTheSurveyEdge() {
         for (int id : new int[] { 30, 31 }) {

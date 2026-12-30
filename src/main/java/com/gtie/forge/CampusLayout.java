@@ -146,6 +146,10 @@ final class CampusLayout {
 
     // The server checks the proposed layout against its own snapshot.
     static boolean allowed(CampusPlan plan, Survey page, SiteReservations sites, CampusFloors next) {
+        for (int i = 0; i < plan.floors.rooms.size(); i++) {
+            CampusRooms.Bay old = plan.floors.rooms.at(i);
+            if (!old.preservesBenches(next.rooms.find(old.id))) return false;
+        }
         int changed = plan.floors.changedWings(next);
         if (changed == 0 && plan.floors.samePost(next) && next.rooms.empty() && plan.floors.rooms.empty()) return true;
         int[] rows = new int[page.depth];

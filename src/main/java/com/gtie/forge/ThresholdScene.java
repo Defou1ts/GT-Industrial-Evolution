@@ -38,10 +38,14 @@ final class ThresholdScene {
     private int pose;
 
     ThresholdScene(CampusThreshold door) {
+        this(door, door.sheet.room.roomData().benches);
+    }
+
+    ThresholdScene(CampusThreshold door, int benches) {
         this.door = door;
         Part p = door.sheet.room;
         face = CampusAvenue.wall(p) - p.x;
-        room = DistrictTapScene.doorway(p);
+        room = DistrictTapScene.doorway(p, benches);
         Part peer = null;
         for (Part other : new CampusPair(door.sheet.layout, p).neighbours) {
             if (other.bay.id == p.bay.id || !CampusPanels.eligible(other)) continue;
@@ -207,6 +211,37 @@ final class ThresholdScene {
         for (Box b : room.panes) lens.box(b, p.x, p.z, true);
         for (Box b : glass) lens.box(b, p.x, p.z, true);
         lens.finish();
+    }
+
+    // Invert the displayed ray at the visible surface. Ignore floor markings, ceiling, door and rear wall.
+    int pickWall(double u, double v) {
+        if (walk == null || walk.here()
+            .blocked()
+            || walk.map
+            || depth == null
+            || painted != walk
+            || pose != walk.index * 8 + walk.bearing
+            || u < 0
+            || v < 28
+            || u >= StreetLens.WIDTH / 2
+            || v >= 115) return -1;
+        int col = (int) (2 * u), row = (int) (2 * v);
+        double range = depth[row * StreetLens.WIDTH + col];
+        if (!Double.isFinite(range)) return -1;
+        double y = StreetLens.EYE - (row + .5 - StreetLens.HORIZON) * range / StreetLens.FOCAL;
+        if (y < .2 || y > 2.45) return -1;
+        double offset = (col + .5 - StreetLens.WIDTH * .5) / StreetLens.FOCAL;
+        double angle = walk.bearing * Math.PI / 4;
+        double dx = Math.sin(angle), dz = -Math.cos(angle);
+        Pos p = walk.here().floor;
+        Part part = door.sheet.room;
+        double x = p.x - door.sheet.layout.plan.west - part.x + .5 + range * (dx - dz * offset);
+        double z = p.z - door.sheet.z + .5 + range * (dz + dx * offset);
+        if (x < 1 || x >= part.width - 1) return -1;
+        if (z >= 0 && z <= 1) return 0;
+        if (z <= part.depth && z >= part.depth - 1) return 1;
+        if (CampusBench.occupied(part, walk.benches, (int) x, (int) z)) return z < part.depth * .5 ? 0 : 1;
+        return -1;
     }
 
     // Resolve the visible front at eye height. Air here is a planned opening, never proof of clearance.
