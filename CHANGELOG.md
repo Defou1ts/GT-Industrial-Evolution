@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Walk from a workshop door to the bench](docs/demo-ru.md#от-улицы-до-рабочего-места). Inspect a step overhead or at eye level, compare the two lanes, locate an obstruction and return to the same position after surveying the aisle. The preview distinguishes checked entry blocks, survey data and unsurveyed proposals.
 - [Inspect a workshop entrance at eye level](docs/demo-ru.md#вход-с-уровня-глаз) from the street or hall. Choose one of six approach positions, return to it after a survey and check support and headroom across the doorway. Pick a visible block or either lamp to open its exact facade section.
 - [Check a saved glazing section on site](docs/demo-ru.md#проверка-секции). Take the indicated survey and return to the panel, inspect installed materials, locate a blocked door and project the remaining blocks. H switches between unfinished panels and the full band. The entire band stays under review.
 - [Edit individual glazing panels](docs/demo-ru.md#секции-остекления) on either side of the south avenue. Pick a visible wall, inspect a block and compare its material and glass counts with the proposed finish or the next room. Apply several panels together and undo them in one step.
