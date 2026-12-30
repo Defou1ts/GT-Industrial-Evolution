@@ -77,6 +77,10 @@ final class CampusCanopy {
     }
 
     private void strip(int x, int z, int w, int d, int drop, int color) {
+        if (drop > 0 && height == 4
+            && layout.floors.lookout != 0
+            && layout.floors.lookout >> 1 == level
+            && new CampusLookout(layout.floors, layout.floors.lookout).area.meets(x, z, w, d)) drop = 0;
         Part beam = new Part(Kind.CANOPY, 4, level, color, x, z, w, d, floor + height - 1 - drop, 1);
         if (!layout.protectedArea(beam)) beams.add(beam);
     }

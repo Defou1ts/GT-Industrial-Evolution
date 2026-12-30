@@ -63,6 +63,13 @@ final class GalleryRenderer {
         focal = 127;
     }
 
+    GalleryRenderer(CampusWalk walk, CampusLookout deck, boolean south) {
+        boxes = new GalleryScene(walk, null, deck).boxes;
+        horizon = south ? H / 2 + 32 : 102;
+        focal = south ? 145 : 161;
+        if (south) eye -= Math.min(14, walk.y - walk.layout.floors.get(0).y);
+    }
+
     GalleryRenderer(CampusWalk walk) {
         boxes = new GalleryScene(walk).boxes;
         horizon = H / 2;

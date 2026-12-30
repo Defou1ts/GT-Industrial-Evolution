@@ -151,9 +151,14 @@ final class CampusLayout {
             if (!old.preservesBenches(next.rooms.find(old.id))) return false;
         }
         int changed = plan.floors.changedWings(next);
-        if (changed == 0 && plan.floors.samePost(next) && next.rooms.empty() && plan.floors.rooms.empty()) return true;
+        if (changed == 0 && plan.floors.lookout == 0
+            && next.lookout == 0
+            && plan.floors.samePost(next)
+            && next.rooms.empty()
+            && plan.floors.rooms.empty()) return true;
         int[] rows = new int[page.depth];
         return (changed & protect(plan, page, sites, rows)) == 0
+            && allowedLookout(plan.floors, next, plan, page, sites, rows)
             && allowedPost(plan.floors, next, plan, page, sites, rows)
             && allowedRooms(plan.floors, next, plan, page, sites, rows);
     }
@@ -178,6 +183,24 @@ final class CampusLayout {
             d,
             main.y,
             Math.min(6, main.height));
+    }
+
+    private static boolean allowedLookout(CampusFloors old, CampusFloors next, CampusPlan plan, Survey page,
+        SiteReservations sites, int[] rows) {
+        // A save packet can carry new floor elevations without going through FloorView.edit.
+        if (old.lookout != 0) {
+            for (int i : new int[] { 0, old.lookout >> 1 }) {
+                Floor a = old.get(i), b = next.get(i);
+                if (b == null || a.y != b.y || a.height != b.height) return false;
+            }
+        }
+        if (old.lookout == next.lookout) return true;
+        if (old.lookout != 0 && excluded(new CampusLookout(old, old.lookout).area, plan, page, sites, rows))
+            return false;
+        if (next.lookout == 0) return true;
+        CampusLookout deck = new CampusLookout(next, next.lookout);
+        return !excluded(deck.area, plan, page, sites, rows) && !excluded(deck.approach, plan, page, sites, rows)
+            && deck.conflict(plan, page) == null;
     }
 
     private static boolean allowedPost(CampusFloors old, CampusFloors next, CampusPlan plan, Survey page,
@@ -269,6 +292,7 @@ final class CampusLayout {
 
     boolean canEdit(CampusFloors next) {
         return next != null && (floors.changedWings(next) & locked) == 0
+            && allowedLookout(floors, next, plan, page, sites, protectedRows)
             && allowedPost(floors, next, plan, page, sites, protectedRows)
             && (floors.rooms == next.rooms || allowedRooms(floors, next, plan, page, sites, protectedRows));
     }
@@ -396,6 +420,12 @@ final class CampusLayout {
             || lane != null && excluded(lane, plan, page, sites, rows);
     }
 
+    static boolean excluded(Part part, CampusPlan plan, Survey page, SiteReservations sites) {
+        int[] rows = new int[page.depth];
+        protect(plan, page, sites, rows);
+        return excluded(part, plan, page, sites, rows);
+    }
+
     private static boolean excluded(Part part, CampusPlan plan, Survey page, SiteReservations sites,
         int[] protectedRows) {
         int left = page.origin.x - plan.west, north = page.origin.z - plan.north;
@@ -447,9 +477,13 @@ final class CampusLayout {
         parts.add(part);
     }
 
-    // Keep the 24 x 24 void open through all storeys. Four paired stairs and service shafts
+    // Keep the central well open except for the chosen cantilever. Four paired stairs and service shafts
     // sit in the corners of D4/F4/D6/F6, outside the three-wide circulation ring.
     private void atrium() {
+        if (floors.lookout != 0 && floors.lookout >> 1 == level) {
+            CampusLookout deck = new CampusLookout(floors, floors.lookout);
+            if (!protectedArea(deck.area)) add(deck.platform);
+        }
         if (level == 0) {
             add(post(floors, false));
             if (floors.copy >= 0) add(post(floors, true));

@@ -114,7 +114,8 @@ public final class ArchitectOverlay {
             guide.deck = deck;
             guide.flight = flight;
             guide.facade = facade;
-            if (facade != null && facade.choice.landing()) guide.garden = new CampusGardenScope(facade);
+            if (facade != null && (facade.choice.landing() || facade.lookout != null))
+                guide.garden = new CampusGardenScope(facade);
             guide.scope = scope;
             guide.pane = pane;
             INSTANCE.shaft = null;

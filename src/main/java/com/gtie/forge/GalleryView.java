@@ -20,9 +20,11 @@ final class GalleryView {
 
     static final String[] DIRECTIONS = { "northView", "east", "south", "west" };
     final GantryView crane;
+    final LookoutView lookout;
     CampusWalk walk;
 
-    GalleryView(GantryView crane) {
+    GalleryView(GantryView crane, LookoutView lookout) {
+        this.lookout = lookout;
         this.crane = crane;
     }
 
@@ -46,7 +48,9 @@ final class GalleryView {
 
     // The full-route shortcut and the return to the street share the model's bottom-right action.
     boolean usesActionSlot() {
-        return crane.open() || journey.open() || walk != null && ascent != null && !editing && !service.open();
+        return lookout.open() || crane.open()
+            || journey.open()
+            || walk != null && ascent != null && !editing && !service.open();
     }
 
     boolean pick(double x, double y) {
@@ -93,6 +97,7 @@ final class GalleryView {
     }
 
     String title() {
+        if (lookout.open()) return label("lookDeck");
         return label(
             crane.open() ? "crane" : journey.open() ? journey.titleKey() : service.open() ? "service" : "walk");
     }
@@ -119,6 +124,7 @@ final class GalleryView {
     }
 
     void show(CampusWalk next) {
+        lookout.close();
         crane.close();
         if (ascent != null && ascent.layout != next.layout) ascent = null;
         walk = next;
@@ -128,6 +134,7 @@ final class GalleryView {
     }
 
     boolean close() {
+        lookout.close();
         crane.close();
         service.close();
         journey.close();
@@ -198,7 +205,21 @@ final class GalleryView {
     }
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
-        BooleanSupplier visible = () -> walk != null && !editing && !service.open() && !journey.open() && !crane.open();
+        BooleanSupplier visible = () -> walk != null && !editing
+            && !service.open()
+            && !journey.open()
+            && !crane.open()
+            && !lookout.open();
+        lookout.attach(host, panel, ready, this::close);
+        host.viewButton(
+            panel,
+            206,
+            15,
+            96,
+            () -> label("lookDeck") + " >",
+            ready,
+            () -> lookout.show(walk, false),
+            () -> visible.getAsBoolean() && (walk.terrace || walk.entrance == null || !walk.arrived()));
         crane.attach(host, panel, ready);
         host.viewButton(
             panel,
@@ -238,7 +259,7 @@ final class GalleryView {
             () -> fromStair ? label("stairs") : "3D",
             () -> true,
             this::close,
-            () -> walk != null && !service.open() && !journey.open() && !crane.open());
+            () -> walk != null && !service.open() && !journey.open() && !crane.open() && !lookout.open());
         finishControls(host, panel, ready);
         host.viewButton(
             panel,
@@ -350,7 +371,7 @@ final class GalleryView {
                     walk.heading = Math.floorMod(walk.heading + d, 4);
                     return true;
                 },
-                () -> walk != null && !service.open() && !journey.open() && !crane.open());
+                () -> walk != null && !service.open() && !journey.open() && !crane.open() && !lookout.open());
         }
     }
 
@@ -399,6 +420,10 @@ final class GalleryView {
     }
 
     void draw() {
+        if (lookout.open()) {
+            lookout.draw();
+            return;
+        }
         if (crane.open()) {
             crane.draw();
             return;

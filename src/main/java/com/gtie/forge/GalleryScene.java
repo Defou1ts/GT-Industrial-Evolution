@@ -36,16 +36,30 @@ final class GalleryScene {
     final List<Box> boxes = new ArrayList<>(1200);
     private final CampusWalk walk;
     private final int ceiling;
+    private final CampusLookout lookout;
 
     GalleryScene(CampusWalk walk) {
         this(walk, null);
     }
 
     GalleryScene(CampusWalk walk, Part shop) {
+        this(walk, shop, retained(walk));
+    }
+
+    private static CampusLookout retained(CampusWalk walk) {
+        CampusFloors f = walk.layout.floors;
+        if (f.lookout == 0 || (f.lookout >> 1) != walk.level) return null;
+        CampusLookout deck = new CampusLookout(f, f.lookout);
+        return walk.layout.protectedArea(deck.area) ? null : deck;
+    }
+
+    GalleryScene(CampusWalk walk, Part shop, CampusLookout proposal) {
         this.walk = walk;
+        lookout = proposal;
         ceiling = walk.clearance;
         ring();
         hall();
+        if (lookout != null) balcony();
         for (Part p : walk.layout.parts) {
             if (p.level != walk.level) continue;
             if (p.kind == Kind.CORE) tower(p);
@@ -83,7 +97,8 @@ final class GalleryScene {
                 deck(84, i, 3, 1);
                 for (int edge : new int[] { 60, 84 }) {
                     double a = edge == 60 ? 60 : 83.88;
-                    if (free(i, edge == 60 ? 59 : 84, 1, 1)) {
+                    if ((edge != 84 || lookout == null || !lookout.entrance(i))
+                        && free(i, edge == 60 ? 59 : 84, 1, 1)) {
                         box(DARK, i, a, 1, .12, -.42, .18);
                         box(CYAN, i, a, 1, .12, .96, 1.05);
                         box(STEEL, i, a, 1, .12, .51, .56);
@@ -115,6 +130,35 @@ final class GalleryScene {
         for (int x : new int[] { 54, 87 }) for (int z : new int[] { 57, 84 }) deck(x, z, 3, 3);
     }
 
+    // Inset highlights and thin mullions keep the glass floor and rail legible in the opaque box renderer.
+    private void balcony() {
+        Part p = lookout.platform;
+        for (int z = p.z; z <= CampusLookout.GATE; z++) for (int x = p.x; x < p.x + p.width; x++) {
+            Survey.Cell tile = lookout.target(x, z, 0);
+            if (tile == Survey.Cell.AIR) continue;
+            boolean glass = tile == Survey.Cell.GLASS;
+            box(glass ? GLASS : tile == Survey.Cell.GLOW ? LIGHT : IVORY, x, z, 1, 1, -.52, -.02);
+            box(STEEL, x, z, 1, .038, -.025, .006);
+            box(STEEL, x, z, .038, 1, -.025, .006);
+            if (glass) {
+                box(0x77cbd6, x + .10, z + .13, .07, .56, -.02, .01);
+                box(0x77cbd6, x + .22, z + .13, .04, .26, -.02, .01);
+            } else if (lookout.entrance(x)) box(CYAN, x + .10, z + .36, .8, .14, -.02, .012);
+            if (lookout.target(x, z, 1) != Survey.Cell.GLASS) continue;
+            boolean side = x == p.x || x == p.x + p.width - 1;
+            double u = side ? x + (x == p.x ? .06 : .84) : x, v = side ? z : z + (z == p.z ? .06 : .84);
+            double w = side ? .1 : 1, d = side ? 1 : .1;
+            box(STEEL, u, v, w, d, 0, .13);
+            box(0x93dce1, u, v, w, d, .43, .53);
+            box(CYAN, u, v, w, d, .91, 1);
+            box(IVORY, u, v, .1, .1, 0, 1);
+            if (side && (z == p.z || z == CampusLookout.LIP)) {
+                box(CYAN, x, z == p.z ? z + .06 : z + .84, 1, .1, .91, 1);
+                box(GOLD, u, v, .13, .13, .75, 1.06);
+            }
+        }
+    }
+
     private void hall() {
         double down = Math.max(-14, walk.layout.floors.get(0).y - walk.y);
         if (free(60, 60, 24, 24)) {
@@ -136,17 +180,31 @@ final class GalleryScene {
             box(STEEL, 69, 69, 6, 6, 1.6, 1.92);
             box(0x77f8df, 70, 70, 4, 4, 1.92, 2.13);
             display(walk.layout.floors.base);
+        } else if (lookout != null) {
+            // Keep a protected central line visible through the gap between the two displays.
+            for (int x : new int[] { 62, 78 }) {
+                if (!free(x, 68, 4, 2)) continue;
+                for (int j : new int[] { 0, 3 }) {
+                    box(STEEL, x + j, 68, 1, 1, down, ceiling);
+                    box(CYAN, x + j + .38, 69, .24, .05, down + .5, ceiling - .25);
+                }
+                box(BLUE, x + 1, 68, 2, .95, -.5, 2.7);
+                for (int j = 0; j < 5; j++)
+                    box(j == 4 ? IVORY : CYAN, x + 1.15, 69, 1.7 - .27 * (j % 3), .08, .15 + .48 * j, .29 + .48 * j);
+            }
         }
         int high = walk.layout.order[walk.layout.order.length - 1];
         int height = walk.layout.floors.get(high).height;
         new CampusCanopy(walk.layout, high, height).detail(boxes, walk.y);
         for (int i = 60; i < 84; i += 4) {
             for (int e : new int[] { 60, 83 }) {
-                if (free(i, e, 1, 1)) pillar(i + .1, e + .2, down);
+                if ((e != 83 || lookout == null || !lookout.platform.meets(i, e, 1, 1)) && free(i, e, 1, 1))
+                    pillar(i + .1, e + .2, down);
                 if (free(e, i, 1, 1)) pillar(e + .2, i + .1, down);
             }
         }
         for (int i : new int[] { 61, 65, 77, 81 }) for (int z : new int[] { 59, 84 }) {
+            if (z == 84 && lookout != null && (lookout.entrance(i) || lookout.entrance(i + 1))) continue;
             if (!free(i, z, 2, 1)) continue;
             box(IVORY, i, z, 2, .74, 0, .38);
             box(LEAF, i + .06, z + .03, 1.88, .66, .38, .7);

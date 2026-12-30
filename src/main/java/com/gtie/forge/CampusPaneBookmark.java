@@ -41,7 +41,8 @@ final class CampusPaneBookmark {
 
     CampusPaneBookmark(CampusFacade bed, int tick) {
         this(bed, -1, tick, -1, null, -1, 0, false, false);
-        if (bed.bed == null && bed.crane == null) throw new IllegalArgumentException("Expected a bed or crane");
+        if (bed.bed == null && bed.crane == null && bed.lookout == null)
+            throw new IllegalArgumentException("Expected a room fixture or lookout");
     }
 
     private CampusPaneBookmark(CampusFacade wall, int section, int tick, int doorway, CampusWorkshopWalk walk, int side,
@@ -61,8 +62,10 @@ final class CampusPaneBookmark {
         north = wall.plan.north;
         revision = wall.plan.revision;
         x = wall.x;
-        minX = wall.bed != null || wall.crane != null ? wall.minX() : walk == null ? x - 1 : walk.west();
-        maxX = wall.bed != null || wall.crane != null ? wall.maxX() : walk == null ? x + 1 : walk.east();
+        minX = wall.bed != null || wall.crane != null || wall.lookout != null ? wall.minX()
+            : walk == null ? x - 1 : walk.west();
+        maxX = wall.bed != null || wall.crane != null || wall.lookout != null ? wall.maxX()
+            : walk == null ? x + 1 : walk.east();
         y = wall.y;
         z = wall.z;
         minZ = wall.minZ();
@@ -80,7 +83,7 @@ final class CampusPaneBookmark {
         Pos o = page.origin;
         return dimension == o.dimension && o.x <= minX
             && o.x + page.width > maxX
-            && o.y < y
+            && (choice.section == CampusFacade.Section.LOOKOUT ? o.y <= y : o.y < y)
             && o.y + page.height >= y + height + (choice.garden() ? 1 : 0)
             && o.z <= minZ
             && o.z + page.depth > maxZ;

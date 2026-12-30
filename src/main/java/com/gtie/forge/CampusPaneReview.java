@@ -62,7 +62,8 @@ final class CampusPaneReview {
 
     static boolean markFixture(CampusFacade wall) {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
-        if (player == null || wall == null || wall.bed == null && wall.crane == null) return false;
+        if (player == null || wall == null || wall.bed == null && wall.crane == null && wall.lookout == null)
+            return false;
         if (fixtureMarked(wall)) {
             bookmark = null;
             owner = null;

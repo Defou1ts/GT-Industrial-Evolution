@@ -74,7 +74,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             && sync.plan().revision > 0
             && !changed()
             && !floors.changed();
-        gallery = new GalleryView(new GantryView(guide, saved, canLeave));
+        gallery = new GalleryView(new GantryView(guide, saved, canLeave), new LookoutView(guide, saved, canLeave));
         panes = new CampusPaneView(new CampusPaneReview(guide, page, saved, canLeave));
         pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave), panes);
         bed = new CampusBedView(guide, saved, canLeave);
@@ -310,6 +310,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     boolean resume(CampusPaneBookmark target) {
         CampusFacade wall = target.resolve(sync.plan(), page);
         if (wall == null || floors.changed() || !show(wall.plan.sector(wall.x, wall.z), wall.y)) return false;
+        if (wall.lookout != null) {
+            gallery.open(camera.layout, wall.room.level, null);
+            if (gallery.lookout.resume(gallery.walk, wall)) return true;
+            close();
+            return false;
+        }
         if (wall.crane != null) {
             CampusWalk walk = CampusWalk.toCrane(camera.layout, wall.room.level);
             if (walk != null && walk.foundry.bay.id == wall.choice.bay) {
@@ -1061,6 +1067,26 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private boolean upperView() {
         return streetAvailable() && current().y > camera.layout.floors.get(0).y;
+    }
+
+    boolean editLookout(int code, boolean restore) {
+        CampusWalk walk = gallery.walk;
+        if (walk == null || !gallery.lookout.open() || restore && undo.isEmpty()) return false;
+        CampusFloors next = restore ? undo.peek().floors : walk.layout.floors.overlook(code);
+        if (next == null || !change(next, restore)) return false;
+        CampusWalk updated = new CampusWalk(
+            camera.layout,
+            walk.level,
+            walk.terrace,
+            walk.sideDoor(),
+            walk.entry,
+            walk.bridge);
+        updated.select(walk.route == walk.direct ? updated.direct : updated.detour);
+        updated.go(walk.index);
+        updated.heading = walk.heading;
+        gallery.show(updated);
+        gallery.undoPin = false;
+        return gallery.lookout.show(updated, !restore);
     }
 
     boolean editGallery(Action action) {

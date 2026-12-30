@@ -5,7 +5,7 @@ import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.Survey.Cell;
 
-/** Local focus only. The complete terrace is inspected on every live refresh. */
+/** Local focus only. The complete terrace or balcony is inspected on every live refresh. */
 final class CampusGardenScope {
 
     private final CampusFacade wall;
@@ -17,7 +17,7 @@ final class CampusGardenScope {
     private static final String[] PARTS = { "nearEntry", "deckSpan", "farEntry", "cascade" };
 
     CampusGardenScope(CampusFacade wall) {
-        if (!wall.choice.landing()) throw new IllegalArgumentException();
+        if (!wall.choice.landing() && wall.lookout == null) throw new IllegalArgumentException();
         this.wall = wall;
     }
 
@@ -34,7 +34,7 @@ final class CampusGardenScope {
     }
 
     boolean hasParts() {
-        return wall.bed.terrace.through;
+        return wall.bed != null && wall.bed.terrace.through;
     }
 
     String partKey() {

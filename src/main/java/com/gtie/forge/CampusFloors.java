@@ -20,6 +20,7 @@ final class CampusFloors {
         0,
         0,
         -1,
+        0,
         CampusRooms.EMPTY);
 
     static final class Floor {
@@ -52,10 +53,13 @@ final class CampusFloors {
 
     // Ground-floor control room. Each pose has three positions, four rotations and a mirrored desk.
     final int post, copy;
+    // One optional observation deck. 0 is absent, bits 1..3 address an upper floor, bit 0 chooses east.
+    final int lookout;
     final CampusRooms rooms;
 
     private CampusFloors(Floor[] floors, int wings, int styles, CampusStyle base, int palettes, int overrides, int post,
-        int copy, CampusRooms rooms) {
+        int copy, int lookout, CampusRooms rooms) {
+        this.lookout = lookout;
         this.rooms = rooms;
         this.post = post;
         this.copy = copy;
@@ -69,7 +73,7 @@ final class CampusFloors {
 
     CampusFloors place(int pose, int twin) {
         if (size() == 0 || pose < 0 || pose >= 24 || twin < -1 || twin >= 24) return null;
-        return new CampusFloors(floors, wings, styles, base, palettes, overrides, pose, twin, rooms);
+        return new CampusFloors(floors, wings, styles, base, palettes, overrides, pose, twin, lookout, rooms);
     }
 
     CampusFloors patch(int id, CampusRooms.Bay bay) {
@@ -79,7 +83,13 @@ final class CampusFloors {
         }
         CampusRooms next = rooms.replace(id, bay);
         return next == null ? null
-            : new CampusFloors(floors, wings, styles, base, palettes, overrides, post, copy, next);
+            : new CampusFloors(floors, wings, styles, base, palettes, overrides, post, copy, lookout, next);
+    }
+
+    CampusFloors overlook(int code) {
+        if (code != 0 && !CampusLookout.valid(this, code)) return null;
+        return code == lookout ? this
+            : new CampusFloors(floors, wings, styles, base, palettes, overrides, post, copy, code, rooms);
     }
 
     boolean samePost(CampusFloors other) {
@@ -93,7 +103,17 @@ final class CampusFloors {
 
     CampusFloors swap(int district) {
         if (size() == 0 || bit(district) == 0) return null;
-        return new CampusFloors(floors, wings ^ bit(district), styles, base, palettes, overrides, post, copy, rooms);
+        return new CampusFloors(
+            floors,
+            wings ^ bit(district),
+            styles,
+            base,
+            palettes,
+            overrides,
+            post,
+            copy,
+            lookout,
+            rooms);
     }
 
     CampusStyle style(int district) {
@@ -117,6 +137,7 @@ final class CampusFloors {
             follow ? overrides & ~bit : overrides | bit,
             post,
             copy,
+            lookout,
             rooms);
     }
 
@@ -131,7 +152,7 @@ final class CampusFloors {
             fixed |= bit;
             codes |= base.code << (3 * i);
         }
-        return new CampusFloors(floors, wings, codes, value, palettes, fixed, post, copy, rooms);
+        return new CampusFloors(floors, wings, codes, value, palettes, fixed, post, copy, lookout, rooms);
     }
 
     int palette(int district) {
@@ -159,11 +180,12 @@ final class CampusFloors {
             next = (next & ~(3 << shift)) | (code << shift);
         }
         return next == palettes ? this
-            : new CampusFloors(floors, wings, styles, base, next, overrides, post, copy, rooms);
+            : new CampusFloors(floors, wings, styles, base, next, overrides, post, copy, lookout, rooms);
     }
 
     boolean sameDesign(CampusFloors other) {
-        return wings == other.wings && base == other.base
+        return lookout == other.lookout && wings == other.wings
+            && base == other.base
             && overrides == other.overrides
             && styles == other.styles
             && palettes == other.palettes;
@@ -211,9 +233,21 @@ final class CampusFloors {
         }
         Floor[] next = Arrays.copyOf(floors, Math.max(slot + 1, size()));
         next[slot] = new Floor(name, y, height);
+        if (lookout != 0 && (slot == lookout >> 1 || slot == 0)
+            && (floors[slot].y != y || floors[slot].height != height)) return null;
         if (rooms.pinned(slot) && (floors[slot].y != y || floors[slot].height != height)) return null;
-        CampusFloors edited = new CampusFloors(next, wings, styles, base, palettes, overrides, post, copy, rooms);
-        return rooms.valid(edited) ? edited : null;
+        CampusFloors edited = new CampusFloors(
+            next,
+            wings,
+            styles,
+            base,
+            palettes,
+            overrides,
+            post,
+            copy,
+            lookout,
+            rooms);
+        return rooms.valid(edited) && (lookout == 0 || CampusLookout.valid(edited, lookout)) ? edited : null;
     }
 
     void write(PacketBuffer out) {
@@ -224,14 +258,16 @@ final class CampusFloors {
             out.writeByte(overrides);
             if (palettes != 0) out.writeShort(palettes);
         }
-        boolean office = !samePost(EMPTY);
+        boolean office = !samePost(EMPTY) || lookout != 0;
         out.writeByte(
             size() | (wings == 0 ? 0 : 128) | (office ? 64 : 0) | (rooms.empty() ? 0 : 32) | (styles == 0 ? 0 : 16));
         if (styles != 0) out.writeMedium(styles);
         if (wings != 0) out.writeByte(wings);
         if (office) {
-            out.writeByte(post);
-            out.writeByte(copy + 1);
+            // Poses use five bits. Require both extension markers, so old readers fail closed.
+            int marker = lookout == 0 ? 0 : 128;
+            out.writeByte(post | marker | ((lookout & 3) << 5));
+            out.writeByte((copy + 1) | marker | ((lookout >> 2) << 5));
         }
         if (!rooms.empty()) rooms.write(out);
         for (Floor f : floors) {
@@ -271,7 +307,7 @@ final class CampusFloors {
         if (overrides < 0) overrides = nonzero;
         else if ((nonzero & ~overrides) != 0 || palettes == 0 && base == CampusStyle.HYBRID && overrides == nonzero)
             return null;
-        int mask = 0, pose = 0, twin = -1;
+        int mask = 0, pose = 0, twin = -1, lookout = 0;
         if ((flags & 128) != 0) {
             if (!in.isReadable()) return null;
             mask = in.readUnsignedByte();
@@ -280,8 +316,15 @@ final class CampusFloors {
         if ((flags & 64) != 0) {
             if (in.readableBytes() < 2) return null;
             pose = in.readUnsignedByte();
-            twin = in.readUnsignedByte() - 1;
-            if (pose >= 24 || twin >= 24 || pose == 0 && twin == -1) return null;
+            int second = in.readUnsignedByte();
+            if ((pose & second & 128) != 0) {
+                lookout = ((pose >> 5) & 3) | ((second >> 3) & 12);
+                if (lookout < 2) return null;
+                pose &= 31;
+                second &= 31;
+            }
+            twin = second - 1;
+            if (pose >= 24 || twin >= 24 || pose == 0 && twin == -1 && lookout == 0) return null;
         }
         CampusRooms rooms = (flags & 32) == 0 ? CampusRooms.EMPTY : CampusRooms.read(in);
         if (rooms == null) return null;
@@ -301,8 +344,9 @@ final class CampusFloors {
             overrides,
             pose,
             twin,
+            lookout,
             rooms);
-        return rooms.valid(value) ? value : null;
+        return rooms.valid(value) && (lookout == 0 || CampusLookout.valid(value, lookout)) ? value : null;
     }
 
     byte[] encode() {
