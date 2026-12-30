@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Fit a greenhouse in the east wing](docs/demo-ru.md#теплица-на-востоке). Preview either wall and the neighbouring room, fit the bed and entrance in one reversible edit, then survey the saved room and guide manual placement from a chosen gap. Back up first. Older versions reject plans with beds.
 - [Add a lit tool rack](docs/demo-ru.md#стеллаж-для-инструментов) to a workshop. Pick a wall, keep both desks and undo the whole entrance layout in one step. Reopen the rack after a survey, check materials and routes, then start the manual guide at a chosen gap. Tools and bins are decorative. Back up before saving a rack as older versions cannot read it.
 - [Plan and build both workshop desks](docs/demo-ru.md#два-стола-в-мастерской). Fit them with the entrance in one undoable edit. Open the saved pair from the street, check materials by wall and sector, inspect both routes to each desk and the rear aisle, then choose which side to build first. The manual guide switches sectors as you finish them.
 - [Build a saved workshop desk by hand](docs/demo-ru.md#смета-стола). Return to its wall after a survey, check installed masonry, glass and lights, inspect both paths from the street and start a 1:1 guide at a selected gap. A blocked path stops the guide. The instruments remain decorative.
