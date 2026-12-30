@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Extend the greenhouse stair](docs/demo-ru.md#мост-теплицы) to a second garden landing. Walk both ways over the glass bridge, start the hand-building guide underfoot and focus it by sector and height. Back up before saving. Older versions reject rooms with a bridge.
 - [Add a garden stair](docs/demo-ru.md#лестница-теплицы) to the greenhouse. Walk up either side, turn at the planted landing and start the checked 1:1 guide with the support under a chosen tread. Back up before saving. Older builds reject stepped terraces.
 - [Fit a greenhouse terrace](docs/demo-ru.md#терраса-теплицы) with a glass lookout opposite a decorative cascade. Compare both sides, undo or save the edit, survey the dry structure and choose which sector to build first in the manual guide. Back up first. Older versions reject rooms with terraces.
 - [Fit a greenhouse in the east wing](docs/demo-ru.md#теплица-на-востоке). Preview either wall and the neighbouring room, fit the bed and entrance in one reversible edit, then survey the saved room and guide manual placement from a chosen gap. Back up first. Older versions reject plans with beds.
