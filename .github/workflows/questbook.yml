@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python3 -m unittest discover -s tools
       - run: python3 tools/build_questbook.py
       - uses: actions/upload-artifact@v4
         with:

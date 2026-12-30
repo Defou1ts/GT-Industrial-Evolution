@@ -1,3 +1,19 @@
 repositories {
     maven { url = uri("https://nexus.gtnewhorizons.com/repository/public/") }
+
+    // Forge hosts these legacy FML jars without POMs. Only these coordinates need artifact metadata.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Forge legacy Scala"
+                url = uri("https://maven.minecraftforge.net/")
+                metadataSources { artifact() }
+            }
+        }
+        filter {
+            includeVersion("org.scala-lang", "scala-parser-combinators_2.11", "1.0.1")
+            includeVersion("org.scala-lang", "scala-swing_2.11", "1.0.1")
+            includeVersion("org.scala-lang", "scala-xml_2.11", "1.0.2")
+        }
+    }
 }
