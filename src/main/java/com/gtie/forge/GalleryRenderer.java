@@ -76,7 +76,7 @@ final class GalleryRenderer {
 
     GalleryRenderer(DistrictTapScene scene, TerraceWalk walk) {
         boxes = scene.boxes;
-        horizon = walk == null ? H / 2 - 20 : walk.descending ? 44 : 102;
+        horizon = walk == null ? H / 2 - 20 : walk.crossing() ? 55 : walk.descending ? 44 : 102;
         focal = walk == null ? 167 : 136;
     }
 

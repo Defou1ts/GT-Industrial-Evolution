@@ -114,6 +114,7 @@ public final class ArchitectOverlay {
             guide.deck = deck;
             guide.flight = flight;
             guide.facade = facade;
+            if (facade != null && facade.choice.landing()) guide.garden = new CampusGardenScope(facade);
             guide.scope = scope;
             guide.pane = pane;
             INSTANCE.shaft = null;
@@ -653,6 +654,7 @@ public final class ArchitectOverlay {
         CampusFacade facade;
         CampusTrimScope scope;
         CampusPaneScope pane;
+        CampusGardenScope garden;
         CampusFlight.Bill progress, visible;
         CampusTrim.Pass pass = CampusTrim.Pass.ALL;
         boolean held;
@@ -697,16 +699,18 @@ public final class ArchitectOverlay {
         }
 
         private CampusFlight.Bill filtered() {
+            if (garden != null) return garden.visible(progress);
             if (pane != null) return pane.visible(progress);
             return scope == null ? facade.trim.visible(progress, facade.choice.phase, pass)
                 : scope.visible(progress, pass);
         }
 
         void filter(Minecraft mc) {
-            if (facade == null || pane == null && facade.trim == null) return;
+            if (facade == null || pane == null && garden == null && facade.trim == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
-                if (pane != null) pane.next(progress);
+                if (garden != null) garden.next(progress, GuiScreen.isCtrlKeyDown());
+                else if (pane != null) pane.next(progress);
                 else if (scope != null && GuiScreen.isCtrlKeyDown()) scope.nextSector(progress, pass);
                 else if (scope != null
                     && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
@@ -725,7 +729,7 @@ public final class ArchitectOverlay {
                     : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
                 visible = facade != null && facade.desk != null ? facade.desk.visible(progress)
-                    : pane != null || scope != null || canFilter() ? filtered() : progress;
+                    : garden != null || pane != null || scope != null || canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -1024,7 +1028,8 @@ public final class ArchitectOverlay {
         else if (active.stopped) next = CampusDeckView.problem(b.issue);
         else if (b.missing.isEmpty()) next = active.progress.missing.isEmpty() ? I18n.format("gtie.deck.complete")
             : I18n.format(
-                active.scope == null && active.pane == null ? "gtie.model.trimPassDone" : "gtie.model.pairDone",
+                active.scope == null && active.pane == null && active.garden == null ? "gtie.model.trimPassDone"
+                    : "gtie.model.pairDone",
                 active.progress.missing.size());
         else {
             CampusFlight.Point point = b.missing.get(0);
@@ -1047,6 +1052,22 @@ public final class ArchitectOverlay {
                     + active.facade.points.size()
                     + "    +"
                     + active.progress.missing.size(),
+                center,
+                y - 39,
+                Scada.INCOMING);
+        }
+        if (active.garden != null && !active.stopped) {
+            int sector = active.garden.sector(), height = active.garden.height();
+            String area = sector < 0 ? I18n.format("gtie.model.cutAll") : CampusPlan.label(sector);
+            String course = height < 0 ? "*" : Integer.toString(height);
+            routeLine(
+                "Ctrl+H  " + area
+                    + "    H  Y "
+                    + course
+                    + "    "
+                    + active.progress.done
+                    + "/"
+                    + active.facade.points.size(),
                 center,
                 y - 39,
                 Scada.INCOMING);

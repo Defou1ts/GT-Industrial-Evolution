@@ -1957,9 +1957,9 @@ public final class CampusFacadeTest {
         Request quote = new Request(12, 1, null, null, choose(Section.ROOM), false);
         for (Section section : Section.values()) {
             buf.clear();
-            Choice part = section == Section.BED || section == Section.TERRACE || section == Section.GARDEN_STAIR
-                ? new Choice(20, 0, 0, Finish.QUARTZ, section)
-                : choose(section);
+            Choice part = section == Section.BED || section == Section.TERRACE
+                || section == Section.GARDEN_STAIR
+                || section == Section.GARDEN_BRIDGE ? new Choice(20, 0, 0, Finish.QUARTZ, section) : choose(section);
             new Request(12, 2, null, null, part, true).write(buf);
             assertEquals(16, buf.readableBytes());
             Request decoded = CampusDeckSync.decode(8, buf);

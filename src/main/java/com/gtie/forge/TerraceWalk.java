@@ -15,26 +15,58 @@ final class TerraceWalk {
         direction = terrace.side == 1 ? 1 : -1;
     }
 
+    // On the outside of the bend the walker takes two more steps. Both lanes
+    // turn on a solid elbow and end side by side on the second planted deck.
+    private boolean outer() {
+        return lane == (terrace.outward > 0 ? 0 : 1);
+    }
+
+    private int bend() {
+        return outer() ? 7 : 6;
+    }
+
+    private int column() {
+        return at - bend() + (outer() ? 1 : 2);
+    }
+
+    int stops() {
+        return terrace.bridge ? (outer() ? 16 : 14) : DISTANCE.length;
+    }
+
+    boolean crossing() {
+        return terrace.bridge && (at > bend() || at == bend() && !descending);
+    }
+
+    void switchLane() {
+        int n = column();
+        boolean span = terrace.bridge && at > 6;
+        lane = 1 - lane;
+        if (span) at = bend() + Math.max(0, n - (outer() ? 1 : 2));
+    }
+
     boolean move() {
         int next = at + (descending ? -1 : 1);
-        if (next < 0 || next >= DISTANCE.length) return false;
+        if (next < 0 || next >= stops()) return false;
         at = next;
         return true;
     }
 
     boolean end() {
-        return at == (descending ? 0 : DISTANCE.length - 1);
+        return at == (descending ? 0 : stops() - 1);
     }
 
     int heading() {
+        if (crossing()) return (terrace.outward == 1) != descending ? CampusWalk.EAST : CampusWalk.WEST;
         return (direction == 1) != descending ? CampusWalk.SOUTH : CampusWalk.NORTH;
     }
 
     double x() {
+        if (terrace.bridge && at > 6) return terrace.localX(column()) + .5;
         return terrace.left + 1.5 + lane;
     }
 
     double z() {
+        if (terrace.bridge && at > 6) return terrace.middle + direction * (outer() ? 4.5 : 3.5);
         return terrace.middle + direction * DISTANCE[at];
     }
 

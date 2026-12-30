@@ -14,9 +14,12 @@ import com.gtie.forge.Survey.Cell;
 final class CampusTerrace {
 
     static final int COUNT = 36;
-    final int left, middle, side, firstRow, endRow;
-    final boolean stepped;
+    // Stair and elbow (4), glass span (4), second landing (2), end rail (1).
+    static final int BRIDGE_WIDTH = 11;
+    final int left, middle, side, firstRow, endRow, outward;
+    final boolean stepped, bridge;
     private final Cell masonry;
+    private int[] totals;
     private final Map<Pos, Integer> indices = new HashMap<>();
 
     CampusTerrace(Part room) {
@@ -26,8 +29,12 @@ final class CampusTerrace {
             .cascade();
         stepped = room.roomData()
             .stepped();
-        firstRow = middle - (stepped && side == 2 ? 5 : 4);
-        endRow = middle + (stepped && side == 1 ? 5 : 4);
+        bridge = room.roomData()
+            .bridged();
+        outward = (room.bay.q & 1) == 0 ? 1 : -1;
+        int reach = bridge ? 6 : stepped ? 5 : 4;
+        firstRow = middle - (side == 2 ? reach : 4);
+        endRow = middle + (side == 1 ? reach : 4);
         masonry = CampusFacade.finish(room.bay, room.slot).cell;
     }
 
@@ -44,13 +51,21 @@ final class CampusTerrace {
             int x = area.x + 1, z = room.z + room.d / 2 + (room.cascade() == 1 ? 2 : -4);
             // The two outer upper bays are occupied by the fixed raised garden.
             if ((bay.q & 1) != 0) return false;
-            CampusRooms.Room opening = new CampusRooms.Room(x, z, 2, 2, 0, 0);
+            // Include the extra row around the corner but keep both head cells clear along the stair.
+            if (room.bridged() && room.cascade() == 2) z--;
+            CampusRooms.Room opening = new CampusRooms.Room(
+                x,
+                z,
+                room.bridged() ? BRIDGE_WIDTH - 2 : 2,
+                room.bridged() ? 3 : 2,
+                0,
+                0);
             CampusRooms.Bay above = CampusRooms.layout(floors, i * 36 + bay.id);
             for (int slot = 0; slot < above.size(); slot++) {
                 CampusRooms.Room path = above.entrance(slot)
                     .lane(above.q, above.curb());
-                if (above.room(slot)
-                    .overlaps(opening) || path != null && path.overlaps(opening)) return false;
+                CampusRooms.Room upper = above.room(slot);
+                if (upper.overlaps(opening) || path != null && path.overlaps(opening)) return false;
             }
         }
         return true;
@@ -73,8 +88,23 @@ final class CampusTerrace {
                 .stepped() ? 5 : 4);
     }
 
+    int width() {
+        return bridge ? BRIDGE_WIDTH : 4;
+    }
+
+    // Column numbers always increase away from the room, also on west-facing terraces.
+    int column(int i) {
+        return outward > 0 ? i - left : left + 3 - i;
+    }
+
+    int localX(int column) {
+        return outward > 0 ? left + column : left + 3 - column;
+    }
+
     boolean contains(int i, int j) {
-        return i >= left && i < left + 4 && j >= firstRow && j < endRow;
+        int n = column(i);
+        if (n < 0 || n >= width() || j < firstRow || j >= endRow) return false;
+        return n < 4 || (side == 1 ? j >= middle + 2 : j < middle - 2);
     }
 
     int row(boolean cascade, int step) {
@@ -86,7 +116,9 @@ final class CampusTerrace {
     }
 
     int top(int i, int j) {
-        return stepped && (i == left + 1 || i == left + 2) && (j == row(false, 1) || j == row(false, 2)) ? 4 : 3;
+        int n = column(i);
+        if (bridge && n > 0 && n < BRIDGE_WIDTH - 1 && (j == row(false, 2) || j == row(false, 3))) return 4;
+        return stepped && (n == 1 || n == 2) && (j == row(false, 1) || j == row(false, 2)) ? 4 : 3;
     }
 
     private Cell lookout(boolean edge, int step, int rise) {
@@ -101,6 +133,18 @@ final class CampusTerrace {
         return step == 2 ? Cell.HEDGE : Cell.GLASS;
     }
 
+    private Cell bridgeBlock(int n, int step, int rise) {
+        // The outer rail of the stair opens onto the deck. Keep the inner planter.
+        if (n < 4 && step < 2) return lookout(n == 0 || n == 3, step, rise);
+        boolean rail = step == 4 || n == 0 || n == BRIDGE_WIDTH - 1 || step == 1;
+        boolean span = n >= 4 && n < 8;
+        if (rise == 1) return span ? Cell.AIR : masonry;
+        boolean lamp = rail && (n == 0 || n == 3 || n == 8 || n == BRIDGE_WIDTH - 1);
+        if (rise == 2) return lamp ? Cell.GLOW : span ? Cell.GLASS : masonry;
+        if (!rail) return Cell.AIR;
+        return lamp ? Cell.HEDGE : Cell.GLASS;
+    }
+
     // Rows count away from the clear path. Empty recesses are required air, never a water placement.
     Cell target(int i, int j, int rise) {
         int step = j < middle ? middle - 2 - j : j - middle - 1;
@@ -112,29 +156,55 @@ final class CampusTerrace {
             if (rise == 3 && end) return Cell.GLOW;
             return rise == 2 && !end ? Cell.GLASS : masonry;
         }
+        if (bridge) return bridgeBlock(column(i), step, rise);
         if (stepped) return lookout(end, step, rise);
         if (rise == 1) return step == 2 && !end ? Cell.GLASS : masonry;
         if (rise == 2 && step == 2) return end ? Cell.HEDGE : Cell.GLASS;
         return Cell.AIR;
     }
 
+    // The bill can be open for many frames. Count the small local shape once on demand.
     int total() {
-        return stepped ? 58 : COUNT;
+        return count(null);
     }
 
     int count(Cell cell) {
-        int total = 0;
-        for (int i = left; i < left + 4; i++)
-            for (int j = firstRow; j < endRow; j++) for (int k = 1; k <= 3; k++) if (target(i, j, k) == cell) total++;
-        return total;
+        if (totals == null) {
+            totals = new int[Cell.values().length + 1];
+            for (int n = 0; n < width(); n++) {
+                int i = localX(n);
+                for (int j = firstRow; j < endRow; j++) {
+                    if (!contains(i, j)) continue;
+                    for (int k = 1; k <= 3; k++) {
+                        Cell actual = target(i, j, k);
+                        if (actual == Cell.AIR) continue;
+                        totals[actual.ordinal()]++;
+                        totals[totals.length - 1]++;
+                    }
+                }
+            }
+        }
+        return totals[cell == null ? totals.length - 1 : cell.ordinal()];
+    }
+
+    String sectors(CampusPlan plan, Part room) {
+        java.util.Set<String> labels = new java.util.LinkedHashSet<>();
+        for (int j = firstRow; j < endRow; j++) for (int n = 0; n < width(); n++) {
+            int i = localX(n);
+            if (contains(i, j))
+                labels.add(CampusPlan.label(plan.sector(plan.west + room.x + i, plan.north + room.z + j)));
+        }
+        return String.join(" ", labels);
     }
 
     void generate(CampusFacade wall) {
         // Finish each course from the pool to the outlook before moving up.
-        for (int k = 1; k <= 3; k++)
-            for (int wing = 0; wing < 2; wing++) for (int step = 0; step < (stepped && wing == 1 ? 4 : 3); step++) {
+        for (int k = 1; k <= 3; k++) for (int wing = 0; wing < 2; wing++)
+            for (int step = 0; step < (stepped && wing == 1 ? bridge ? 5 : 4 : 3); step++) {
                 int j = row(wing == 0, step);
-                for (int i = left; i < left + 4; i++) {
+                for (int n = 0; n < width(); n++) {
+                    int i = bridge ? localX(n) : left + n;
+                    if (!contains(i, j)) continue;
                     Cell cell = target(i, j, k);
                     if (cell == Cell.AIR) continue;
                     Pos pos = new Pos(wall.plan.dimension, wall.x + i, wall.room.y + k, wall.z + j);

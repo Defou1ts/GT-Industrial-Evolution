@@ -24,9 +24,7 @@ final class CampusBed {
 
     // A picked tread includes its support. Selecting a gap or a sector explicitly replaces this local preference.
     boolean startUnderfoot(CampusFacade wall, Bill bill, TerraceWalk walk) {
-        if (wall.choice.section != CampusFacade.Section.GARDEN_STAIR || walk == null
-            || bill == null
-            || bill.issue != Issue.CLEAR) return false;
+        if (!wall.choice.stairs() || walk == null || bill == null || bill.issue != Issue.CLEAR) return false;
         for (int i = 0; i < wall.points.size(); i++) {
             Point point = wall.points.get(i);
             if (walk.below(wall, point) && bill.missing.contains(point)) {
@@ -117,6 +115,14 @@ final class CampusBed {
         east = (room.bay.q & 1) == 0 ? curb + 19 + room.bay.curb() : room.width;
     }
 
+    int firstRow(boolean landing) {
+        return landing && terrace != null ? Math.min(-1, terrace.firstRow) : -1;
+    }
+
+    int lastRow(boolean landing) {
+        return landing && terrace != null ? Math.max(room.depth, terrace.endRow - 1) : room.depth;
+    }
+
     Cell target(int i, int rise) {
         boolean end = i == 0 || i == span - 1;
         return rise == 1 ? (end ? material.cell : Cell.HEDGE) : (end ? Cell.GLOW : Cell.GLASS);
@@ -145,7 +151,7 @@ final class CampusBed {
     // Off-page edits are proposals only. Known conflicts cannot be hidden by editing outside the local view.
     boolean clear(CampusPlan plan, Survey page) {
         int x = plan.west + room.x - page.origin.x, z = plan.north + room.z - page.origin.z;
-        for (int j = -1; j <= room.depth; j++) for (int i = west; i <= east; i++) {
+        for (int j = firstRow(true); j <= lastRow(true); j++) for (int i = west; i <= east; i++) {
             boolean landing = terrace != null && terrace.contains(i, j);
             if (!landing && !caseAt(i, j) && !aisle(i, j)) continue;
             if (x + i < 0 || x + i >= page.width || z + j < 0 || z + j >= page.depth) continue;
@@ -167,11 +173,12 @@ final class CampusBed {
     // Up to 336 samples for the bed and approach. A landing adds at most 4 * 6 * 4 + 4 * 2 = 104.
     // Stairs add a four-column row and four overhead cells, up to 460 in all.
     // The two material lists never overlap. Both phases check the route and the planter.
+    // The bridge adds 32 columns of four and 16 head cells. At most 604 reads after page verification.
     Bill inspect(CampusFacade wall, ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         boolean buildingTerrace = wall.choice.landing();
         boolean[] placed = new boolean[wall.points.size()];
-        for (int j = -1; j <= room.depth; j++) for (int i = west; i <= east; i++) {
+        for (int j = firstRow(buildingTerrace); j <= lastRow(buildingTerrace); j++) for (int i = west; i <= east; i++) {
             boolean path = aisle(i, j), bed = caseAt(i, j);
             boolean rim = Math.abs(j - row) <= 1 && i >= left - 1 && i <= left + span;
             boolean landing = buildingTerrace && terrace.contains(i, j);

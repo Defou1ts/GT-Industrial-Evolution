@@ -32,7 +32,8 @@ final class CampusFacade {
         RACK(8, "rack"),
         BED(9, "bed"),
         TERRACE(10, "terrace"),
-        GARDEN_STAIR(11, "gardenStair");
+        GARDEN_STAIR(11, "gardenStair"),
+        GARDEN_BRIDGE(12, "gardenBridge");
 
         final int code;
         final String key;
@@ -80,7 +81,11 @@ final class CampusFacade {
         }
 
         boolean landing() {
-            return section == Section.TERRACE || section == Section.GARDEN_STAIR;
+            return section == Section.TERRACE || stairs();
+        }
+
+        boolean stairs() {
+            return section == Section.GARDEN_STAIR || section == Section.GARDEN_BRIDGE;
         }
 
         boolean valid() {
@@ -152,7 +157,9 @@ final class CampusFacade {
                         .cascade())
                     != choice.phase + 1
                 || choice.landing() && room.roomData()
-                    .stepped() != (choice.section == Section.GARDEN_STAIR)
+                    .stepped() != choice.stairs()
+                || choice.stairs() && room.roomData()
+                    .bridged() != (choice.section == Section.GARDEN_BRIDGE)
                 || !CampusBed.central(bay.entrance(choice.slot))
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);
@@ -214,13 +221,13 @@ final class CampusFacade {
             x = plan.west + room.x;
             z = plan.north + room.z;
             y = room.y + 1;
-            height = choice.section == Section.GARDEN_STAIR ? 3 : 2;
+            height = choice.stairs() ? 3 : 2;
             phases = 2;
             door = room.depth / 2;
             Pos o = page.origin;
             frame = minX() >= o.x && maxX() < o.x + page.width
-                && z > o.z
-                && z + room.depth < o.z + page.depth
+                && minZ() >= o.z
+                && maxZ() < o.z + page.depth
                 && room.y >= o.y
                 && y + height < o.y + page.height
                     ? PlatformDraft.local(page, x + bed.left - o.x, y - o.y, z + bed.row - o.z, bed.span, 1)
@@ -276,6 +283,14 @@ final class CampusFacade {
                 add(door == 1 ? 0 : door, k);
             }
         }
+    }
+
+    int minZ() {
+        return z + (bed == null ? -1 : bed.firstRow(choice.landing()));
+    }
+
+    int maxZ() {
+        return z + (bed == null ? room.depth : bed.lastRow(choice.landing()));
     }
 
     int minX() {
@@ -348,8 +363,8 @@ final class CampusFacade {
         if (frame == null) return new Bill().fail(Issue.MARGIN, null);
         if (sites == null || CampusLayout.hidden(room, plan, page, sites)) return new Bill().fail(Issue.LOCK, null);
         if (desk != null) return desk.review(this, sites, read);
-        for (int i = minX() - 1; i <= maxX() + 1; i++) for (int j = -1; j <= room.depth; j++) {
-            if (sites.contains(plan.dimension, i, z + j)) return new Bill().fail(Issue.LOCK, null);
+        for (int i = minX() - 1; i <= maxX() + 1; i++) for (int j = minZ(); j <= maxZ(); j++) {
+            if (sites.contains(plan.dimension, i, j)) return new Bill().fail(Issue.LOCK, null);
         }
         return inspect(read, true);
     }

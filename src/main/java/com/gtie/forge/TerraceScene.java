@@ -41,13 +41,17 @@ final class TerraceScene {
     }
 
     void draw() {
-        int back = landing.stepped ? -5 : -4;
+        int back = landing.bridge ? -6 : landing.stepped ? -5 : -4;
         add(DARK, 0, back, 4, 4 - back, -.27, -.03);
         for (int n = 0; n < 4; n++) {
             add(STEEL, n + .015, -1, .97, 2, -.03, 0);
             for (int sign : new int[] { -1, 1 }) add(LIGHT, n + .12, sign * .87 - .03, .76, .06, 0, .015);
+        }
+        for (int col = 0; col < landing.width(); col++) {
+            int n = landing.localX(col) - landing.left;
             for (int j = back; j < 4; j++) for (int k = 1; k <= 3; k++) {
                 int row = landing.middle + (direction < 0 ? -1 - j : j);
+                if (!landing.contains(landing.left + n, row)) continue;
                 Cell cell = landing.target(landing.left + n, row, k);
                 if (cell != Cell.AIR) block(cell, n, j, k - 1);
             }
@@ -66,6 +70,28 @@ final class TerraceScene {
         }
     }
 
+    // Backlit seams, paired handrails and a copper rim show the bend even on a narrow viewport.
+    private void spanGlass(int x, int z, int y) {
+        if (y == 1) {
+            add(DARK, x, z, 1, 1, 1.72, 1.95);
+            add(GLASS, x + .025, z + .025, .95, .95, 1.95, 2);
+            add(0x387791, x + .07, z + .07, .86, .86, 2, 2.005);
+            add(CYAN, x + .12, z + .1, .04, .8, 2.005, 2.012);
+            if (z == -4 || z == -5) add(IVORY, x + .24, z + (z == -4 ? .86 : .06), .52, .08, 2, 2.016);
+            return;
+        }
+        boolean end = z == -4 || z == -5;
+        double u = end ? x + (x < 1 ? .81 : .07) : x;
+        double v = end ? z : z + (z == -3 ? .07 : .81);
+        double w = end ? .12 : 1, d = end ? 1 : .12;
+        if (street) scene.panes.add(piece(GLASS, u, v, w, d, y, y + 1));
+        add(STEEL, u, v, w, d, y, y + .18);
+        add(GLASS, u, v, w, d, y + .18, y + .37);
+        add(STEEL, u, v, .12, .12, y, y + .93);
+        add(CYAN, u, v, w, d, y + .76, y + .85);
+        add(COPPER, u - .02, v - .02, w + .04, d + .04, y + .85, y + 1);
+    }
+
     private void block(Cell cell, int x, int z, int y) {
         if (cell == landing.stair()) {
             for (int half = 0; half < 2; half++) {
@@ -76,6 +102,8 @@ final class TerraceScene {
                 add(IVORY, x, front + .44, 1, .06, top, top + .015);
                 add(LIGHT, x + .15, front + .49, .7, .025, top - .15, top - .1);
             }
+        } else if (cell == Cell.GLASS && landing.bridge && (z <= -4 || z == -3 && (x < 0 || x > 3))) {
+            spanGlass(x, z, y);
         } else if (cell == Cell.GLASS && landing.stepped && (z == -2 || z == -3)) {
             double rail = x == 0 ? .84 : 3.04;
             if (street) scene.panes.add(piece(GLASS, rail, z, .12, 1, y, y + 1));
@@ -98,7 +126,7 @@ final class TerraceScene {
             add(COPPER, x, z, 1, 1, y + .25, y + .33);
             add(0x236048, x + .05, z + .08, .9, .84, y + .33, y + .66);
             for (int i = 0; i < 4; i++) {
-                double h = y + .64 + ((i + x) % 3) * .16;
+                double h = y + .64 + Math.floorMod(i + x, 3) * .16;
                 add(i % 2 == 0 ? LEAF : LIME, x + .04 + i * .23, z + .02, .22, .96, y + .43, h);
                 add(i % 2 == 0 ? 0xff9e62 : IVORY, x + .08 + i * .23, z + .36, .13, .14, h, h + .09);
             }

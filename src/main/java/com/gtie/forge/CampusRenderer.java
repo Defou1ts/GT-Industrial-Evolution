@@ -87,7 +87,16 @@ final class CampusRenderer {
             .stepped()) {
             block(0x47806a, u, mid - 3 * fall, du, dv, 0, rise);
             block(0x47806a, u, mid - 7 * fall, du, 3 * dv, 0, 2 * rise);
-            block(0x99eadc, u, mid - 9 * fall, du, dv, 2 * rise, 3 * rise);
+            if (room.roomData()
+                .bridged()) {
+                double dx = ((room.bay.q & 1) == 0 ? 1 : -1) * sx / room.width;
+                block(0x47806a, u, mid - 9 * fall, du, dv, 0, 2 * rise);
+                block(0x60bcd2, u + 8 * dx, mid - 8 * fall, du, 4 * dv, rise, 2 * rise);
+                block(0x47806a, u + 15 * dx, mid - 8 * fall, .75 * du, 4 * dv, 0, 2 * rise);
+                block(0x99eadc, u + 10 * dx, mid - 5 * fall, 1.25 * du, dv, 2 * rise, 3 * rise);
+                block(0x99eadc, u + 7 * dx, mid - 11 * fall, 2 * du, dv, 2 * rise, 3 * rise);
+                block(0x79b576, u + 17 * dx, mid - 8 * fall, du / 4, 4 * dv, 2 * rise, 3 * rise);
+            } else block(0x99eadc, u, mid - 9 * fall, du, dv, 2 * rise, 3 * rise);
         } else {
             block(0x47806a, u, mid - 5 * fall, du, 3 * dv, 0, rise);
             block(0x99eadc, u, mid - 7 * fall, du, dv, rise, rise * 2);

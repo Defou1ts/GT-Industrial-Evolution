@@ -8,7 +8,7 @@ final class CampusPaneBookmark {
     final int section, start, doorway, bearing, deskSide, deskLane;
     final Pos step;
     final boolean bothDesks, rack;
-    private final int minX, maxX;
+    private final int minX, maxX, minZ, maxZ;
     private final int dimension, west, north, revision;
     private final int x, y, z, height, depth;
     private final CampusFacade.Choice choice;
@@ -65,6 +65,8 @@ final class CampusPaneBookmark {
         maxX = wall.bed != null ? wall.maxX() : walk == null ? x + 1 : walk.east();
         y = wall.y;
         z = wall.z;
+        minZ = wall.minZ();
+        maxZ = wall.maxZ();
         height = wall.height;
         depth = wall.room.depth;
     }
@@ -80,8 +82,8 @@ final class CampusPaneBookmark {
             && o.x + page.width > maxX
             && o.y < y
             && o.y + page.height >= y + height + (choice.garden() ? 1 : 0)
-            && o.z < z
-            && o.z + page.depth > z + depth;
+            && o.z <= minZ
+            && o.z + page.depth > maxZ;
     }
 
     boolean matches(CampusFacade wall, int panel) {
