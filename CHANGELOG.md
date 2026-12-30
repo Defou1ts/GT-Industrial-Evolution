@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Fit a glass ME balcony](docs/demo-ru.md#балкон-me). Compare west and east from the south entrance, walk from the stairs, save one option and guide hand placement by layer and sector. Back up the world first. Older builds reject plans with a balcony.
 - [Route copper beside the foundry crane](docs/demo-ru.md#медная-ветка-крана). Compare two wall runs, save the chosen height and use Ctrl + H to isolate the missing cable in a checked guide. Back up before saving. Older builds reject rooms with routed cranes.
 - [Fit a bridge crane in the west foundry](docs/demo-ru.md#кран-литейной). Compare two beam positions, inspect the aisle and service lane, then survey and build the saved model by hand in four stages. Back up first. Older versions reject the new room option.
 - [Add a second stair to the greenhouse bridge](docs/demo-ru.md#круговой-мост-теплицы). Walk the full loop, jump to either entrance in the preview and start the guide under the chosen tread. Alt + H isolates either stair, the glass span or the cascade. Back up before saving. Older readers reject rooms with two stairs.

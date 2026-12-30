@@ -4836,6 +4836,27 @@ D00 AX-06bj–bl, [Survival steps](demo-ru.md#столы-у-стен), code a9ef
 - **Repeatability.** Both RU clients reopened identical 74-file copies at 640 × 480 and 854 × 480. Of 18 paired content areas, 17 matched pixel for pixel. The street differed at two pixels. Both retained the v9 project, 29 stacks, patterns, 12 quests, 24 plates, 128 EU and ME 20. Strict line metadata differed from v7 at 1078/200/744. The wider check confirmed both AE2 bits returned to their v6 values with identical tile NBT across all five saves. Both cold copies matched v6 at 15,261 positions, including 1,400 positions in newly allocated empty sections. The reduced client still logged GT-ERR-01.
 - **Pending at push.** Verify owner273 dedicated checks and rollback, then push and PR #12 CI separately. AR-10, S4 and QA-001b still require an authenticated full client and dedicated server, supplied MV crafting, explicit order and delivery, BQ sync, reconnect, connected TPS and populated rollback.
 
+### D06 ME balcony
+
+D00, [Survival steps](demo-ru.md#балкон-me), code e12ad66e. Baseline c9764055 passed 3/3 push and 3/3 PR checks.
+
+| ID | Player action | Acceptance |
+| --- | --- | --- |
+| AX-06cw | Compare both decks from the south entrance. Fit, undo, reapply and save one on an upper floor. | Preserve the MV line, office poses, stairs, crane and east garden. Reopen with the same side and elevation. |
+| AX-06cx | Walk from D6 or F6, turn and jump to the rail. | Check both columns and two blocks of headroom. Distinguish unseen steps from a known obstruction and stop before it. |
+| AX-06cy | Mark a saved deck, survey its corners and request an estimate. Confirm the guide separately. | Require four existing supports. Recheck all 180 or 216 cells. Credit matching work once. Start at the threshold and guide outward. |
+| AX-06cz | Press H for a layer and Ctrl + H for a sector. | Skip completed intersections. Stop even for a new obstruction outside the current filter. |
+
+**Compatibility.** Back up before saving. The two office bytes keep five bits per pose. A pair of high bits marks the extension. Four spare bits select one upper level and side. Old data round-trips unchanged and old readers reject the extension. The server checks the saved selection, rights, revision, local scan and reservations on each 16-byte request. The plan and overlay never place blocks or move stock. No powered ME function is implied.
+
+**Owner282.** JDK 21 passed 1,351 domain and 13 milestone assertions. JDK 25 passed Spotless, Checkstyle, 577 JUnit tests and both JAR inspections. A separate geometry sweep covered seven upper levels, five presets, two heights, two sides and two layouts, including negative coordinates. All 12,320 target blocks across 280 cases had an adjacent support in order. An overhead obstacle on each of 4,060 strides stopped the walk before the first intersecting 2×2 pad. Largest sampled scene was 2,407 boxes. This does not measure FPS or connected TPS.
+
+- **Baseline.** RU Survival on the reduced client, 854 × 480, from a backed-up v6 copy. The MV line went from 21 to 24 plates for 8,064 EU. ME held 20 and 12 quests were complete. Two AE2 metadata flags changed within the 15,261 checked positions. Both crafting storage tiles had identical NBT.
+- **Design and save, 854 × 480.** The 155-room sketch kept the central E6 reservation. Both side approaches were available in preview. D6 had 14 moves to the western rail and F6 had 13 to the eastern one. All 15 and 14 pads were marked unseen. Stepped, turned, applied west, undid to the same 185 bytes and reapplied. The v9 save retained the crane, cable and east bridge. Compared with v7, one AE2 flag differed with identical tile NBT. The inventory and 24 plates at 128 EU stayed unchanged.
+- **Cold reopen, 640 × 480.** Reopened the exact 202-byte plan. The bookmark granted no authority. In the integrated test world, the server checked the 180-cell box at 1069/208/733…1074/210/742. Visitor, revoked edit permission, stale revision and a switched side all failed. The estimate credited one quartz block. Stone at 1071/210/738 stopped the fresh route at step 10 of 14 and invalidated projection. After clearance and a new quote, a second installed block moved the guide from E6 to D6. H gave 24 floor targets and 14 rails. Ctrl + H narrowed the rails to three in D5. A hidden E6 obstruction at 1072/210/737 cleared the guide, which stayed stopped after removal.
+- **Conservation.** The test fixture provided the supports, blocks and obstacles, then restored all 180 cells with no item entities. The cold save matched v7 at all 1,648 line positions including metadata. Against the original v6, the wider comparison still showed the two AE2 flags and 1,400 sampled air cells in newly allocated empty sections. Player inventory, ME disk, patterns, 12 completed quests and stored EU matched. The reduced save and cold clients each logged 918 external errors including GT-ERR-01, none attributed to GTIE, BQ or GTNL.
+- **Dedicated.** Isolated GTNH 2.9.0 with GTNL 0.2.7 on loopback, online mode. Passed 235 smoke checks, verified 7,806 BQ files and restored 490 files after shutdown. Five network IDs, owner and 8,176 EU matched. Logged 44 external errors with none attributed to GTIE, BQ or GTNL. This did not exercise an authenticated player, delivery, BQ reconnect or connected TPS. AR-10, S4 and QA-001b remain open.
+
 ### D06 foundry copper
 
 D00, [Survival steps](demo-ru.md#медная-ветка-крана), code d459cdec and 6f533986. Baseline ba7650ad passed 3/3 push and 3/3 PR checks.
