@@ -72,6 +72,13 @@ final class CampusBedView {
         return true;
     }
 
+    private boolean canFit() {
+        return (CampusBed.fits(room) || room.bay.setback() != 0 && room.width >= 8
+            && room.depth >= 8
+            && layout.floors.get(0).height >= 4
+            && CampusBed.terrace(room.bay.id)) && CampusBed.headroom(layout.floors);
+    }
+
     private boolean choose(int value) {
         guide.cancel();
         renderer = null;
@@ -81,7 +88,7 @@ final class CampusBedView {
         preview = room;
         proposal = null;
         wall = null;
-        if (!CampusBed.fits(room)) reason = "bedSize";
+        if (!canFit()) reason = "bedSize";
         else if (side == room.roomData().bed && CampusBed.central(CampusAvenue.entrance(room))) {
             Choice choice = new Choice(
                 room.bay.id,
@@ -93,7 +100,7 @@ final class CampusBedView {
         } else if (room.roomData()
             .pinned()) reason = "bedUnlock";
         else {
-            Change candidate = room.bay.bed(room.slot, side);
+            Change candidate = room.bay.bed(room.slot, side, room.height < 4);
             if (candidate.error != null) reason = candidate.error;
             else {
                 preview = candidate.bay.part(layout.floors, room.slot, false);
@@ -142,7 +149,7 @@ final class CampusBedView {
             96,
             () -> label(side == 1 ? "benchSouth" : "benchNorth"),
             () -> !room.roomData()
-                .pinned() && CampusBed.fits(room),
+                .pinned() && canFit(),
             () -> false,
             () -> choose(side == 1 ? 2 : 1));
         button(
@@ -173,7 +180,8 @@ final class CampusBedView {
             206,
             96,
             96,
-            () -> label(side == 0 ? "apply" : "bedFit"),
+            () -> side != 0 && preview.height > room.height ? I18n.format("gtie.model.bedLift", preview.height)
+                : label(side == 0 ? "apply" : "bedFit"),
             () -> !before && proposal != null,
             () -> !before && proposal != null,
             () -> {

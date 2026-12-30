@@ -935,6 +935,7 @@ gtie.model.toStop=To barrier
 gtie.model.furnish=Finishes
 gtie.facade.bed=Seed bed
 gtie.model.bedRemove=Remove bed
+gtie.model.bedLift=Door + height %s
 gtie.model.bedFit=Bed + door
 gtie.model.bedSize=Needs a room of 8×8×4 or more
 gtie.model.bedUnlock=Unpin and save the room first

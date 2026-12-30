@@ -935,6 +935,7 @@ gtie.model.toStop=Zur Sperre
 gtie.model.furnish=Ausbau
 gtie.facade.bed=Pflanzbeet
 gtie.model.bedRemove=Beet entfernen
+gtie.model.bedLift=Tür + Höhe %s
 gtie.model.bedFit=Beet + Tür
 gtie.model.bedSize=Raum ab 8×8×4 nötig
 gtie.model.bedUnlock=Erst lösen und speichern

@@ -935,6 +935,7 @@ gtie.model.toStop=К преграде
 gtie.model.furnish=Отделка
 gtie.facade.bed=Грядка
 gtie.model.bedRemove=Убрать грядку
+gtie.model.bedLift=Вход и высота %s
 gtie.model.bedFit=Грядка + вход
 gtie.model.bedSize=Нужна комната от 8×8×4
 gtie.model.bedUnlock=Открепите и сохраните комнату

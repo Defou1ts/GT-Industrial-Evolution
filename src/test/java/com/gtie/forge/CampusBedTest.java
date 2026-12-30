@@ -59,6 +59,30 @@ public final class CampusBedTest {
     }
 
     @Test
+    public void raisesOnlyTheSelectedSetbackWithinTheExistingStorey() {
+        CampusFloors base = CampusFloors.EMPTY.edit(0, "Works", 199, 4)
+            .edit(1, "Gallery", 203, 5)
+            .style(5, CampusStyle.ATRIUM);
+        Bay bay = CampusRooms.layout(base, 20);
+        assertEquals(2, bay.part(base, 0, false).height);
+        Bay proposal = bay.bed(0, 1, true).bay;
+        assertNotNull(proposal);
+        CampusFloors next = base.patch(20, proposal);
+        CampusFloors saved = CampusFloors.decode(next.encode());
+        Bay loaded = saved.rooms.find(20);
+        assertEquals(4, loaded.part(saved, 0, false).height);
+        assertEquals(2, loaded.part(saved, 1, false).height);
+        assertTrue(
+            bay.room(1)
+                .same(loaded.room(1)));
+        assertTrue(loaded.room(0).tall);
+        assertEquals(1, loaded.room(0).bed);
+        assertTrue(CampusBed.central(loaded.entrance(0)));
+        assertTrue(CampusBed.central(loaded.edit(0, Action.PIN).bay.entrance(0)));
+        assertEquals(203, saved.get(1).y);
+    }
+
+    @Test
     public void eastDraftKeepsSiblingAndRejectsLockedAndPartialChanges() {
         CampusFloors base = floors();
         for (int id : new int[] { 20, 21 }) for (int side = 1; side <= 2; side++) {

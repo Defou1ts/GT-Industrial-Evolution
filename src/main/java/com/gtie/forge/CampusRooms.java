@@ -557,10 +557,15 @@ final class CampusRooms {
         }
 
         Change bed(int slot, int side) {
+            return bed(slot, side, false);
+        }
+
+        Change bed(int slot, int side, boolean raise) {
             Room r = room(slot);
             if (r == null || !CampusBed.terrace(id) || side < 0 || side > 2) return new Change("edge");
             if (r.pinned()) return new Change("pinned");
             Room next = r.withBed(side);
+            if (side != 0 && raise && setback() != 0) next = next.fullHeight(true);
             if (!next.fits()) return new Change("bedSize");
             if (side == 0) return geometryConflict(slot, next) == null ? decorate(slot, next) : new Change("path");
             // Keep both centre rows clear, including the access strip out to the district street.
