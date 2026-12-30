@@ -5,7 +5,9 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** One short-lived navigation target. Keep no survey contents, quote, permissions or references to the world. */
 final class CampusPaneBookmark {
 
-    final int section, start, doorway;
+    final int section, start, doorway, bearing;
+    final Pos step;
+    private final int minX, maxX;
     private final int dimension, west, north, revision;
     private final int x, y, z, height, depth;
     private final CampusFacade.Choice choice;
@@ -15,7 +17,13 @@ final class CampusPaneBookmark {
     }
 
     CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway) {
+        this(scope, tick, doorway, null);
+    }
+
+    CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk) {
         this.doorway = doorway;
+        step = walk == null ? null : walk.here().floor;
+        bearing = walk == null ? 0 : walk.bearing;
         CampusFacade wall = scope.wall;
         section = scope.section();
         start = tick;
@@ -25,6 +33,8 @@ final class CampusPaneBookmark {
         north = wall.plan.north;
         revision = wall.plan.revision;
         x = wall.x;
+        minX = walk == null ? x - 1 : walk.west();
+        maxX = walk == null ? x + 1 : walk.east();
         y = wall.y;
         z = wall.z;
         height = wall.height;
@@ -38,8 +48,8 @@ final class CampusPaneBookmark {
 
     boolean fits(Survey page) {
         Pos o = page.origin;
-        return dimension == o.dimension && o.x < x
-            && o.x + page.width > x + 1
+        return dimension == o.dimension && o.x <= minX
+            && o.x + page.width > maxX
             && o.y < y
             && o.y + page.height >= y + height
             && o.z < z

@@ -12,6 +12,8 @@ import static com.gtie.forge.GalleryScene.STEEL;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.GalleryScene.Box;
@@ -22,6 +24,8 @@ final class ThresholdScene {
 
     final CampusThreshold door;
     private final DistrictTapScene room;
+    private final Part opposite;
+    private final DistrictTapScene street;
     private final List<Box> frame = new ArrayList<>(), glass = new ArrayList<>();
     private final double face;
     private final int height;
@@ -29,12 +33,25 @@ final class ThresholdScene {
     private float[] depth;
     private Bill answer;
     private int revision;
+    CampusWorkshopWalk walk;
+    private CampusWorkshopWalk painted;
+    private int pose;
 
     ThresholdScene(CampusThreshold door) {
         this.door = door;
         Part p = door.sheet.room;
         face = CampusAvenue.wall(p) - p.x;
         room = DistrictTapScene.doorway(p);
+        Part peer = null;
+        for (Part other : new CampusPair(door.sheet.layout, p).neighbours) {
+            if (other.bay.id == p.bay.id || !CampusPanels.eligible(other)) continue;
+            if (other.z <= p.z + door.first + 1 && other.z + other.depth > p.z + door.first) {
+                peer = other;
+                break;
+            }
+        }
+        opposite = peer;
+        street = peer == null ? null : DistrictTapScene.frontage(peer, -1);
         height = Math.min(CampusFacade.BAND, p.height - 1);
         for (int j = 0; j < p.depth; j++) for (int y = 0; y < height; y++) {
             Cell cell = door.sheet.cell(j, y + 1, 0);
@@ -100,7 +117,10 @@ final class ThresholdScene {
     }
 
     int revision(Bill full) {
-        if (answer != full) {
+        int view = walk == null ? -1 : walk.index * 8 + walk.bearing;
+        if (answer != full || painted != walk || view != pose) {
+            painted = walk;
+            pose = view;
             revision++;
             answer = full;
         }
@@ -128,19 +148,62 @@ final class ThresholdScene {
         }
     }
 
+    private void trail(StreetLens lens, Part p) {
+        for (CampusWorkshopWalk.Step step : walk.path) {
+            int x = (step.floor.x - door.sheet.x) * door.inward;
+            int z = step.floor.z - door.sheet.z;
+            int color = step.checked ? 0x81d899 : step.issue == Issue.MARGIN ? GOLD : CYAN;
+            if (step.blocked()) {
+                double base = Math.max(0, step.rise - 1);
+                for (int i = 0; i < 5; i++) {
+                    double y = base + .07 + i * .2;
+                    lens.box(box(0xff6159, x + .04, y, z + .04, x + .96, y + .075, z + .96), p.x, p.z, false);
+                }
+            } else {
+                double edge = step.floor.equals(walk.desk) ? .07 : .25;
+                lens.box(box(DARK, x + edge, .04, z + edge, x + 1 - edge, .055, z + 1 - edge), p.x, p.z, false);
+                for (int i = 0; i < 2; i++) {
+                    double a = x + .32 + .23 * i;
+                    lens.box(box(color, a, .055, z + .32, a + .13, .07, z + .68), p.x, p.z, false);
+                }
+            }
+        }
+    }
+
     void paint(int[] pixels, float[] distances) {
         Part p = door.sheet.room;
         int direction = door.inside ? -door.inward : door.inward;
-        StreetLens lens = new StreetLens(direction > 0 ? 2 : 6);
-        distance = door.inside ? Math.min(5.25, p.width - 1.85) : 5.75;
-        lens.at(p.x + face + door.inward * (door.inside ? 1 + distance : -distance), p.z + door.first + 1);
+        StreetLens lens = new StreetLens(walk == null ? direction > 0 ? 2 : 6 : walk.bearing);
+        if (walk == null) {
+            distance = door.inside ? Math.min(5.25, p.width - 1.85) : 5.75;
+            lens.at(p.x + face + door.inward * (door.inside ? 1 + distance : -distance), p.z + door.first + 1);
+        } else {
+            boolean stop = walk.here()
+                .blocked();
+            Pos stand = walk.path.get(Math.max(0, walk.index - (stop ? 1 : 0))).floor;
+            double back = stop && walk.index == 0 ? 1.5 * door.inward : 0;
+            lens.at(stand.x - door.sheet.layout.plan.west + .5 - back, stand.z - door.sheet.layout.plan.north + .5);
+        }
         lens.lamp = CampusRenderer.light(door.sheet.room);
         depth = distances;
         lens.start(pixels, depth, door.dusk);
         lens.pavement(p);
+        if (walk != null) {
+            if (street != null) {
+                lens.pavement(opposite);
+                for (Box b : street.boxes) lens.box(b, opposite.x, opposite.z, false);
+                for (Box b : street.panes) lens.box(b, opposite.x, opposite.z, true);
+            }
+            // Centre line of the south avenue. This is only an orientation cue in the preview.
+            for (int j = 0; j < p.depth; j += 2) {
+                lens.box(new Box(GOLD, 72.43, .016, p.z + j, 72.57, .024, p.z + j + 1), 0, 0, false);
+            }
+        }
         for (Box b : room.boxes) lens.box(b, p.x, p.z, false);
         for (Box b : frame) lens.box(b, p.x, p.z, false);
-        for (int index = 0; index < CampusThreshold.SITES; index++) pad(lens, p, index);
+        if (walk == null) {
+            for (int index = 0; index < CampusThreshold.SITES; index++) pad(lens, p, index);
+        } else trail(lens, p);
         for (Box b : room.panes) lens.box(b, p.x, p.z, true);
         for (Box b : glass) lens.box(b, p.x, p.z, true);
         lens.finish();

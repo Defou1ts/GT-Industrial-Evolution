@@ -195,7 +195,7 @@ final class DistrictTapScene {
             box(signal, a + .1, b + .1, .8, .8, top - .41, top - .38);
         }
         if (fittings != null && top >= 3) furnish(room, face, fittings);
-        if (linked == null && !doorway) ledge(room);
+        if (linked == null) ledge(room);
     }
 
     private void ledge(Part room) {

@@ -74,6 +74,149 @@ public final class CampusFacadeTest {
         return wall(floors.patch(bayId, bay), new Choice(bayId, 0, 0, CampusFacade.finish(bay, 0)), new HashMap<>());
     }
 
+    private static CampusFacade aisle(CampusFacade wall, Map<Pos, Cell> world) {
+        CampusWorkshopWalk walk = new CampusWorkshopWalk(new CampusThreshold(panel(wall, 0)), 0, null);
+        Survey page = Survey.capture(
+            new Pos(0, walk.west(), wall.y - 1, wall.z - 1),
+            new Pos(0, walk.east(), walk.top(), wall.z + wall.room.depth),
+            p -> world.getOrDefault(p, p.y == wall.y - 1 ? Cell.EARTH : Cell.AIR));
+        return CampusFacade.select(wall.plan, page, wall.choice);
+    }
+
+    @Test
+    public void streetToBenchAndBackStopsGivingCreditAtTheSurveyEdge() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade wall = threshold(id, 5);
+            CampusThreshold door = new CampusThreshold(panel(wall, 0));
+            byte[] original = wall.plan.floors.encode();
+            Bill bill = wall.review(SiteReservations.EMPTY, wall::snapshot);
+            for (int lane = 0; lane < 2; lane++) {
+                CampusWorkshopWalk walk = new CampusWorkshopWalk(door, lane, bill);
+                assertTrue(walk.reached());
+                assertEquals(3, walk.boundary);
+                assertEquals(3, walk.attention());
+                assertEquals(Issue.MARGIN, walk.path.get(3).issue);
+                assertFalse(walk.move(-1));
+                assertFalse(walk.move(walk.path.size()));
+                Pos prev = null;
+                for (int i = 0; i < walk.path.size(); i++) {
+                    assertTrue(walk.move(i));
+                    Pos pos = walk.here().floor;
+                    assertTrue(pos.z < 0);
+                    assertEquals(i < 3, walk.here().checked);
+                    if (i < 3) assertEquals(door.floor(2 * i + lane), pos);
+                    if (prev != null) assertEquals(1, Math.abs(pos.x - prev.x) + Math.abs(pos.z - prev.z));
+                    prev = pos;
+                }
+                assertEquals(walk.desk, prev);
+                assertEquals(walk.inward(), walk.bearing);
+                for (int i = walk.index - 1; i >= 0; i--) assertTrue(walk.move(i));
+                assertEquals((walk.inward() + 4) % 8, walk.bearing);
+                assertEquals(door.floor(lane), walk.here().floor);
+            }
+            assertTrue(java.util.Arrays.equals(original, wall.plan.floors.encode()));
+        }
+    }
+
+    @Test
+    public void lowCeilingOrMissingFootingStopsOneLaneWithoutOpeningAnother() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade base = threshold(id, 5);
+            CampusThreshold original = new CampusThreshold(panel(base, 0));
+            for (int k = 0; k < 3; k++) {
+                Pos first = original.floor(4);
+                Pos hit = new Pos(0, first.x, first.y + k, first.z);
+                Map<Pos, Cell> obstacles = new HashMap<>();
+                obstacles.put(hit, k == 0 ? Cell.AIR : Cell.BLOCK);
+                CampusFacade wall = aisle(base, obstacles);
+                Bill bill = wall.review(SiteReservations.EMPTY, wall::snapshot);
+                CampusThreshold door = new CampusThreshold(panel(wall, 0));
+                CampusWorkshopWalk failed = new CampusWorkshopWalk(door, 0, bill);
+                assertFalse(failed.reached());
+                assertEquals(2, failed.attention());
+                assertEquals(k == 0 ? Issue.SUPPORT : Issue.HEIGHT, failed.last().issue);
+                assertEquals(k, failed.last().rise);
+                assertEquals(first, failed.last().floor);
+                CampusWorkshopWalk other = new CampusWorkshopWalk(door, 1, bill);
+                assertTrue(other.reached());
+                assertEquals(0, other.boundary);
+                assertTrue(
+                    other.path.stream()
+                        .noneMatch(s -> s.floor.equals(first)));
+                assertTrue(bill.missing.isEmpty());
+            }
+            for (Issue issue : new Issue[] { Issue.RESCAN, Issue.LOCK }) {
+                CampusWorkshopWalk stale = new CampusWorkshopWalk(original, 0, new Bill().fail(issue, null));
+                assertFalse(stale.reached());
+                assertEquals(1, stale.path.size());
+                assertEquals(issue, stale.last().issue);
+            }
+        }
+    }
+
+    @Test
+    public void plannedLowLandingBlocksEvenACheckedDoor() {
+        CampusFacade base = threshold(31, 5);
+        CampusThreshold door = new CampusThreshold(panel(base, 0));
+        Pos sill = door.floor(2);
+        door.sheet.layout.parts.add(
+            new CampusLayout.Part(
+                CampusLayout.Kind.WALK,
+                7,
+                1,
+                0,
+                sill.x - base.plan.west,
+                sill.z - base.plan.north,
+                1,
+                1,
+                sill.y + 2,
+                1));
+        Bill bill = base.review(SiteReservations.EMPTY, base::snapshot);
+        CampusWorkshopWalk low = new CampusWorkshopWalk(door, 0, bill);
+        assertFalse(low.reached());
+        assertEquals(1, low.boundary);
+        assertEquals(sill, low.last().floor);
+        assertEquals(Issue.HEIGHT, low.last().issue);
+        assertTrue(new CampusWorkshopWalk(door, 1, bill).reached());
+    }
+
+    @Test
+    public void resurveyRestoresPositionAndFindsDetourWithoutRestoringTheQuote() {
+        CampusFacade base = threshold(30, 5);
+        CampusThreshold door = new CampusThreshold(panel(base, 0));
+        CampusWorkshopWalk walk = new CampusWorkshopWalk(door, 0, base.review(SiteReservations.EMPTY, base::snapshot));
+        assertTrue(walk.move(walk.path.size() - 1));
+        walk.turn(2);
+        int section = door.sheet.panel(door.first);
+        CampusPaneBookmark pin = new CampusPaneBookmark(new CampusPaneScope(base, section), 91, door.state(), walk);
+        assertFalse(pin.fits(base.page));
+        CampusFacade clear = aisle(base, new HashMap<>());
+        assertNotNull(pin.resolve(base.plan, clear.page));
+        CampusWorkshopWalk next = new CampusWorkshopWalk(new CampusThreshold(panel(clear, section)), 0, null);
+        next.restore(pin.step, pin.bearing);
+        assertEquals(walk.desk, next.here().floor);
+        assertEquals(walk.bearing, next.bearing);
+        assertEquals(0, next.boundary);
+        assertEquals(Issue.CLEAR, next.here().issue);
+        assertNull(next.bill);
+        Map<Pos, Cell> obstacle = new HashMap<>();
+        Pos spot = next.path.get(next.path.size() / 2).floor;
+        obstacle.put(new Pos(0, spot.x, spot.y + 2, spot.z), Cell.BLOCK);
+        CampusFacade changed = aisle(base, obstacle);
+        CampusWorkshopWalk detour = new CampusWorkshopWalk(new CampusThreshold(panel(changed, section)), 0, null);
+        assertTrue(detour.reached());
+        assertTrue(
+            detour.path.stream()
+                .noneMatch(s -> s.floor.equals(spot)));
+        obstacle.put(next.desk, Cell.AIR);
+        CampusFacade blocked = aisle(base, obstacle);
+        CampusWorkshopWalk stop = new CampusWorkshopWalk(new CampusThreshold(panel(blocked, section)), 0, null);
+        stop.restore(pin.step, pin.bearing);
+        assertFalse(stop.reached());
+        assertEquals(Issue.SUPPORT, stop.here().issue);
+        assertEquals(next.desk, stop.here().floor);
+    }
+
     @Test
     public void entranceChecksBothLanesAndApproachesBeforeGrantingAnyCredit() {
         for (int id : new int[] { 30, 31 }) {

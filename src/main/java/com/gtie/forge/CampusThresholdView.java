@@ -18,6 +18,7 @@ final class CampusThresholdView {
     final CampusThreshold door;
     final ThresholdScene scene;
     private final GalleryRenderer renderer;
+    CampusWorkshopWalk alternative;
 
     CampusThresholdView(CampusThreshold door) {
         this.door = door;
@@ -43,6 +44,107 @@ final class CampusThresholdView {
         int site = door.order(button);
         String value = sector(door.floor(site)) + " " + door.mark(site, bill);
         return site == door.site ? "[" + value + "]" : value;
+    }
+
+    String otherLane() {
+        String length = alternative.reached() ? Integer.toString(alternative.path.size() - 1) : label("walkHalt");
+        return label("walkLane") + " " + (alternative.lane + 1) + " · " + length;
+    }
+
+    private int tileSize() {
+        CampusWorkshopWalk walk = scene.walk;
+        return Math.min(17, Math.min(180 / walk.width, 98 / walk.depth));
+    }
+
+    private int left(Pos p) {
+        CampusWorkshopWalk walk = scene.walk;
+        int origin = door.inward == 1 ? door.sheet.x - 1 : door.sheet.x + 2 - walk.width;
+        return (196 - tileSize() * walk.width) / 2 + tileSize() * (p.x - origin);
+    }
+
+    private int top(Pos p) {
+        return 15 + (98 - tileSize() * scene.walk.depth) / 2 + tileSize() * (p.z - door.sheet.z);
+    }
+
+    boolean pickStep(double u, double v) {
+        CampusWorkshopWalk walk = scene.walk;
+        if (!walk.map || walk.bounds) return false;
+        for (int i = 0; i < walk.path.size(); i++) {
+            Pos p = walk.path.get(i).floor;
+            if (u >= left(p) && u < left(p) + tileSize() && v >= top(p) && v < top(p) + tileSize()) return walk.move(i);
+        }
+        return false;
+    }
+
+    private void map() {
+        CampusWorkshopWalk walk = scene.walk;
+        int size = tileSize();
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.CANVAS);
+        for (CampusWorkshopWalk.Step step : walk.grid) {
+            if (step == null) continue;
+            int color = step.blocked() ? 0xff66383b : step.issue == Issue.MARGIN ? 0xff26343d : 0xff245261;
+            GuiDraw.drawRect(left(step.floor), top(step.floor), size - 1, size - 1, color);
+        }
+        for (CampusWorkshopWalk.Step step : walk.path) {
+            Pos p = step.floor;
+            int color = step.blocked() ? Scada.BLOCKED
+                : step.checked ? Scada.GOOD : step.issue == Issue.MARGIN ? Scada.WARN : Scada.INCOMING;
+            GuiDraw.drawRect(left(p), top(p), size - 1, size - 1, color);
+            if (step == walk.here()) {
+                GuiDraw.drawRect(left(p) - 1, top(p) - 1, size + 1, size + 1, Scada.TEXT);
+                GuiDraw.drawRect(left(p) + 1, top(p) + 1, size - 3, size - 3, Scada.CANVAS);
+            }
+        }
+    }
+
+    private void survey(boolean marked, boolean saved) {
+        CampusWorkshopWalk walk = scene.walk;
+        int first = door.sheet.z - 1, last = door.sheet.z + walk.depth;
+        int count = (walk.east() - walk.west() + 1) * (walk.top() - walk.desk.y + 1) * (last - first + 1);
+        ribbon(label("walkSurvey") + "   #" + door.sheet.room.number, 3, Scada.TEXT);
+        ribbon("X " + walk.west() + " … " + walk.east(), 25, Scada.TEXT);
+        ribbon("Y " + walk.desk.y + " … " + walk.top(), 41, Scada.TEXT);
+        ribbon("Z " + first + " … " + last, 57, Scada.TEXT);
+        ribbon(
+            (walk.east() - walk.west() + 1) + " × "
+                + (walk.top() - walk.desk.y + 1)
+                + " × "
+                + (last - first + 1)
+                + " = "
+                + count,
+            73,
+            Scada.INCOMING);
+        ribbon(label(!saved ? "savePath" : marked ? "paneRescan" : "walkRemember"), 104, Scada.WARN);
+        ribbon(label("walkRefresh"), 120, Scada.TEXT);
+        ribbon(I18n.format("gtie.deck.unverified"), 138, Scada.MUTED);
+    }
+
+    void tour(boolean marked, boolean saved) {
+        CampusWorkshopWalk walk = scene.walk;
+        if (walk.bounds) {
+            survey(marked, saved);
+            return;
+        }
+        if (walk.map) map();
+        else renderer.render(0, 0, scene.revision(walk.bill));
+        CampusWorkshopWalk.Step step = walk.here();
+        Pos p = step.floor;
+        String heading = label("step") + " " + walk.index + "/" + (walk.path.size() - 1);
+        ribbon("#" + door.sheet.room.number + "   " + heading + "   " + sector(p), 3, Scada.TEXT);
+        String fitting = label("fitting" + door.sheet.room.bay.interior(door.sheet.room.slot).code);
+        Scada.text(Scada.fit(fitting, 92), 203, 2, Scada.TEXT);
+        if (walk.map) Scada.text(label("walkNorth"), 203, 154, Scada.MUTED);
+        else if (step.blocked()) ribbon(label("walkStop"), 17, Scada.BLOCKED);
+        else if (step == walk.last()) ribbon(label("walkDeskHere"), 17, Scada.ACTION);
+        ribbon("X " + p.x + "   Y " + (p.y + step.rise) + "   Z " + p.z, 117, Scada.TEXT);
+        String status = step.blocked() ? CampusDeckView.problem(step.issue)
+            : label(step.checked ? "walkChecked" : step.issue == Issue.MARGIN ? "walkDraft" : "walkSample");
+        ribbon(status, 129, step.blocked() ? Scada.BLOCKED : step.checked ? Scada.GOOD : Scada.WARN);
+        String end = label(walk.reached() ? "walkLength" : "walkBlocked") + " " + (walk.path.size() - 1);
+        ribbon(
+            label("walkLane") + " " + (walk.lane + 1) + "   " + end,
+            141,
+            walk.reached() ? Scada.TEXT : Scada.BLOCKED);
     }
 
     void draw(CampusFacade wall, Bill full, boolean waiting) {

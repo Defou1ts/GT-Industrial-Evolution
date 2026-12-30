@@ -41,7 +41,7 @@ final class CampusPaneView {
 
     boolean resume(CampusLayout layout, Part room, CampusPaneBookmark target, int phase) {
         return show(layout, room, target.section) && review.show(sheet, phase)
-            && (target.doorway < 0 || review.enter(sheet, target.doorway));
+            && (target.doorway < 0 || review.resumeDoor(sheet, target));
     }
 
     boolean entrance(CampusLayout layout, Part room, int i) {

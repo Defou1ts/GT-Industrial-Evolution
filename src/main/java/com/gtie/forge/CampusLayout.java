@@ -363,6 +363,10 @@ final class CampusLayout {
         return protectedColumn(part, page, left, north, protectedRows);
     }
 
+    boolean reserved(int x, int z) {
+        return sites.contains(plan.dimension, x, z);
+    }
+
     boolean reserved(Part area) {
         return reserved(area, plan, sites);
     }

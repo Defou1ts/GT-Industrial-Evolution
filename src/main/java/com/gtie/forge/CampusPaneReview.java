@@ -58,6 +58,8 @@ final class CampusPaneReview {
             && owner.get() == player
             && bookmark.active(player.ticksExisted)
             && bookmark.doorway == (eye == null ? -1 : eye.door.state())
+            && (walk() == null ? bookmark.step == null
+                : walk().here().floor.equals(bookmark.step) && bookmark.bearing == walk().bearing)
             && bookmark.matches(wall, scope.section());
     }
 
@@ -69,8 +71,8 @@ final class CampusPaneReview {
             owner = null;
         } else {
             owner = new WeakReference<>(player);
-            bookmark = new CampusPaneBookmark(scope, player.ticksExisted, eye == null ? -1 : eye.door.state());
-            bounds = true;
+            bookmark = new CampusPaneBookmark(scope, player.ticksExisted, eye == null ? -1 : eye.door.state(), walk());
+            if (walk() == null) bounds = true;
         }
         return true;
     }
@@ -228,6 +230,7 @@ final class CampusPaneReview {
     }
 
     boolean pick(double u, double v) {
+        if (walk() != null) return eye.pickStep(u, v);
         if (atDoor()) return pickDoor(u, v);
         if (bounds || u < 6 || u >= 190 || v < 23 || v >= 96 || sync.waiting()) return false;
         int col = 0;
@@ -268,7 +271,116 @@ final class CampusPaneReview {
                 .setEnabledIf(w -> visible.getAsBoolean()));
     }
 
+    boolean resumeDoor(CampusPanels source, CampusPaneBookmark target) {
+        if (!enter(source, target.doorway)) return false;
+        if (target.step != null) {
+            startWalk();
+            walk().restore(target.step, target.bearing);
+        }
+        return true;
+    }
+
+    private CampusWorkshopWalk walk() {
+        return eye == null ? null : eye.scene.walk;
+    }
+
+    private boolean startWalk() {
+        result();
+        int lane = eye.door.site % 2;
+        eye.scene.walk = new CampusWorkshopWalk(eye.door, lane, full);
+        eye.alternative = new CampusWorkshopWalk(eye.door, 1 - lane, full);
+        return true;
+    }
+
+    private boolean switchLane() {
+        CampusWorkshopWalk old = walk();
+        focus(eye.door.site ^ 1);
+        result();
+        if (eye.alternative.bill != full) return startWalk();
+        eye.scene.walk = eye.alternative;
+        eye.alternative = old;
+        walk().map = old.map;
+        return true;
+    }
+
+    private boolean front() {
+        return atDoor() && walk() == null;
+    }
+
+    private void walkButton(ModularPanel panel, int x, int y, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action) {
+        control(panel, x, y, 96, title, enabled, () -> false, action, () -> walk() != null && !walk().bounds);
+    }
+
+    private void walkControls(ModularPanel panel) {
+        walkButton(panel, 206, 20, () -> label(walk().map ? "walkEye" : "walkMap"), () -> true, () -> {
+            walk().map = !walk().map;
+            return true;
+        });
+        walkButton(panel, 206, 39, () -> label("walkStreet"), () -> walk().index > 0, () -> walk().move(0));
+        walkButton(
+            panel,
+            206,
+            58,
+            () -> label(walk().reached() ? "walkDesk" : "paneLocate"),
+            () -> walk().here() != walk().last(),
+            () -> walk().move(walk().path.size() - 1));
+        walkButton(
+            panel,
+            206,
+            77,
+            () -> label("walkLimit"),
+            () -> walk().boundary < walk().path.size() && walk().index != walk().boundary,
+            () -> walk().move(walk().boundary));
+        walkButton(panel, 206, 96, () -> eye.otherLane(), () -> true, this::switchLane);
+        walkButton(panel, 206, 115, () -> label(eye.door.dusk ? "streetDay" : "streetDusk"), () -> !walk().map, () -> {
+            eye.door.dusk = !eye.door.dusk;
+            return true;
+        });
+        walkButton(panel, 206, 134, () -> label("pairSurvey"), () -> true, () -> walk().bounds = true);
+        walkButton(
+            panel,
+            6,
+            174,
+            () -> "< " + label("step"),
+            () -> walk().index > 0,
+            () -> walk().move(walk().index - 1));
+        control(
+            panel,
+            104,
+            174,
+            96,
+            () -> label("step") + " >",
+            () -> walk().here() != walk().last(),
+            () -> walk() != null && walk().here() != walk().last(),
+            () -> walk().move(walk().index + 1),
+            () -> walk() != null && !walk().bounds);
+        walkButton(panel, 206, 174, () -> label("threshold"), () -> true, () -> {
+            eye.scene.walk = null;
+            return true;
+        });
+        walkButton(panel, 6, 193, () -> "< " + label("turn"), () -> !walk().map, () -> walk().turn(-2));
+        walkButton(panel, 104, 193, () -> label("turn") + " >", () -> !walk().map, () -> walk().turn(2));
+        walkButton(panel, 206, 193, () -> label("walkFollow"), () -> !walk().map, () -> walk().move(walk().index));
+        BooleanSupplier measuring = () -> walk() != null && walk().bounds;
+        control(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(marked() ? "paneForget" : "paneRemember"),
+            () -> canCheck() && canLeave.getAsBoolean(),
+            () -> !marked(),
+            this::remember,
+            measuring);
+        control(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, () -> {
+            walk().bounds = false;
+            return true;
+        }, measuring);
+    }
+
     private void doorwayControls(ModularPanel panel) {
+        walkControls(panel);
         for (int i = 0; i < CampusThreshold.SITES; i++) {
             int n = i;
             control(
@@ -280,7 +392,7 @@ final class CampusPaneReview {
                 () -> true,
                 () -> false,
                 () -> focus(eye.door.order(n)),
-                this::atDoor);
+                this::front);
         }
         control(
             panel,
@@ -294,7 +406,7 @@ final class CampusPaneReview {
                 eye.door.inside = !eye.door.inside;
                 return true;
             },
-            this::atDoor);
+            this::front);
         control(
             panel,
             206,
@@ -307,7 +419,7 @@ final class CampusPaneReview {
                 eye.door.dusk = !eye.door.dusk;
                 return true;
             },
-            this::atDoor);
+            this::front);
         control(
             panel,
             6,
@@ -317,7 +429,7 @@ final class CampusPaneReview {
             () -> canCheck() && wall.frame != null,
             () -> result() == null,
             () -> sync.request(wall, false),
-            this::atDoor);
+            this::front);
         control(
             panel,
             104,
@@ -327,7 +439,7 @@ final class CampusPaneReview {
             () -> true,
             () -> full != null && full.problem != null,
             this::inspectDoor,
-            this::atDoor);
+            this::front);
         control(
             panel,
             206,
@@ -337,7 +449,7 @@ final class CampusPaneReview {
             () -> canCheck() && canLeave.getAsBoolean(),
             () -> wall.frame == null && !marked(),
             this::remember,
-            this::atDoor);
+            this::front);
         control(
             panel,
             6,
@@ -347,7 +459,7 @@ final class CampusPaneReview {
             this::canCheck,
             () -> false,
             () -> bounds = true,
-            this::atDoor);
+            this::front);
         for (int i = 0; i < 2; i++) {
             int side = i;
             control(
@@ -359,9 +471,10 @@ final class CampusPaneReview {
                 () -> eye.door.light(side) >= 0,
                 () -> false,
                 () -> detail(eye.door.light(side), sheet.room.height - 1),
-                this::atDoor);
+                this::front);
         }
-        control(panel, 206, 193, 96, () -> label("cutCancel"), () -> true, () -> false, this::close, this::atDoor);
+        control(panel, 206, 193, 47, () -> label("cutCancel"), () -> true, () -> false, this::close, this::front);
+        control(panel, 255, 193, 47, () -> label("walkEnter"), () -> true, () -> false, this::startWalk, this::front);
     }
 
     void attach(ModularPanel panel) {
@@ -530,7 +643,9 @@ final class CampusPaneReview {
     void draw() {
         if (atDoor()) {
             result();
-            eye.draw(canCheck() ? wall : null, full, sync.waiting());
+            if (walk() != null && walk().bill != full) eye.scene.walk = null;
+            if (walk() != null) eye.tour(marked(), canCheck() && canLeave.getAsBoolean());
+            else eye.draw(canCheck() ? wall : null, full, sync.waiting());
             return;
         }
         int i = scope.section();
