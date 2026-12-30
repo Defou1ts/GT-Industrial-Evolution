@@ -51,6 +51,28 @@ final class CampusPaneReview {
         return match && target != null && target.active(player.ticksExisted) && target.fits(page) ? target : null;
     }
 
+    static boolean bedMarked(CampusFacade wall) {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        return player != null && owner != null
+            && owner.get() == player
+            && bookmark != null
+            && bookmark.active(player.ticksExisted)
+            && bookmark.matches(wall, -1);
+    }
+
+    static boolean markBed(CampusFacade wall) {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (player == null || wall == null || wall.bed == null) return false;
+        if (bedMarked(wall)) {
+            bookmark = null;
+            owner = null;
+        } else {
+            owner = new WeakReference<>(player);
+            bookmark = new CampusPaneBookmark(wall, player.ticksExisted);
+        }
+        return true;
+    }
+
     private boolean marked() {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
         return scope != null && bookmark != null

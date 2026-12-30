@@ -218,6 +218,9 @@ final class CampusLayout {
                 && old.get(bay.level).height == next.get(bay.level).height) continue;
             if (!available(next, bay, plan, page, sites, rows)) return false;
             for (int slot = 0; slot < bay.size(); slot++) {
+                if (bay.room(slot).bed != 0
+                    && (!bay.retainsBed(previous, slot) || old.get(bay.level).y != next.get(bay.level).y)
+                    && !new CampusBed(bay.part(next, slot, false)).clear(plan, page)) return false;
                 if (bay.room(slot).rack == 0) continue;
                 if (bay.retainsRack(previous, slot) && old.get(bay.level).y == next.get(bay.level).y) continue;
                 if (!CampusRack.clear(bay.part(next, slot, false), plan, page)) return false;

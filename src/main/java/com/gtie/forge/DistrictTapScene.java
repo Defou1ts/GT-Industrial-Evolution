@@ -197,9 +197,75 @@ final class DistrictTapScene {
         if (fittings != null && top >= 3) furnish(room, face, fittings);
         if (linked == null) {
             ledge(room);
+            if (room.roomData().bed != 0) greenhouse(new CampusBed(room), street, face, opening);
             if (rack != 0) toolRack(room, rack - 1);
             for (int side = 0; side < 2; side++) if ((benches & (1 << side)) != 0) workstation(room, side);
         }
+    }
+
+    // The two real courses have a fine frame and botanical studies in the preview only.
+    private void greenhouse(CampusBed bed, boolean street, int face, int opening) {
+        double z = bed.row;
+        int frame = WorkshopBay.color(bed.material.cell);
+        for (int n = 0; n < bed.span; n++) {
+            double x = bed.left + n;
+            boolean end = n == 0 || n == bed.span - 1;
+            box(DARK, x, z, 1, 1, .01, .17);
+            if (end) {
+                box(frame, x + .02, z + .02, .96, .96, .17, 1);
+                box(STEEL, x + .11, z + .11, .78, .78, 1, 1.9);
+                for (int a = 0; a < 2; a++) {
+                    double front = z + .065 + a * .81;
+                    box(LIGHT, x + .23, front, .54, .06, 1.13, 1.81);
+                    for (int k = 0; k < 3; k++)
+                        box(COPPER, x + .16, front - .02, .68, .10, 1.22 + k * .21, 1.26 + k * .21);
+                }
+            } else {
+                box(LEAF, x + .01, z + .05, .98, .90, .17, .85);
+                box(0x286246, x + .05, z + .13, .90, .74, .85, .98);
+                for (int t = 0; t < 3; t++) {
+                    double u = x + .06 + t * .31;
+                    double y = .48 + ((n + t) % 3) * .11;
+                    box(t == 1 ? LIME : 0x6ab75b, u, z + .015, .26, .97, y, y + .33);
+                }
+                sprig(x + .32, z + .41, 1.70 - .11 * (n % 3), n);
+                sprig(x + .72, z + .62, 1.36 + .11 * (n % 3), n + 1);
+                if (street) panes.add(new Box(GLASS, x, 1, z + .01, x + 1, 1.94, z + .99));
+                box(GLASS, x, z, .035, 1, 1, 1.94);
+                box(CYAN, x + .04, z + .02, .11, .96, 1.77, 1.82);
+            }
+            for (int a = 0; a < 2; a++) {
+                double front = z + a * .94;
+                box(IVORY, x, front, 1, .06, .94, 1.02);
+                box(LIGHT, x + .08, front, .84, .06, 1.88, 1.94);
+                box(STEEL, x + .03, front, .04, .06, 1, 1.94);
+            }
+            box(end ? COPPER : GLASS, x, z, 1, 1, 1.94, 2);
+        }
+        if (!street || inward < 0 || cut >= 0) return;
+        // Twin illuminated leaf signs distinguish the conservatory in the paired street view.
+        double edge = face == CampusWalk.WEST ? -.32 : w + .02;
+        boxes.add(new Box(DARK, edge, 2.36, opening - 1.6, edge + .30, 3.56, opening + 1.6));
+        for (int side = -1; side <= 1; side += 2) for (int k = 0; k < 3; k++) {
+            double u = opening + side * (.32 + .36 * k);
+            double y = 2.49 + .24 * k;
+            boxes.add(new Box(k == 2 ? LIME : LEAF, edge - .05, y, u - .28, edge + .35, y + .44, u + .28));
+        }
+        boxes.add(new Box(LIGHT, edge - .06, 2.38, opening - 1.55, edge + .36, 2.46, opening + 1.55));
+    }
+
+    private void sprig(double x, double z, double tip, int n) {
+        box(LEAF, x - .025, z - .025, .05, .05, .94, tip);
+        for (int k = 0; k < 3; k++) {
+            double y = tip - .14 - k * .105;
+            double side = (n + k) % 2 == 0 ? -.18 : 0;
+            box(k == 0 ? LIME : LEAF, x + side, z - .09, .18, .18, y, y + .075);
+            box(LIME, x + (side < 0 ? -.21 : .13), z - .055, .08, .11, y + .075, y + .14);
+        }
+        int bloom = n % 3 == 0 ? 0xf47b67 : n % 3 == 1 ? IVORY : GOLD;
+        box(bloom, x - .11, z - .04, .22, .08, tip, tip + .08);
+        box(bloom, x - .04, z - .11, .08, .22, tip, tip + .08);
+        box(LIGHT, x - .045, z - .045, .09, .09, tip + .08, tip + .14);
     }
 
     // The lamps and case are buildable. The tool silhouettes and labels belong only to the preview.

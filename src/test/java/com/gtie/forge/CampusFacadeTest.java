@@ -1957,13 +1957,14 @@ public final class CampusFacadeTest {
         Request quote = new Request(12, 1, null, null, choose(Section.ROOM), false);
         for (Section section : Section.values()) {
             buf.clear();
-            new Request(12, 2, null, null, choose(section), true).write(buf);
+            Choice part = section == Section.BED ? new Choice(20, 0, 0, Finish.QUARTZ, section) : choose(section);
+            new Request(12, 2, null, null, part, true).write(buf);
             assertEquals(16, buf.readableBytes());
             Request decoded = CampusDeckSync.decode(8, buf);
             assertEquals(section, decoded.wall.section);
             assertEquals(section == Section.ROOM, decoded.matches(quote));
         }
-        for (int bad : new int[] { 7, 27, 49, 64, 255 }) {
+        for (int bad : new int[] { 7, 27, 49, 64, Section.BED.code << 4, 255 }) {
             buf.clear();
             quote.write(buf);
             buf.setByte(14, bad);

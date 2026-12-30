@@ -29,7 +29,8 @@ final class CampusFacade {
         TRIM(5, "trim"),
         DESK(6, "desk"),
         DESKS(7, "desks"),
-        RACK(8, "rack");
+        RACK(8, "rack"),
+        BED(9, "bed");
 
         final int code;
         final String key;
@@ -73,6 +74,10 @@ final class CampusFacade {
         }
 
         boolean valid() {
+            if (section == Section.BED) return CampusBed.terrace(bay) && slot >= 0
+                && slot < CampusRooms.CAPACITY
+                && (phase == 0 || phase == 1)
+                && material != null;
             if (section == Section.TRIM) return bay >= 0 && bay < CampusFloors.LIMIT * 36
                 && slot >= 0
                 && slot < CampusRooms.CAPACITY
@@ -109,6 +114,7 @@ final class CampusFacade {
     final CampusShell shell;
     final CampusTrim trim;
     final CampusDesk desk;
+    final CampusBed bed;
     final List<Point> points = new ArrayList<>();
 
     static Finish finish(Bay bay, int slot) {
@@ -129,6 +135,13 @@ final class CampusFacade {
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
+        if (choice.section == Section.BED) {
+            if (!bay.valid(plan.floors) || !CampusBed.fits(room)
+                || room.roomData().bed != choice.phase + 1
+                || !CampusBed.central(bay.entrance(choice.slot))
+                || choice.material != finish(bay, choice.slot)) return null;
+            return new CampusFacade(plan, page, choice, room);
+        }
         if (choice.section == Section.DESK || choice.section == Section.DESKS || choice.section == Section.RACK) {
             if (!bay.valid(plan.floors)
                 || !(choice.section == Section.RACK ? CampusRack.available(room, choice.phase)
@@ -152,6 +165,7 @@ final class CampusFacade {
         this.plan = plan;
         this.page = page;
         desk = null;
+        bed = null;
         this.trim = trim;
         room = trim.room;
         x = plan.west + room.x;
@@ -178,6 +192,28 @@ final class CampusFacade {
         this.plan = plan;
         this.page = page;
         this.room = room;
+        if (choice.section == Section.BED) {
+            bed = new CampusBed(room);
+            desk = null;
+            shell = null;
+            x = plan.west + room.x;
+            z = plan.north + room.z;
+            y = room.y + 1;
+            height = phases = 2;
+            door = room.depth / 2;
+            Pos o = page.origin;
+            frame = minX() >= o.x && maxX() < o.x + page.width
+                && z > o.z
+                && z + room.depth < o.z + page.depth
+                && room.y >= o.y
+                && room.y + 3 < o.y + page.height
+                    ? PlatformDraft.local(page, x + bed.left - o.x, y - o.y, z + bed.row - o.z, bed.span, 1)
+                        .withFinish(choice.material)
+                    : null;
+            bed.generate(this);
+            return;
+        }
+        bed = null;
         x = plan.west + CampusAvenue.insideX(room);
         if (choice.section == Section.DESK || choice.section == Section.DESKS || choice.section == Section.RACK) {
             y = room.y + 1;
@@ -226,11 +262,13 @@ final class CampusFacade {
     }
 
     int minX() {
+        if (bed != null) return x + bed.west;
         if (desk != null) return desk.west;
         return shell == null ? x : shell.left;
     }
 
     int maxX() {
+        if (bed != null) return x + bed.east;
         if (desk != null) return desk.east;
         return shell == null && trim == null ? x : minX() + room.width - 1;
     }
@@ -304,6 +342,7 @@ final class CampusFacade {
     Bill inspect(ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         if (frame == null) return bill.fail(Issue.MARGIN, null);
+        if (bed != null) return bed.inspect(this, read, compare);
         if (desk != null) return desk.inspect(this, read, compare);
         if (trim != null) return trim.inspect(this, read, compare);
         if (shell != null) return shell.inspect(read, compare);

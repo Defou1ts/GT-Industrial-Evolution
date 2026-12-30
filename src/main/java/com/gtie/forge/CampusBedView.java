@@ -1,0 +1,341 @@
+package com.gtie.forge;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import net.minecraft.client.resources.I18n;
+
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.forge.CampusDeck.Issue;
+import com.gtie.forge.CampusFacade.Choice;
+import com.gtie.forge.CampusFacade.Section;
+import com.gtie.forge.CampusFlight.Bill;
+import com.gtie.forge.CampusFlight.Point;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Change;
+import com.gtie.forge.CampusSection.Walls;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** A reversible room proposal. Only the saved, centred entrance can lead to an approved guide. */
+@SideOnly(Side.CLIENT)
+final class CampusBedView {
+
+    private final CampusDeckSync guide;
+    private final BooleanSupplier saved, canLeave;
+    private CampusLayout layout;
+    private Part room, preview, neighbour;
+    private CampusBed bed;
+    private Change proposal;
+    private CampusFacade wall;
+    private GalleryRenderer renderer;
+    private boolean street, sheet, before;
+    private String reason;
+    private int side;
+
+    CampusBedView(CampusDeckSync guide, BooleanSupplier saved, BooleanSupplier canLeave) {
+        this.guide = guide;
+        this.saved = saved;
+        this.canLeave = canLeave;
+    }
+
+    boolean open() {
+        return room != null;
+    }
+
+    boolean show(CampusLayout layout, Part selected) {
+        this.layout = layout;
+        room = selected;
+        neighbour = new CampusPair(layout, room).other();
+        street = sheet = false;
+        return choose(Math.max(1, room.roomData().bed));
+    }
+
+    boolean resume(CampusLayout layout, Part selected) {
+        show(layout, selected);
+        sheet = true;
+        return ready();
+    }
+
+    boolean close() {
+        if (open()) guide.cancel();
+        layout = null;
+        room = preview = neighbour = null;
+        bed = null;
+        proposal = null;
+        wall = null;
+        renderer = null;
+        return true;
+    }
+
+    private boolean choose(int value) {
+        guide.cancel();
+        renderer = null;
+        side = value;
+        before = false;
+        reason = null;
+        preview = room;
+        proposal = null;
+        wall = null;
+        if (!CampusBed.fits(room)) reason = "bedSize";
+        else if (side == room.roomData().bed && CampusBed.central(CampusAvenue.entrance(room))) {
+            Choice choice = new Choice(
+                room.bay.id,
+                room.slot,
+                side - 1,
+                CampusFacade.finish(room.bay, room.slot),
+                Section.BED);
+            if (saved.getAsBoolean()) wall = CampusFacade.select(layout.plan, layout.page, choice);
+        } else if (room.roomData()
+            .pinned()) reason = "bedUnlock";
+        else {
+            Change candidate = room.bay.bed(room.slot, side);
+            if (candidate.error != null) reason = candidate.error;
+            else {
+                preview = candidate.bay.part(layout.floors, room.slot, false);
+                CampusFloors next = layout.floors.patch(room.bay.id, candidate.bay);
+                CampusRooms.Bay old = layout.plan.floors.rooms.find(room.bay.id);
+                if (old != null && !old.preservesBenches(candidate.bay)) reason = "benchRelease";
+                else if (!layout.canEdit(next)) reason = "bedClash";
+                else proposal = candidate;
+            }
+        }
+        bed = new CampusBed(preview);
+        return true;
+    }
+
+    private boolean ready() {
+        return wall != null && wall.frame != null && saved.getAsBoolean();
+    }
+
+    private static String label(String key) {
+        return I18n.format("gtie.model." + key);
+    }
+
+    private static String deck(String key) {
+        return I18n.format("gtie.deck." + key);
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> text, BooleanSupplier enabled,
+        BooleanSupplier primary, BooleanSupplier action) {
+        panel.child(
+            Scada
+                .button(
+                    () -> open() ? Scada.fit(text.get(), width - 6) : "",
+                    () -> open() && !guide.waiting() && enabled.getAsBoolean(),
+                    () -> open() && primary.getAsBoolean(),
+                    action)
+                .pos(x, y)
+                .size(width, 17)
+                .setEnabledIf(w -> open()));
+    }
+
+    void attach(ModularPanel panel, Function<Change, Boolean> change) {
+        button(
+            panel,
+            206,
+            39,
+            96,
+            () -> label(side == 1 ? "benchSouth" : "benchNorth"),
+            () -> !room.roomData()
+                .pinned() && CampusBed.fits(room),
+            () -> false,
+            () -> choose(side == 1 ? 2 : 1));
+        button(
+            panel,
+            206,
+            58,
+            96,
+            () -> label(before ? "trimAfter" : "trimBefore"),
+            () -> !sheet && preview != room,
+            () -> false,
+            () -> {
+                before = !before;
+                renderer = null;
+                return true;
+            });
+        button(
+            panel,
+            206,
+            77,
+            96,
+            () -> label("bedRemove"),
+            () -> !room.roomData()
+                .pinned() && room.roomData().bed != 0 && side != 0,
+            () -> false,
+            () -> choose(0));
+        button(
+            panel,
+            206,
+            96,
+            96,
+            () -> label(side == 0 ? "apply" : "bedFit"),
+            () -> !before && proposal != null,
+            () -> !before && proposal != null,
+            () -> {
+                Change next = proposal;
+                close();
+                return change.apply(next);
+            });
+        button(
+            panel,
+            206,
+            115,
+            96,
+            () -> label("nextGap"),
+            () -> ready() && guide.canProject(wall) && guide.result(wall).missing.size() > 1,
+            () -> false,
+            () -> {
+                sheet = true;
+                Bill bill = guide.result(wall);
+                return wall.bed.selected(wall, bill, true) != null;
+            });
+        button(panel, 206, 134, 96, () -> label("doorBounds"), () -> !sheet, () -> false, () -> {
+            sheet = true;
+            before = false;
+            return true;
+        });
+        button(
+            panel,
+            206,
+            153,
+            96,
+            () -> deck("quote"),
+            this::ready,
+            () -> ready() && guide.result(wall) == null,
+            () -> {
+                sheet = true;
+                return guide.request(wall, false);
+            });
+        button(
+            panel,
+            206,
+            172,
+            96,
+            () -> deck("guide"),
+            () -> ready() && canLeave.getAsBoolean() && guide.canProject(wall),
+            () -> ready() && canLeave.getAsBoolean() && guide.canProject(wall),
+            () -> guide.request(wall, true));
+        button(
+            panel,
+            206,
+            191,
+            96,
+            () -> label(CampusPaneReview.bedMarked(wall) ? "paneForget" : "paneRemember"),
+            () -> wall != null && saved.getAsBoolean(),
+            () -> wall != null && !ready() && !CampusPaneReview.bedMarked(wall),
+            () -> {
+                sheet = true;
+                return CampusPaneReview.markBed(wall);
+            });
+        button(panel, 6, 193, 65, () -> label("trimBack"), () -> true, () -> false, this::close);
+        button(panel, 73, 193, 63, () -> label("eyeLevel"), () -> sheet || street, () -> false, () -> view(false));
+        button(
+            panel,
+            138,
+            193,
+            64,
+            () -> label("street"),
+            () -> neighbour != null && (sheet || !street),
+            () -> false,
+            () -> view(true));
+    }
+
+    private boolean view(boolean outside) {
+        sheet = false;
+        street = outside;
+        renderer = null;
+        return true;
+    }
+
+    private void scene(Part shown) {
+        if (street) {
+            int bearing = CampusPair.inward(shown) * 2;
+            if (renderer == null)
+                renderer = new GalleryRenderer(new CampusStreet(shown, neighbour, shown, Walls.CLOSED, bearing, false));
+            renderer.render(0, 0, bearing);
+        } else {
+            if (renderer == null)
+                renderer = new GalleryRenderer(new DistrictTapScene(shown, shown.bay.interior(shown.slot)));
+            int facing = side == 2 ? CampusWalk.SOUTH : CampusWalk.NORTH;
+            double distance = Math.min(3.4, room.depth - 5.5);
+            renderer.render(room.width * .5, side == 2 ? room.depth - 2.5 - distance : 2.5 + distance, facing);
+        }
+        String id = "#" + shown.number + (street ? " + #" + neighbour.number : "");
+        String state = preview == room ? "" : "   " + label(before ? "trimBefore" : "trimAfter");
+        line(id + state, 3, Scada.ACTION);
+        if (shown.roomData().bed != 0) line(label("bedDecor"), 121, Scada.TEXT);
+    }
+
+    private static void line(String text, int y, int color) {
+        GuiDraw.drawRect(1, y - 2, 194, 12, Scada.CANVAS);
+        Scada.text(Scada.fit(text, 188), 4, y, color);
+    }
+
+    private void bounds(Bill bill) {
+        int x = layout.plan.west + room.x, z = layout.plan.north + room.z;
+        line(label("doorBounds") + "   " + ((bed.east - bed.west + 1) * (room.depth + 2) * 4), 3, Scada.ACTION);
+        line("X  " + (x + bed.west) + " … " + (x + bed.east), 18, Scada.TEXT);
+        line("Y  " + room.y + " … " + (room.y + 3), 31, Scada.TEXT);
+        line("Z  " + (z - 1) + " … " + (z + room.depth), 44, Scada.TEXT);
+        if (preview.roomData().bed == 0) return;
+        boolean checked = bill != null && bill.issue == Issue.CLEAR;
+        line(label("bedCost") + "   " + (checked ? bill.done : "?") + "/" + bed.span * 2, 61, Scada.ACTION);
+        int y = 75;
+        for (Cell cell : new Cell[] { bed.material.cell, Cell.HEDGE, Cell.GLASS, Cell.GLOW }) {
+            int total = cell == Cell.HEDGE || cell == Cell.GLASS ? bed.span - 2 : 2;
+            int need = 0;
+            if (checked) for (Point point : bill.missing) if (point.target == cell) need++;
+            Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(cell)), 4, y, WorkshopBay.color(cell));
+            Scada.alignRight(
+                (checked ? (total - need) + "/" + total + "   +" + need : "?/" + total),
+                191,
+                y,
+                Scada.TEXT);
+            y += 13;
+        }
+        if (bill != null && bill.problem != null)
+            line(bill.problem.x + " / " + bill.problem.y + " / " + bill.problem.z, 128, Scada.BLOCKED);
+    }
+
+    void draw() {
+        Bill bill = ready() ? guide.result(wall) : null;
+        Part shown = before ? room : preview;
+        int selected = shown.roomData().bed;
+        String title = selected == 0 ? label("greenhouse") : label(selected == 1 ? "benchNorth" : "benchSouth");
+        Scada.text(Scada.fit(title, 90), 202, 5, Scada.ACTION);
+        if (sheet) bounds(bill);
+        else scene(shown);
+        String hint;
+        if (guide.waiting()) hint = I18n.format("gtie.campus.checking");
+        else if (reason != null) hint = label(reason);
+        else if (proposal != null) hint = label(before ? "trimBefore" : side == 0 ? "bedKeep" : "bedPin");
+        else if (!saved.getAsBoolean()) hint = label("savePath");
+        else if (sheet && bill == null && CampusPaneReview.bedMarked(wall)) hint = label("paneRescan");
+        else if (!ready()) hint = deck("margin");
+        else if (bill == null) hint = deck("unverified");
+        else if (bill.issue != Issue.CLEAR) hint = CampusDeckView.problem(bill.issue);
+        else hint = deck(bill.missing.isEmpty() ? "complete" : canLeave.getAsBoolean() ? "manual" : "local");
+        line(hint, 141, reason != null || bill != null && bill.issue != Issue.CLEAR ? Scada.WARN : Scada.TEXT);
+        Point next = bill == null ? null : wall.bed.selected(wall, bill, false);
+        if (sheet && next != null) {
+            String target = CampusPlan.label(layout.plan.sector(next.pos.x, next.pos.z)) + "   "
+                + I18n.format("gtie.plan." + WorkshopBay.key(next.target));
+            line(target, 128, Scada.ACTION);
+            Scada.text(next.pos.x + " / " + next.pos.y + " / " + next.pos.z, 3, 159, Scada.TEXT);
+        } else if (selected != 0) {
+            int x = layout.plan.west + room.x + bed.left, z = layout.plan.north + room.z + bed.row;
+            int a = layout.plan.sector(x, z), b = layout.plan.sector(x + bed.span - 1, z);
+            String sectors = CampusPlan.label(a) + (a == b ? "" : "–" + CampusPlan.label(b));
+            String coordinates = "X " + x + "   Y " + (room.y + 1) + "   Z " + z;
+            if (Scada.width(sectors + "   " + coordinates) > 191) {
+                line(sectors, 121, Scada.MUTED);
+                Scada.text(coordinates, 3, 159, Scada.MUTED);
+            } else Scada.text(sectors + "   " + coordinates, 3, 159, Scada.MUTED);
+        }
+    }
+}

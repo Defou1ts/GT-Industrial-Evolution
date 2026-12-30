@@ -36,6 +36,16 @@ final class CampusPaneBookmark {
 
     CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk, int side, int lane,
         boolean bothDesks, boolean rack) {
+        this(scope.wall, scope.section(), tick, doorway, walk, side, lane, bothDesks, rack);
+    }
+
+    CampusPaneBookmark(CampusFacade bed, int tick) {
+        this(bed, -1, tick, -1, null, -1, 0, false, false);
+        if (bed.bed == null) throw new IllegalArgumentException("Expected a propagation bed");
+    }
+
+    private CampusPaneBookmark(CampusFacade wall, int section, int tick, int doorway, CampusWorkshopWalk walk, int side,
+        int lane, boolean bothDesks, boolean rack) {
         this.rack = rack;
         this.bothDesks = bothDesks;
         deskSide = side;
@@ -43,8 +53,7 @@ final class CampusPaneBookmark {
         this.doorway = doorway;
         step = walk == null ? null : walk.here().floor;
         bearing = walk == null ? 0 : walk.bearing;
-        CampusFacade wall = scope.wall;
-        section = scope.section();
+        this.section = section;
         start = tick;
         choice = wall.choice;
         dimension = wall.plan.dimension;
@@ -52,8 +61,8 @@ final class CampusPaneBookmark {
         north = wall.plan.north;
         revision = wall.plan.revision;
         x = wall.x;
-        minX = walk == null ? x - 1 : walk.west();
-        maxX = walk == null ? x + 1 : walk.east();
+        minX = wall.bed != null ? wall.minX() : walk == null ? x - 1 : walk.west();
+        maxX = wall.bed != null ? wall.maxX() : walk == null ? x + 1 : walk.east();
         y = wall.y;
         z = wall.z;
         height = wall.height;
@@ -70,7 +79,7 @@ final class CampusPaneBookmark {
         return dimension == o.dimension && o.x <= minX
             && o.x + page.width > maxX
             && o.y < y
-            && o.y + page.height >= y + height
+            && o.y + page.height >= y + height + (choice.section == CampusFacade.Section.BED ? 1 : 0)
             && o.z < z
             && o.z + page.depth > z + depth;
     }
