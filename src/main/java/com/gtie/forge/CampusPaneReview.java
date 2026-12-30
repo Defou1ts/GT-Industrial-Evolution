@@ -57,7 +57,8 @@ final class CampusPaneReview {
             && player != null
             && owner.get() == player
             && bookmark.active(player.ticksExisted)
-            && bookmark.deskSide == (desk == null ? -1 : bench.side)
+            && bookmark.deskSide == (desk == null ? -1 : desk.side())
+            && bookmark.bothDesks == (desk != null && desk.wall.desk.both)
             && (desk == null || bookmark.deskLane == bench.lane)
             && bookmark.doorway == (eye == null ? -1 : eye.door.state())
             && (walk() == null ? bookmark.step == null
@@ -78,8 +79,9 @@ final class CampusPaneReview {
                 player.ticksExisted,
                 eye == null ? -1 : eye.door.state(),
                 walk(),
-                desk == null ? -1 : bench.side,
-                desk == null ? 0 : bench.lane);
+                desk == null ? -1 : desk.side(),
+                desk == null ? 0 : bench.lane,
+                desk != null && desk.wall.desk.both);
             if (desk != null) desk.bounds = true;
             if (walk() == null) bounds = true;
         }
@@ -97,6 +99,7 @@ final class CampusPaneReview {
     boolean close() {
         if (open()) sync.cancel();
         desk = null;
+        backToStreet = null;
         bench = null;
         comparison = null;
         benchEdits = 0;
@@ -244,7 +247,7 @@ final class CampusPaneReview {
     }
 
     boolean pick(double u, double v) {
-        if (desk != null) return !sync.waiting() && desk.pick(u, v);
+        if (desk != null) return !sync.waiting() && desk.pick(u, v, sync.result(desk.wall));
         if (fitting()) {
             if (!bench.map) return false;
             comparison.scene.walk = bench.path();
@@ -303,7 +306,7 @@ final class CampusPaneReview {
         if (target.step != null) {
             startWalk();
             walk().restore(target.step, target.bearing);
-            if (target.deskSide >= 0) return fit(target.deskSide, target.deskLane) && openDesk();
+            if (target.deskSide >= 0) return fit(target.deskSide, target.deskLane) && openDesk(target.bothDesks);
         }
         return true;
     }
@@ -334,6 +337,7 @@ final class CampusPaneReview {
     private BooleanSupplier canFit;
     private CampusBench bench;
     private CampusDeskView desk;
+    private BooleanSupplier backToStreet;
     private CampusThresholdView comparison;
     private int benchEdits;
     private CampusPanels unpinned;
@@ -372,7 +376,11 @@ final class CampusPaneReview {
     }
 
     private boolean fit(int side, int lane) {
-        bench = new CampusBench(eye.door, lane, side, full, unpinned == null ? sheet : unpinned);
+        return fit(side, lane, false);
+    }
+
+    private boolean fit(int side, int lane, boolean both) {
+        bench = new CampusBench(eye.door, lane, side, full, unpinned == null ? sheet : unpinned, both);
         comparison = new CampusThresholdView(eye.door, bench.mask);
         return true;
     }
@@ -396,7 +404,20 @@ final class CampusPaneReview {
             20,
             () -> label(bench.side == 0 ? "benchSouth" : "benchNorth"),
             () -> true,
-            () -> fit(1 - bench.side, bench.lane));
+            () -> fit(1 - bench.side, bench.lane, bench.both));
+        control(
+            panel,
+            206,
+            153,
+            96,
+            () -> label(bench.both ? "deskSingle" : "deskBoth"),
+            ready,
+            () -> false,
+            () -> fit(bench.side, bench.lane, !bench.both),
+            () -> fitting() && desk == null
+                && sheet.room.roomData().benches == 0
+                && (bench.newDoor || !sheet.room.roomData()
+                    .pinned()));
         benchButton(panel, 206, 39, () -> label(bench.preview ? "trimBefore" : "trimAfter"), () -> true, () -> {
             bench.preview = !bench.preview;
             return true;
@@ -456,7 +477,7 @@ final class CampusPaneReview {
             193,
             () -> label(canOpenDesk() ? "deskOpen" : "cutUndo"),
             () -> canOpenDesk() || ready.getAsBoolean() && benchEdits > 0,
-            () -> canOpenDesk() ? openDesk() : undo.getAsBoolean());
+            () -> canOpenDesk() ? openDesk(false) : undo.getAsBoolean());
         control(
             panel,
             104,
@@ -477,27 +498,43 @@ final class CampusPaneReview {
                 .turn(4));
     }
 
+    // Use the same saved wall and movement context as the longer threshold walk.
+    boolean desks(CampusPanels source, BooleanSupplier back) {
+        int mask = source.room.roomData().benches;
+        if (mask == 0 || !saved() || !enter(source, -1)) return false;
+        startWalk();
+        fit(mask == 2 ? 1 : 0, walk().lane);
+        if (!openDesk(mask == 3)) return false;
+        backToStreet = back;
+        return true;
+    }
+
     private boolean canOpenDesk() {
         return benchEdits == 0 && unpinned == null && canCheck() && CampusDesk.available(sheet.room, bench.side);
     }
 
-    private boolean openDesk() {
+    private boolean openDesk(boolean both) {
         if (!canOpenDesk()) return false;
+        int side = desk == null ? bench.side : desk.side();
         CampusFacade.Choice choice = new CampusFacade.Choice(
             sheet.room.bay.id,
             sheet.room.slot,
-            bench.side,
+            both ? 0 : side,
             sheet.material,
-            CampusFacade.Section.DESK);
+            both ? CampusFacade.Section.DESKS : CampusFacade.Section.DESK);
         CampusFacade selected = CampusFacade.select(sheet.layout.plan, page, choice);
         if (selected == null) return false;
+        if (desk != null && sync.result(desk.wall) != null) sync.cancel();
         desk = new CampusDeskView(selected);
+        if (both) desk.cursor = side * 2 * selected.desk.span;
         bench.preview = false;
         return true;
     }
 
     private boolean leaveDesk() {
+        if (backToStreet != null) return backToStreet.getAsBoolean();
         if (sync.result(desk.wall) != null) sync.cancel();
+        int side = desk.side();
         desk = null;
         // A new construction quote replaces the entrance check, including any verified waypoints.
         result();
@@ -506,9 +543,9 @@ final class CampusPaneReview {
             int bearing = walk().bearing;
             startWalk();
             walk().restore(position, bearing);
-            fit(bench.side, bench.lane);
-            bench.preview = false;
         }
+        fit(side, bench.lane);
+        bench.preview = false;
         return true;
     }
 
@@ -516,18 +553,28 @@ final class CampusPaneReview {
         BooleanSupplier visible = () -> desk != null;
         control(
             panel,
-            206,
+            6,
             153,
             96,
-            () -> label(desk.lane < 0 ? "walkMap" : desk.lane == 0 ? "walkLane" : "benchTable")
-                + (desk.lane < 0 ? " 1" : desk.lane == 0 ? " 2" : ""),
-            () -> {
-                Bill bill = sync.result(desk.wall);
-                return bill != null && bill.issue == Issue.CLEAR;
-            },
+            () -> label(desk.wall.desk.both ? "deskSingle" : "deskBoth"),
+            () -> saved(),
             () -> false,
-            () -> desk.cycle(),
-            visible);
+            () -> openDesk(!desk.wall.desk.both),
+            () -> desk != null && sheet.room.roomData().benches == 3);
+        control(
+            panel,
+            104,
+            153,
+            96,
+            () -> label(desk.list ? "benchTable" : "deskList"),
+            () -> !desk.bounds,
+            () -> false,
+            () -> desk.toggleList(),
+            () -> desk != null && desk.wall.desk.both);
+        control(panel, 206, 153, 96, () -> desk.pathButton(), () -> {
+            Bill bill = sync.result(desk.wall);
+            return bill != null && bill.issue == Issue.CLEAR;
+        }, () -> false, () -> desk.cycle(), visible);
         control(
             panel,
             6,
@@ -538,7 +585,8 @@ final class CampusPaneReview {
             () -> desk != null && sync.result(desk.wall) == null,
             () -> {
                 desk.bounds = false;
-                desk.cursor = desk.wall.desk.first = 0;
+                desk.wall.desk.first = 0;
+                if (!desk.wall.desk.both) desk.cursor = 0;
                 desk.lane = -1;
                 return sync.request(desk.wall, false);
             },
@@ -548,7 +596,7 @@ final class CampusPaneReview {
             104,
             174,
             96,
-            () -> label(desk.bounds ? "benchTable" : "doorBounds"),
+            () -> label(!desk.bounds ? "doorBounds" : desk.list ? "deskList" : "benchTable"),
             () -> true,
             () -> false,
             () -> {
@@ -587,7 +635,7 @@ final class CampusPaneReview {
             () -> desk != null && sync.canProject(desk.wall),
             () -> {
                 Bill bill = sync.result(desk.wall);
-                desk.wall.desk.first = bill.missing.contains(desk.wall.points.get(desk.cursor)) ? desk.cursor : 0;
+                desk.wall.desk.first = desk.start(bill);
                 return sync.request(desk.wall, true);
             },
             visible);

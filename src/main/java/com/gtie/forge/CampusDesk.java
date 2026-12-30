@@ -1,9 +1,9 @@
 package com.gtie.forge;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.ToIntFunction;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -15,13 +15,41 @@ import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusWorkshopWalk.Step;
 import com.gtie.forge.Survey.Cell;
 
-/** One saved wall console. Keep the approved approaches fixed during construction. */
+/** Saved wall consoles. Keep the reviewed approaches fixed throughout manual construction. */
 final class CampusDesk {
 
     final int west, east, span, top;
     final PlatformDraft frame;
-    private final Set<Pos> approach = new LinkedHashSet<>();
-    private final List<List<Pos>> paths = new ArrayList<>(2);
+    static final int REAR = 4;
+    private static final int MARGIN = -1, SUPPORT = -2, CLEARANCE = -3;
+    private final Map<Pos, Integer> checks = new LinkedHashMap<>();
+    private final List<List<Pos>> paths = new ArrayList<>();
+    final boolean both;
+    final List<Stage> stages = new ArrayList<>(4);
+
+    // A table spans at most two chunks. Keep the two walls separate even in the same chunk.
+    static final class Stage {
+
+        final int side, sector;
+        final List<Point> points = new ArrayList<>(8);
+
+        Stage(int side, int sector) {
+            this.side = side;
+            this.sector = sector;
+        }
+
+        int pending(Bill bill) {
+            int count = 0;
+            for (Point p : points) if (bill.missing.contains(p)) count++;
+            return count;
+        }
+    }
+
+    Stage stage(Point point) {
+        for (Stage stage : stages) if (stage.points.contains(point)) return stage;
+        throw new IllegalArgumentException("Not part of this workshop");
+    }
+
     // Client display preference only. Both complete approaches and every target are checked in fixed order.
     int first;
     private Issue fault = Issue.CLEAR;
@@ -45,11 +73,22 @@ final class CampusDesk {
         top = room.y + Math.min(room.height - 1, CampusFacade.BAND);
         span = CampusBench.span(room);
         int left = plan.west + room.x + CampusBench.left(room);
-        int row = z + (choice.phase == 0 ? 2 : room.depth - 3);
-        // A masonry base, glass inserts and two light blocks. The meter faces are only part of the preview.
-        for (int rise = 1; rise <= 2; rise++) for (int i = 0; i < span; i++) {
-            Cell target = rise == 1 ? choice.material.cell : i == 0 || i == span - 1 ? Cell.GLOW : Cell.GLASS;
-            points.add(new Point(new Pos(plan.dimension, left + i, room.y + rise, row), target, Issue.FLOOR));
+        both = choice.section == CampusFacade.Section.DESKS;
+        for (int side = choice.phase; side <= (both ? 1 : choice.phase); side++) {
+            int row = z + (side == 0 ? 2 : room.depth - 3);
+            for (int rise = 1; rise <= 2; rise++) for (int i = 0; i < span; i++) {
+                Cell target = rise == 1 ? choice.material.cell : i == 0 || i == span - 1 ? Cell.GLOW : Cell.GLASS;
+                Point point = new Point(new Pos(plan.dimension, left + i, room.y + rise, row), target, Issue.FLOOR);
+                points.add(point);
+                int sector = plan.sector(point.pos.x, row);
+                Stage group = null;
+                for (Stage s : stages) if (s.side == side && s.sector == sector) group = s;
+                if (group == null) {
+                    group = new Stage(side, sector);
+                    stages.add(group);
+                }
+                group.points.add(point);
+            }
         }
         Pos o = page.origin;
         frame = west >= o.x && east < o.x + page.width
@@ -57,7 +96,7 @@ final class CampusDesk {
             && z + room.depth < o.z + page.depth
             && room.y >= o.y
             && top < o.y + page.height
-                ? PlatformDraft.local(page, left - o.x, room.y + 1 - o.y, row - o.z, span, 1)
+                ? PlatformDraft.local(page, left - o.x, room.y + 1 - o.y, points.get(0).pos.z - o.z, span, 1)
                     .withFinish(choice.material)
                 : null;
         if (frame == null) return;
@@ -69,8 +108,14 @@ final class CampusDesk {
                 return;
             }
             CampusThreshold door = new CampusThreshold(new CampusPanels(layout, p, 0));
-            for (int lane = 0; lane < 2; lane++) {
-                CampusWorkshopWalk walk = new CampusWorkshopWalk(door, lane, null, p.roomData().benches, choice.phase);
+            for (int route = 0; route < (both ? 6 : 2); route++) {
+                int destination = !both ? choice.phase : route < REAR ? route / 2 : -1;
+                CampusWorkshopWalk walk = new CampusWorkshopWalk(
+                    door,
+                    route % 2,
+                    null,
+                    p.roomData().benches,
+                    destination);
                 List<Pos> path = new ArrayList<>(walk.path.size());
                 for (Step step : walk.path) {
                     if (step.issue != Issue.CLEAR) {
@@ -79,7 +124,9 @@ final class CampusDesk {
                         return;
                     }
                     path.add(step.floor);
-                    approach.add(step.floor);
+                    checks.put(step.floor, SUPPORT);
+                    checks.put(at(step.floor, 1), CLEARANCE);
+                    checks.put(at(step.floor, 2), CLEARANCE);
                 }
                 if (!walk.reached()) {
                     fault = Issue.HEIGHT;
@@ -87,6 +134,23 @@ final class CampusDesk {
                     return;
                 }
                 paths.add(path);
+            }
+            // Add rims last. A shared path must keep its stronger support or headroom test.
+            for (int start = 0; start < points.size(); start += 2 * span) {
+                Pos base = points.get(start).pos;
+                for (int i = -1; i <= span; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 2; k++) {
+                    Pos pos = new Pos(plan.dimension, base.x + i, base.y + k, base.z + j);
+                    if (j != 0 || i < 0 || i >= span || k == 2) checks.putIfAbsent(pos, MARGIN);
+                    else if (k < 0) checks.put(pos, SUPPORT);
+                    else {
+                        Integer prior = checks.put(pos, start + k * span + i);
+                        if (prior != null && prior != MARGIN) {
+                            fault = Issue.FLOOR;
+                            problem = pos;
+                            return;
+                        }
+                    }
+                }
             }
             return;
         }
@@ -113,50 +177,58 @@ final class CampusDesk {
         return inspect(wall, read, true);
     }
 
-    // Both paths share one set of floor columns. 17 x 18 inside + 6 at the door, three reads each.
-    // The desk and one-block safety margin need at most another 6 x 3 x 4 reads. Four 256-cell slices.
+    // The shared entrance, path intersections and overlapping margins cost one sample per position.
+    // Reject oversized geometry before any reads. Four reserved 256-cell slices cover the final review.
     Bill inspect(CampusFacade wall, ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         if (fault != Issue.CLEAR) return bill.fail(fault, problem);
-        if (approach.size() > 312) return bill.fail(Issue.MARGIN, null);
-        for (Pos floor : approach) {
-            for (int rise = 0; rise <= 2; rise++) {
-                Pos pos = at(floor, rise);
-                int code = read.applyAsInt(pos);
-                if (compare && code != wall.snapshot(pos)) return bill.fail(Issue.RESCAN, null);
-                Cell cell = Survey.type(code);
-                if (CampusLayout.protectedCell(cell)) return bill.fail(Issue.LOCK, pos);
-                if (rise == 0 && !CampusDeck.support(cell)) return bill.fail(Issue.SUPPORT, pos);
-                if (rise > 0 && cell != Cell.AIR) return bill.fail(Issue.HEIGHT, pos);
-            }
-        }
-        Pos base = wall.points.get(0).pos;
+        if (frame == null || checks.size() > 1024) return bill.fail(Issue.MARGIN, null);
         boolean[] installed = new boolean[wall.points.size()];
-        for (int i = -1; i <= span; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 2; k++) {
-            Pos pos = new Pos(base.dimension, base.x + i, base.y + k, base.z + j);
+        for (Map.Entry<Pos, Integer> check : checks.entrySet()) {
+            Pos pos = check.getKey();
             int code = read.applyAsInt(pos);
             if (compare && code != wall.snapshot(pos)) return bill.fail(Issue.RESCAN, null);
             Cell cell = Survey.type(code);
             if (CampusLayout.protectedCell(cell)) return bill.fail(Issue.LOCK, pos);
-            if (j != 0 || i < 0 || i >= span || k == 2) continue;
-            if (k < 0) {
-                if (!CampusDeck.support(cell)) return bill.fail(Issue.SUPPORT, pos);
-                continue;
-            }
-            int index = k * span + i;
-            if (cell == wall.points.get(index).target) installed[index] = true;
-            else if (cell != Cell.AIR) return bill.fail(Issue.FLOOR, pos);
+            int role = check.getValue();
+            if (role == SUPPORT && !CampusDeck.support(cell)) return bill.fail(Issue.SUPPORT, pos);
+            if (role == CLEARANCE && cell != Cell.AIR) return bill.fail(Issue.HEIGHT, pos);
+            if (role < 0) continue;
+            if (cell == wall.points.get(role).target) {
+                installed[role] = true;
+                bill.done++;
+            } else if (cell != Cell.AIR) return bill.fail(Issue.FLOOR, pos);
         }
-        for (int n = 0; n < installed.length; n++) {
-            int i = (first + n) % installed.length;
-            if (installed[i]) bill.done++;
-            else {
+        // Local cursor changes only the work order. Complete its sector, then its wall, then the other wall.
+        Stage selected = stage(wall.points.get(first));
+        for (int priority = 0; priority < (both ? 3 : 1); priority++) {
+            for (int n = 0; n < installed.length; n++) {
+                int i = (first + n) % installed.length;
+                if (installed[i]) continue;
                 Point point = wall.points.get(i);
+                if (both) {
+                    Stage group = stage(point);
+                    if (priority != (group == selected ? 0 : group.side == selected.side ? 1 : 2)) continue;
+                }
                 bill.missing.add(point);
                 if (point.target == Cell.GLASS) bill.glass++;
                 if (point.target == Cell.GLOW) bill.lamps++;
             }
         }
         return bill;
+    }
+
+    // An occluded far wall must still stop a guide, so filter only after the full inspection.
+    Bill visible(Bill full) {
+        if (!both || full.issue != Issue.CLEAR || full.missing.isEmpty()) return full;
+        Stage stage = stage(full.missing.get(0));
+        Bill part = new Bill();
+        for (Point p : full.missing) if (stage.points.contains(p)) {
+            part.missing.add(p);
+            if (p.target == Cell.GLASS) part.glass++;
+            if (p.target == Cell.GLOW) part.lamps++;
+        }
+        part.done = stage.points.size() - part.missing.size();
+        return part;
     }
 }

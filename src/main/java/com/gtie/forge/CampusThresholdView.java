@@ -123,12 +123,16 @@ final class CampusThresholdView {
         String state = label(bench.preview ? "trimAfter" : "trimBefore");
         ribbon("#" + door.sheet.room.number + "   " + side + "   " + state, 3, Scada.TEXT);
         boolean deployed = (walk.benches & (1 << bench.side)) != 0;
-        Scada.text(Scada.fit(label(deployed ? "benchTable" : "benchEmpty"), 92), 203, 2, Scada.TEXT);
         Scada.text(
-            label("walkLane") + " " + (bench.lane + 1) + "   " + walk.index + "/" + (walk.path.size() - 1),
+            Scada.fit(label(walk.benches == 3 ? "deskBoth" : deployed ? "benchTable" : "benchEmpty"), 92),
             203,
-            154,
-            Scada.MUTED);
+            2,
+            Scada.TEXT);
+        String progress = label(
+            "walkLane") + " " + (bench.lane + 1) + "   " + walk.index + "/" + (walk.path.size() - 1);
+        if (door.sheet.room.roomData().benches == 0 && (bench.newDoor || !door.sheet.room.roomData()
+            .pinned())) ribbon(progress, 30, Scada.MUTED);
+        else Scada.text(Scada.fit(progress, 92), 203, 135, Scada.MUTED);
         int old = door.sheet.room.roomData().benches;
         String width = label("benchWidth") + " " + bench.width(old) + " > " + bench.width(bench.mask);
         String steps = label("benchRoute") + " "

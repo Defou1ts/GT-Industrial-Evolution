@@ -101,6 +101,193 @@ public final class CampusFacadeTest {
         return new Choice(base.choice.bay, 0, side, CampusFacade.finish(base.room.bay, 0), Section.DESK);
     }
 
+    private static CampusFacade paired(int bay) {
+        CampusFacade north = fitted(bay, 0);
+        CampusPanels sheet = panel(north, 0);
+        CampusBench south = new CampusBench(new CampusThreshold(sheet), 1, 1, null);
+        CampusFacade fitted = wall(south.apply(sheet.layout), north.choice, new HashMap<>());
+        return aisle(fitted, new HashMap<>());
+    }
+
+    private static Choice both(CampusFacade base) {
+        Choice one = deskChoice(base, 0);
+        return new Choice(one.bay, one.slot, 0, one.material, Section.DESKS);
+    }
+
+    @Test
+    public void twoDeskApprovalRequiresBothSavedWallsAndAnExactRequest() {
+        CampusFacade base = paired(30);
+        Choice choice = both(base);
+        for (int side = 0; side < 2; side++) {
+            CampusFacade one = fitted(30, side);
+            assertNull(CampusFacade.select(one.plan, one.page, choice));
+        }
+        CampusFacade small = wall(base.plan.floors, base.choice, new HashMap<>());
+        assertNull(CampusFacade.select(small.plan, small.page, choice).frame);
+        CampusThreshold door = new CampusThreshold(panel(base, 0));
+        CampusWorkshopWalk walk = new CampusWorkshopWalk(door, 0, null);
+        CampusPaneBookmark pair = new CampusPaneBookmark(
+            new CampusPaneScope(base, 0),
+            80,
+            door.state(),
+            walk,
+            1,
+            0,
+            true);
+        assertTrue(pair.bothDesks);
+        assertTrue(pair.active(1280));
+        assertFalse(pair.active(1281));
+        assertNull(pair.resolve(base.plan, small.page));
+        assertNotNull(pair.resolve(base.plan, base.page));
+        assertNull(pair.resolve(fitted(30, 0).plan, base.page));
+        Request check = new Request(15, 1, null, null, choice, false);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            check.write(packet);
+            assertEquals(16, packet.readableBytes());
+            Request guide = CampusDeckSync.decode(8, packet);
+            assertTrue(guide.project && guide.matches(check));
+            for (int side = 0; side < 2; side++) {
+                Request one = new Request(15, 1, null, null, deskChoice(base, side), false);
+                assertFalse(guide.matches(one));
+                assertFalse(one.matches(check));
+            }
+            assertFalse(guide.matches(new Request(16, 1, null, null, choice, false)));
+            packet.readerIndex(0);
+            packet.setByte(14, Section.DESKS.code << 4 | 1);
+            assertNull(CampusDeckSync.decode(8, packet));
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
+    public void sixDeskPathsShareOneBoundedInspectionAndStopOnHiddenFaults() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade base = paired(id);
+            CampusFacade both = CampusFacade.select(base.plan, base.page, both(base));
+            CampusDesk desk = both.desk;
+            assertNotNull(both.frame);
+            Map<Pos, Integer> reads = new HashMap<>();
+            Bill quote = both.review(SiteReservations.EMPTY, p -> {
+                assertNull(reads.put(p, 1));
+                return both.snapshot(p);
+            });
+            assertEquals(Issue.CLEAR, quote.issue);
+            assertTrue(reads.size() <= 1024);
+            AtomicInteger separate = new AtomicInteger();
+            for (int side = 0; side < 2; side++) {
+                CampusFacade one = CampusFacade.select(base.plan, base.page, deskChoice(base, side));
+                assertEquals(Issue.CLEAR, one.review(SiteReservations.EMPTY, p -> {
+                    separate.incrementAndGet();
+                    return one.snapshot(p);
+                }).issue);
+            }
+            assertTrue(reads.size() < separate.get());
+            for (int route = 0; route < 6; route++) {
+                Pos floor = desk.floor(route, desk.steps(route));
+                assertEquals(desk.floor(route % 2, 0), desk.floor(route, 0));
+                assertTrue(reads.containsKey(floor));
+                Pos low = new Pos(0, floor.x, floor.y + 2, floor.z);
+                assertEquals(
+                    Issue.RESCAN,
+                    both.review(
+                        SiteReservations.EMPTY,
+                        p -> p.equals(low) ? Cell.BLOCK.ordinal() : both.snapshot(p)).issue);
+                Bill fail = both.inspect(p -> p.equals(low) ? Cell.BLOCK.ordinal() : both.snapshot(p), false);
+                assertEquals(Issue.HEIGHT, fail.issue);
+                assertEquals(low, fail.problem);
+                assertTrue(desk.visible(fail).missing.isEmpty());
+                assertEquals(0, fail.done);
+                assertEquals(
+                    Issue.SUPPORT,
+                    both.inspect(p -> p.equals(floor) ? Cell.AIR.ordinal() : both.snapshot(p), false).issue);
+            }
+            assertEquals(
+                Issue.LOCK,
+                both.review(
+                    SiteReservations.EMPTY.with(both.frame, false),
+                    p -> { throw new AssertionError(); }).issue);
+            Pos other = both.points.get(2 * desk.span).pos;
+            for (Cell forbidden : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.ACTIVE }) {
+                Bill fail = both.inspect(p -> p.equals(other) ? forbidden.ordinal() : both.snapshot(p), false);
+                assertEquals(Issue.LOCK, fail.issue);
+                assertTrue(desk.visible(fail).missing.isEmpty());
+            }
+        }
+    }
+
+    @Test
+    public void deskStagesPartitionTheWholeQuoteAndAdvanceOnlyAfterExactPlacement() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade base = paired(id);
+            CampusFacade pair = CampusFacade.select(base.plan, base.page, both(base));
+            CampusDesk desk = pair.desk;
+            assertEquals(16, pair.points.size());
+            Map<Pos, Cell> world = new HashMap<>();
+            world.put(pair.points.get(0).pos, pair.points.get(0).target);
+            world.put(pair.points.get(12).pos, Cell.GLOW);
+            Bill bill = pair.inspect(
+                p -> world.containsKey(p) ? world.get(p)
+                    .ordinal() : pair.snapshot(p),
+                false);
+            assertEquals(2, bill.done);
+            assertEquals(7, bill.solids());
+            assertEquals(4, bill.glass);
+            assertEquals(3, bill.lamps);
+            int count = 0;
+            for (CampusDesk.Stage stage : desk.stages) {
+                count += stage.pending(bill);
+                for (Point p : stage.points) {
+                    assertEquals(stage.sector, pair.plan.sector(p.pos.x, p.pos.z));
+                    assertEquals(stage.side, pair.points.indexOf(p) / (2 * desk.span));
+                }
+            }
+            assertEquals(bill.missing.size(), count);
+            for (Point focus : bill.missing) {
+                desk.first = pair.points.indexOf(focus);
+                Bill live = pair.inspect(
+                    p -> world.containsKey(p) ? world.get(p)
+                        .ordinal() : pair.snapshot(p),
+                    false);
+                assertEquals(2, live.done);
+                assertEquals(focus, live.missing.get(0));
+                assertEquals(14, live.missing.size());
+                Bill part = desk.visible(live);
+                assertEquals(
+                    desk.stage(focus)
+                        .pending(live),
+                    part.missing.size());
+                for (Point point : part.missing) assertEquals(desk.stage(focus), desk.stage(point));
+            }
+            for (int i = 0; i < 2; i++) {
+                Bill live = pair.inspect(
+                    p -> world.containsKey(p) ? world.get(p)
+                        .ordinal() : pair.snapshot(p),
+                    false);
+                assertEquals(1 - i, desk.stage(live.missing.get(0)).side);
+                for (Point point : live.missing)
+                    if (desk.stage(point).side == 1 - i) world.put(point.pos, point.target);
+            }
+            Bill done = pair.inspect(
+                p -> world.containsKey(p) ? world.get(p)
+                    .ordinal() : pair.snapshot(p),
+                false);
+            assertEquals(16, done.done);
+            assertTrue(desk.visible(done).missing.isEmpty());
+            Pos hidden = pair.points.get(0).pos;
+            Pos support = new Pos(0, hidden.x, hidden.y - 1, hidden.z);
+            Bill lost = pair.inspect(
+                p -> p.equals(support) ? Cell.AIR.ordinal()
+                    : world.containsKey(p) ? world.get(p)
+                        .ordinal() : pair.snapshot(p),
+                false);
+            assertEquals(Issue.SUPPORT, lost.issue);
+            assertTrue(lost.missing.isEmpty());
+            assertEquals(0, lost.done);
+        }
+    }
+
     @Test
     public void deskRequiresTheSavedSideAndFinishAndBothApproachesAfterResurvey() {
         for (int id : new int[] { 30, 31 }) for (int side = 0; side <= 1; side++) {
@@ -404,6 +591,38 @@ public final class CampusFacadeTest {
     }
 
     @Test
+    public void pairPreviewFitsBothWallsOrNeitherAndKeepsThePreviousPlan() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade empty = automatic(id);
+            CampusPanels sheet = panel(aisle(empty, new HashMap<>()), 0);
+            CampusBench both = new CampusBench(new CampusThreshold(sheet), 0, 0, null, sheet, true);
+            assertNotNull(both.reason, both.apply(sheet.layout));
+            assertTrue(both.both && !both.partial && both.after[0].reached() && both.after[1].reached());
+            assertEquals(0, sheet.room.roomData().benches);
+            assertEquals(
+                3,
+                both.proposal.rooms.find(id)
+                    .room(0).benches);
+            both.preview = false;
+            assertNull(both.apply(sheet.layout));
+            for (int side = 0; side < 2; side++) {
+                Pos blocker = new Pos(
+                    0,
+                    empty.plan.west + empty.room.x + CampusBench.left(empty.room),
+                    empty.room.y + 2,
+                    empty.z + (side == 0 ? 2 : empty.room.depth - 3));
+                Map<Pos, Cell> change = new HashMap<>();
+                change.put(blocker, Cell.BLOCK);
+                CampusPanels occupied = panel(aisle(empty, change), 0);
+                CampusBench other = new CampusBench(new CampusThreshold(occupied), 0, 1 - side, null, occupied, true);
+                assertNull(other.apply(occupied.layout));
+                assertEquals("benchClash", other.reason);
+                assertEquals(blocker.z, other.conflict.floor.z);
+            }
+        }
+    }
+
+    @Test
     public void hybridProposesOneNewDoorAndBenchAndCanUndoWithoutSaving() {
         CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 6);
         CampusFacade base = wall(levels, WEST, new HashMap<>());
@@ -430,6 +649,18 @@ public final class CampusFacadeTest {
         assertFalse(new CampusAvenue(changed).canFurnish());
         assertNull(sheet.layout.floors.rooms.find(30));
         assertEquals(2, wall(result, WEST, new HashMap<>()).room.roomData().benches);
+        CampusBench both = new CampusBench(new CampusThreshold(proposed), 0, 0, null, original, true);
+        CampusFloors twin = both.apply(sheet.layout);
+        assertNotNull(both.reason, twin);
+        assertTrue(
+            twin.rooms.find(30)
+                .room(0)
+                .pinned());
+        assertEquals(3, wall(twin, WEST, new HashMap<>()).room.roomData().benches);
+        assertTrue(
+            sheet.layout.expand(twin)
+                .canEdit(sheet.layout.floors));
+        assertNull(sheet.layout.floors.rooms.find(30));
     }
 
     @Test

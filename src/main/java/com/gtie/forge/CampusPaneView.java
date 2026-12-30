@@ -48,6 +48,17 @@ final class CampusPaneView {
             && (target.doorway < 0 || review.resumeDoor(sheet, target));
     }
 
+    boolean saved() {
+        return review.saved();
+    }
+
+    boolean desks(CampusAvenue street) {
+        if (open() || !saved() || !show(street.layout, street.current(), street.section)) return false;
+        if (review.desks(sheet, this::close)) return true;
+        close();
+        return false;
+    }
+
     boolean furnish(CampusAvenue street) {
         CampusPanels door = street.previewEntrance();
         if (door == null || !show(street.layout, street.current(), street.section)) return false;

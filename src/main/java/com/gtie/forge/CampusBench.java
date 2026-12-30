@@ -11,7 +11,7 @@ final class CampusBench {
 
     final CampusThreshold door;
     final CampusPanels source;
-    final boolean newDoor;
+    final boolean newDoor, both;
     final int side, mask;
     final CampusWorkshopWalk[] before = new CampusWorkshopWalk[2], after = new CampusWorkshopWalk[2];
     final Step conflict;
@@ -43,6 +43,10 @@ final class CampusBench {
     }
 
     CampusBench(CampusThreshold door, int lane, int side, Bill bill, CampusPanels source) {
+        this(door, lane, side, bill, source, false);
+    }
+
+    CampusBench(CampusThreshold door, int lane, int side, Bill bill, CampusPanels source, boolean both) {
         this.door = door;
         this.source = source;
         newDoor = source != door.sheet;
@@ -51,7 +55,9 @@ final class CampusBench {
         Part room = door.sheet.room;
         if (!fits(room) || side < 0 || side > 1) throw new IllegalArgumentException("Missing work wall");
         int original = room.roomData().benches;
-        mask = original ^ (1 << side);
+        this.both = both;
+        if (both && original != 0) throw new IllegalArgumentException("Expected two empty walls");
+        mask = both ? 3 : original ^ (1 << side);
         boolean connected = true;
         boolean unseen = false;
         for (int row = 0; row < 2; row++) {
@@ -68,8 +74,9 @@ final class CampusBench {
             }
         }
         Step obstruction = null;
-        if (adding()) {
-            int j = side == 0 ? 2 : room.depth - 3;
+        for (int wall = 0; wall < 2; wall++) {
+            if ((mask & ~original & (1 << wall)) == 0) continue;
+            int j = wall == 0 ? 2 : room.depth - 3;
             for (int i = left(room); i < left(room) + span(room); i++) {
                 Step cell = before[0].grid[before[0].index(i, j)];
                 if (cell.blocked() && obstruction == null) obstruction = cell;

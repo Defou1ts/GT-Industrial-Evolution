@@ -27,7 +27,8 @@ final class CampusFacade {
         WALLS(2, "walls"),
         ROOF(3, "roof"),
         TRIM(5, "trim"),
-        DESK(6, "desk");
+        DESK(6, "desk"),
+        DESKS(7, "desks");
 
         final int code;
         final String key;
@@ -85,6 +86,7 @@ final class CampusFacade {
                 && phase * band() < CampusFloors.MAX_HEIGHT - 1
                 && (section != Section.ROOF || phase == 0)
                 && (section != Section.DESK || phase < 2)
+                && (section != Section.DESKS || phase == 0)
                 && material != null;
         }
 
@@ -126,8 +128,9 @@ final class CampusFacade {
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
-        if (choice.section == Section.DESK) {
+        if (choice.section == Section.DESK || choice.section == Section.DESKS) {
             if (!bay.valid(plan.floors) || !CampusDesk.available(room, choice.phase)
+                || choice.section == Section.DESKS && !CampusDesk.available(room, 1)
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);
         }
@@ -173,11 +176,11 @@ final class CampusFacade {
         this.page = page;
         this.room = room;
         x = plan.west + CampusAvenue.insideX(room);
-        if (choice.section == Section.DESK) {
+        if (choice.section == Section.DESK || choice.section == Section.DESKS) {
             y = room.y + 1;
             z = plan.north + room.z;
             height = Math.min(BAND, room.height - 1);
-            phases = 2;
+            phases = choice.section == Section.DESKS ? 1 : 2;
             door = CampusAvenue.opening(room) - room.z;
             shell = null;
             desk = new CampusDesk(plan, page, room, choice, points);

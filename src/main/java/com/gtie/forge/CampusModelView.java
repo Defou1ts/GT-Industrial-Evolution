@@ -107,6 +107,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (trim.open()) return I18n.format("gtie.facade.trim");
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
         if (gallery.active()) return gallery.title();
+        if (deskShortcut()) return "";
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         if (canBrowseRooms()) return "";
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
@@ -1192,7 +1193,21 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         Scada.text(count, 4, 133, avenue.unverified > 0 ? Scada.WARN : Scada.TEXT);
     }
 
+    private boolean deskShortcut() {
+        if (avenue == null || avenue.stairs != null || avenue.interior != null) return false;
+        Part room = avenue.current();
+        return room != null && room.roomData().benches != 0
+            && CampusThreshold.available(room)
+            && avenue.available(room, avenue.section)
+            && panes.saved();
+    }
+
     private void streetControls(ModularPanel panel) {
+        button(panel, 6, 2, 78, () -> {
+            Part room = avenue.current();
+            String key = room.roomData().benches == 3 ? "desks" : "desk";
+            return Scada.fit(I18n.format("gtie.facade." + key) + " #" + room.number + " >", 72);
+        }, sync::ready, () -> deskShortcut() && panes.desks(avenue), this::deskShortcut);
         entryControls(panel);
         stairControls(panel);
         control(panel, 6, 174, 53, () -> label("street"), () -> true, () -> {

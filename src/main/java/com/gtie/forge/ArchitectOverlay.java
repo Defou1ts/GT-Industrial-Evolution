@@ -724,7 +724,8 @@ public final class ArchitectOverlay {
                 progress = scope != null ? scope.pair.inspect(null, this::surface)
                     : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
-                visible = pane != null || scope != null || canFilter() ? filtered() : progress;
+                visible = facade != null && facade.desk != null ? facade.desk.visible(progress)
+                    : pane != null || scope != null || canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -1032,6 +1033,23 @@ public final class ArchitectOverlay {
                 ? I18n.format("gtie.flight.steps") + "  "
                     + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
                 : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
+        }
+        if (active.facade != null && active.facade.desk != null
+            && active.facade.desk.both
+            && !active.stopped
+            && !b.missing.isEmpty()) {
+            CampusDesk.Stage stage = active.facade.desk.stage(b.missing.get(0));
+            side = I18n.format(stage.side == 0 ? "gtie.model.benchNorth" : "gtie.model.benchSouth");
+            routeLine(
+                I18n.format("gtie.model.deskTotal") + "  "
+                    + active.progress.done
+                    + " / "
+                    + active.facade.points.size()
+                    + "    +"
+                    + active.progress.missing.size(),
+                center,
+                y - 39,
+                Scada.INCOMING);
         }
         if (active.pane != null && !active.stopped) {
             int s = active.pane.section();
