@@ -157,7 +157,8 @@ final class GantryView {
             () -> host.editGallery(Action.PIN),
             () -> open() && walk.foundry.roomData().gantry == 0,
             apply);
-        BooleanSupplier quote = () -> ready() && guide.result(wall) == null;
+        BooleanSupplier quote = () -> ready()
+            && (guide.result(wall) == null || guide.result(wall).issue != Issue.CLEAR);
         host.viewButton(panel, 206, 125, 96, () -> deck("quote"), quote, () -> {
             measure = true;
             return guide.request(wall, false);

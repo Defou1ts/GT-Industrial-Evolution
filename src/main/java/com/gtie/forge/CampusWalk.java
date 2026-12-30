@@ -177,6 +177,18 @@ final class CampusWalk {
         select(direct.obstruction >= 0 && detour.obstruction < 0 ? detour : direct);
     }
 
+    // A remembered crane has no permission to cross a blocked landing. Try the two other public stairs.
+    static CampusWalk toCrane(CampusLayout layout, int level) {
+        for (Entry entry : new Entry[] { Entry.E6, Entry.D6, Entry.F6 }) {
+            CampusWalk path = new CampusWalk(layout, level, false, false, entry);
+            if (path.entrance == null || path.foundry.roomData().gantry == 0) return null;
+            if (path.route.obstruction >= 0) continue;
+            path.go(path.route.end());
+            return path;
+        }
+        return null;
+    }
+
     private Bay door(boolean side) {
         Change change = foundry.bay.edit(foundry.slot, Action.PIN, bay -> {
             if (bay.room(foundry.slot)

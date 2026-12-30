@@ -311,12 +311,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         CampusFacade wall = target.resolve(sync.plan(), page);
         if (wall == null || floors.changed() || !show(wall.plan.sector(wall.x, wall.z), wall.y)) return false;
         if (wall.crane != null) {
-            gallery.open(camera.layout, wall.room.level, null);
-            CampusWalk walk = gallery.walk;
-            walk.go(walk.route.end());
-            if (walk.arrived() && walk.entrance != null
-                && walk.foundry.bay.id == wall.choice.bay
-                && gallery.crane.resume(walk, wall)) return true;
+            CampusWalk walk = CampusWalk.toCrane(camera.layout, wall.room.level);
+            if (walk != null && walk.foundry.bay.id == wall.choice.bay) {
+                gallery.open(walk, false);
+                if (gallery.crane.resume(walk, wall)) return true;
+            }
             close();
             return false;
         }

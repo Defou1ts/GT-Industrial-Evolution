@@ -148,6 +148,23 @@ public final class CampusGantryTest {
     }
 
     @Test
+    public void returnUsesOpenLandingAndStopsWhenAllAreReserved() {
+        CampusFacade wall = build(false, 2, CampusStyle.ATRIUM);
+        CampusPlan plan = wall.plan;
+        SiteReservations sites = SiteReservations.EMPTY;
+        for (CampusWalk.Entry entry : new CampusWalk.Entry[] { CampusWalk.Entry.E6, CampusWalk.Entry.D6,
+            CampusWalk.Entry.F6 }) {
+            CampusWalk path = CampusWalk.toCrane(new CampusLayout(plan, plan.floors, wall.page, sites), 1);
+            assertNotNull(path);
+            assertEquals(entry, path.entry);
+            assertTrue(path.arrived());
+            Pos p = new Pos(0, plan.west + entry.x, 84, plan.north + 85);
+            sites = sites.with(PlatformDraft.local(Survey.capture(p, p, q -> Cell.AIR), 0, 0, 0, 1, 1), false);
+        }
+        assertNull(CampusWalk.toCrane(new CampusLayout(plan, plan.floors, wall.page, sites), 1));
+    }
+
+    @Test
     public void fullCheckBeforeFilteringIncludesMarginDoorAndServiceLane() {
         CampusFacade w = build(false, 2, CampusStyle.ATRIUM);
         CampusGantry g = w.crane;
