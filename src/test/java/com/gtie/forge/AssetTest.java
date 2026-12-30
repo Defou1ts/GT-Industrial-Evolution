@@ -307,6 +307,7 @@ public final class AssetTest {
                     || key.equals("gtie.supply.both")
                     || key.equals("gtie.route.next")
                     || key.equals("gtie.model.streetLater")
+                    || key.equals("gtie.model.branchPlan")
                     || key.equals("gtie.pair.cost")
                     || key.equals("gtie.pair.return")
                     || key.equals("gtie.pair.confirm")
