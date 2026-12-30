@@ -77,13 +77,21 @@ final class CampusRenderer {
     }
 
     // Mirror east and west so both cutaways read from the ring on the right to the stair on the left.
-    // Four coarse masses per landing. Only the local eye view expands the individual panels.
+    // Coarse masses per landing. Only the local eye view expands the individual panels.
     private void terrace(Part room) {
         double du = 4.0 / room.width, dv = 1.0 / room.depth, rise = 1.0 / room.height;
         double u = ((room.bay.q & 1) == 0 ? 1 : -1) * sx * (1 + du);
-        double mid = (room.depth % 2 == 0 ? 0 : -dv) * sz, fall = (room.roomData().terrace == 1 ? -1 : 1) * sz * dv;
-        block(0x47806a, u, mid - 5 * fall, du, 3 * dv, 0, rise);
-        block(0x99eadc, u, mid - 7 * fall, du, dv, rise, rise * 2);
+        double mid = (room.depth % 2 == 0 ? 0 : -dv) * sz, fall = (room.roomData()
+            .cascade() == 1 ? -1 : 1) * sz * dv;
+        if (room.roomData()
+            .stepped()) {
+            block(0x47806a, u, mid - 3 * fall, du, dv, 0, rise);
+            block(0x47806a, u, mid - 7 * fall, du, 3 * dv, 0, 2 * rise);
+            block(0x99eadc, u, mid - 9 * fall, du, dv, 2 * rise, 3 * rise);
+        } else {
+            block(0x47806a, u, mid - 5 * fall, du, 3 * dv, 0, rise);
+            block(0x99eadc, u, mid - 7 * fall, du, dv, rise, rise * 2);
+        }
         block(0x305866, u, mid + 5 * fall, du, 3 * dv, 0, rise);
         block(0x37cbde, u, mid + 7 * fall, du, dv, rise, rise * 3);
     }

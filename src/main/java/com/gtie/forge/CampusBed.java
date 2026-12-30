@@ -20,6 +20,23 @@ final class CampusBed {
     final Finish material;
     // A cursor only affects local ordering after the server approves the complete bed.
     private int first;
+    private boolean columnFirst;
+
+    // A picked tread includes its support. Selecting a gap or a sector explicitly replaces this local preference.
+    boolean startUnderfoot(CampusFacade wall, Bill bill, TerraceWalk walk) {
+        if (wall.choice.section != CampusFacade.Section.GARDEN_STAIR || walk == null
+            || bill == null
+            || bill.issue != Issue.CLEAR) return false;
+        for (int i = 0; i < wall.points.size(); i++) {
+            Point point = wall.points.get(i);
+            if (walk.below(wall, point) && bill.missing.contains(point)) {
+                first = i;
+                columnFirst = true;
+                return true;
+            }
+        }
+        return false;
+    }
 
     Point selected(CampusFacade wall, Bill bill, boolean advance) {
         if (bill == null || bill.issue != Issue.CLEAR || bill.missing.isEmpty()) return null;
@@ -32,7 +49,10 @@ final class CampusBed {
                     skip = false;
                     continue;
                 }
-                if (advance) first = index;
+                if (advance) {
+                    first = index;
+                    columnFirst = false;
+                }
                 return point;
             }
         }
@@ -46,7 +66,7 @@ final class CampusBed {
     // Choose the next unfinished chunk in map order, skipping completed chunks and individual installed blocks.
     Point nextSector(CampusFacade wall, Bill bill, boolean advance) {
         Point start = selected(wall, bill, false);
-        if (start == null || wall.choice.section != CampusFacade.Section.TERRACE) return null;
+        if (start == null || !wall.choice.landing()) return null;
         int current = sector(wall, start), best = CampusPlan.COUNT;
         Point next = null;
         for (Point p : bill.missing) {
@@ -56,7 +76,10 @@ final class CampusBed {
                 best = distance;
             }
         }
-        if (advance && next != null) first = wall.points.indexOf(next);
+        if (advance && next != null) {
+            first = wall.points.indexOf(next);
+            columnFirst = false;
+        }
         return next;
     }
 
@@ -122,11 +145,11 @@ final class CampusBed {
     // Off-page edits are proposals only. Known conflicts cannot be hidden by editing outside the local view.
     boolean clear(CampusPlan plan, Survey page) {
         int x = plan.west + room.x - page.origin.x, z = plan.north + room.z - page.origin.z;
-        for (int j = 0; j < room.depth; j++) for (int i = west; i <= east; i++) {
+        for (int j = -1; j <= room.depth; j++) for (int i = west; i <= east; i++) {
             boolean landing = terrace != null && terrace.contains(i, j);
             if (!landing && !caseAt(i, j) && !aisle(i, j)) continue;
             if (x + i < 0 || x + i >= page.width || z + j < 0 || z + j >= page.depth) continue;
-            for (int k = 0; k <= (landing ? 3 : 2); k++) {
+            for (int k = 0; k <= (landing ? terrace.top(i, j) : 2); k++) {
                 int y = room.y + k - page.origin.y;
                 if (y < 0 || y >= page.height) continue;
                 Cell cell = page.at(x + i, y, z + j);
@@ -142,17 +165,18 @@ final class CampusBed {
     }
 
     // Up to 336 samples for the bed and approach. A landing adds at most 4 * 6 * 4 + 4 * 2 = 104.
+    // Stairs add a four-column row and four overhead cells, up to 460 in all.
     // The two material lists never overlap. Both phases check the route and the planter.
     Bill inspect(CampusFacade wall, ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
-        boolean buildingTerrace = wall.choice.section == CampusFacade.Section.TERRACE;
+        boolean buildingTerrace = wall.choice.landing();
         boolean[] placed = new boolean[wall.points.size()];
-        for (int j = 0; j < room.depth; j++) for (int i = west; i <= east; i++) {
+        for (int j = -1; j <= room.depth; j++) for (int i = west; i <= east; i++) {
             boolean path = aisle(i, j), bed = caseAt(i, j);
             boolean rim = Math.abs(j - row) <= 1 && i >= left - 1 && i <= left + span;
             boolean landing = buildingTerrace && terrace.contains(i, j);
             if (!path && !rim && !landing) continue;
-            for (int k = 0; k <= (rim || landing ? 3 : 2); k++) {
+            for (int k = 0; k <= (landing ? terrace.top(i, j) : rim ? 3 : 2); k++) {
                 Pos pos = new Pos(wall.plan.dimension, wall.x + i, room.y + k, wall.z + j);
                 int code = read.applyAsInt(pos);
                 if (compare && code != wall.snapshot(pos)) return bill.fail(Issue.RESCAN, null);
@@ -163,7 +187,8 @@ final class CampusBed {
                 } else if (landing) {
                     Integer index = terrace.index(pos);
                     if (index != null && cell == wall.points.get(index).target) placed[index] = true;
-                    else if (cell != Cell.AIR) return bill.fail(index == null ? Issue.HEIGHT : Issue.FLOOR, pos);
+                    else if (cell != Cell.AIR)
+                        return bill.fail(index == null ? Issue.HEIGHT : wall.points.get(index).conflict, pos);
                 } else if (k <= 2) {
                     if (path && cell != Cell.AIR) return bill.fail(Issue.HEIGHT, pos);
                     if (bed) {
@@ -181,17 +206,20 @@ final class CampusBed {
             else {
                 Point point = wall.points.get(index);
                 bill.missing.add(point);
+                if (point.stair()) bill.steps++;
                 if (point.target == Cell.GLASS) bill.glass++;
                 if (point.target == Cell.GLOW) bill.lamps++;
             }
         }
         if (buildingTerrace && !bill.missing.isEmpty()) {
             // Local scheduling only. Validate and credit both sides even while building a single sector.
-            int start = sector(wall, wall.points.get(first));
+            Point origin = wall.points.get(first);
+            int start = sector(wall, origin);
             // Only rotate the selected sector. Other sectors must resume at their lowest unfinished course.
             bill.missing.sort(java.util.Comparator.comparingInt(p -> {
                 int distance = Math.floorMod(sector(wall, p) - start, CampusPlan.COUNT);
                 if (distance > 0) return distance * placed.length;
+                if (columnFirst) return p.pos.x == origin.pos.x && p.pos.z == origin.pos.z ? -1 : 0;
                 return Math.floorMod(terrace.index(p.pos) - first, placed.length);
             }));
         }

@@ -41,11 +41,12 @@ final class TerraceScene {
     }
 
     void draw() {
-        add(DARK, 0, -4, 4, 8, -.27, -.03);
+        int back = landing.stepped ? -5 : -4;
+        add(DARK, 0, back, 4, 4 - back, -.27, -.03);
         for (int n = 0; n < 4; n++) {
             add(STEEL, n + .015, -1, .97, 2, -.03, 0);
             for (int sign : new int[] { -1, 1 }) add(LIGHT, n + .12, sign * .87 - .03, .76, .06, 0, .015);
-            for (int j = -4; j < 4; j++) for (int k = 1; k <= 3; k++) {
+            for (int j = back; j < 4; j++) for (int k = 1; k <= 3; k++) {
                 int row = landing.middle + (direction < 0 ? -1 - j : j);
                 Cell cell = landing.target(landing.left + n, row, k);
                 if (cell != Cell.AIR) block(cell, n, j, k - 1);
@@ -66,7 +67,24 @@ final class TerraceScene {
     }
 
     private void block(Cell cell, int x, int z, int y) {
-        if (cell == Cell.GLASS) {
+        if (cell == landing.stair()) {
+            for (int half = 0; half < 2; half++) {
+                double front = z + (1 - half) * .5;
+                double top = y + (half + 1) * .5;
+                add(DARK, x, front, 1, .5, y, top);
+                add(STEEL, x + .02, front + .01, .96, .48, top - .41, top + .005);
+                add(IVORY, x, front + .44, 1, .06, top, top + .015);
+                add(LIGHT, x + .15, front + .49, .7, .025, top - .15, top - .1);
+            }
+        } else if (cell == Cell.GLASS && landing.stepped && (z == -2 || z == -3)) {
+            double rail = x == 0 ? .84 : 3.04;
+            if (street) scene.panes.add(piece(GLASS, rail, z, .12, 1, y, y + 1));
+            add(STEEL, rail, z, .12, .1, y, y + 1);
+            add(STEEL, rail, z + .9, .12, .1, y, y + 1);
+            add(GLASS, rail, z, .12, 1, y, y + .16);
+            add(CYAN, rail, z, .12, 1, y + .78, y + .88);
+            add(COPPER, rail - .03, z, .18, 1, y + .88, y + 1);
+        } else if (cell == Cell.GLASS) {
             double front = z > 0 ? z + .85 : z + .04;
             if (street) scene.panes.add(piece(GLASS, x, front, 1, .1, y, y + 1));
             add(STEEL, x, front, .06, .11, y, y + 1);

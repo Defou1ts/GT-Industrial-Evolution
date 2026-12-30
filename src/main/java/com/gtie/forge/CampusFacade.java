@@ -31,7 +31,8 @@ final class CampusFacade {
         DESKS(7, "desks"),
         RACK(8, "rack"),
         BED(9, "bed"),
-        TERRACE(10, "terrace");
+        TERRACE(10, "terrace"),
+        GARDEN_STAIR(11, "gardenStair");
 
         final int code;
         final String key;
@@ -75,7 +76,11 @@ final class CampusFacade {
         }
 
         boolean garden() {
-            return section == Section.BED || section == Section.TERRACE;
+            return section == Section.BED || landing();
+        }
+
+        boolean landing() {
+            return section == Section.TERRACE || section == Section.GARDEN_STAIR;
         }
 
         boolean valid() {
@@ -142,7 +147,12 @@ final class CampusFacade {
         Part room = bay.part(plan.floors, choice.slot, false);
         if (choice.garden()) {
             if (!bay.valid(plan.floors) || !CampusBed.fits(room)
-                || (choice.section == Section.BED ? room.roomData().bed : room.roomData().terrace) != choice.phase + 1
+                || (choice.section == Section.BED ? room.roomData().bed
+                    : room.roomData()
+                        .cascade())
+                    != choice.phase + 1
+                || choice.landing() && room.roomData()
+                    .stepped() != (choice.section == Section.GARDEN_STAIR)
                 || !CampusBed.central(bay.entrance(choice.slot))
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);
@@ -204,18 +214,19 @@ final class CampusFacade {
             x = plan.west + room.x;
             z = plan.north + room.z;
             y = room.y + 1;
-            height = phases = 2;
+            height = choice.section == Section.GARDEN_STAIR ? 3 : 2;
+            phases = 2;
             door = room.depth / 2;
             Pos o = page.origin;
             frame = minX() >= o.x && maxX() < o.x + page.width
                 && z > o.z
                 && z + room.depth < o.z + page.depth
                 && room.y >= o.y
-                && room.y + 3 < o.y + page.height
+                && y + height < o.y + page.height
                     ? PlatformDraft.local(page, x + bed.left - o.x, y - o.y, z + bed.row - o.z, bed.span, 1)
                         .withFinish(choice.material)
                     : null;
-            if (choice.section == Section.TERRACE) bed.terrace.generate(this);
+            if (choice.landing()) bed.terrace.generate(this);
             else bed.generate(this);
             return;
         }

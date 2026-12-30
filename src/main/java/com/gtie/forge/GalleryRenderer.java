@@ -29,6 +29,7 @@ final class GalleryRenderer {
     private final float[] depth = new float[W * H];
     private final List<Box> boxes;
     private final int horizon, focal;
+    private double eye = EYE;
     private double x, z;
     private int dir = -1;
     private int[] pixels;
@@ -70,9 +71,13 @@ final class GalleryRenderer {
     }
 
     GalleryRenderer(DistrictTapScene scene) {
+        this(scene, null);
+    }
+
+    GalleryRenderer(DistrictTapScene scene, TerraceWalk walk) {
         boxes = scene.boxes;
-        horizon = H / 2 - 20;
-        focal = 167;
+        horizon = walk == null ? H / 2 - 20 : walk.descending ? 44 : 102;
+        focal = walk == null ? 167 : 136;
     }
 
     GalleryRenderer(JointScene scene) {
@@ -87,6 +92,12 @@ final class GalleryRenderer {
         // Leave more room below the player's eye line for the hatch and the lower half of a port.
         horizon = scene.shell ? H / 2 : scene.stairs() ? H / 2 - 10 : H / 4;
         focal = 148;
+    }
+
+    // A stop's local Z fixes the tread height. A change of lane or heading also invalidates the texture.
+    void render(TerraceWalk walk) {
+        eye = EYE + walk.rise();
+        render(walk.x(), walk.z(), walk.heading());
     }
 
     void render(CampusWalk walk) {
@@ -192,7 +203,7 @@ final class GalleryRenderer {
     }
 
     private int py(double h, double d) {
-        return Math.max(0, Math.min(H, (int) Math.ceil(horizon + focal * (EYE - h) / d - .5)));
+        return Math.max(0, Math.min(H, (int) Math.ceil(horizon + focal * (eye - h) / d - .5)));
     }
 
     private void span(int i, int end, int stride, double d, int rgb) {
@@ -225,12 +236,12 @@ final class GalleryRenderer {
                 if (d >= near && d <= far) span(py(b.y1, d) * W + i, py(b.y0, d) * W + i, W, d, side);
             }
         }
-        if (b.y0 <= EYE && b.y1 >= EYE) return;
-        double h = b.y0 > EYE ? b.y0 : b.y1;
+        if (b.y0 <= eye && b.y1 >= eye) return;
+        double h = b.y0 > eye ? b.y0 : b.y1;
         int a = py(h, near), c = py(h, far), limit = Math.max(a, c);
-        int color = h < EYE || lit ? b.color : mix(b.color, 0x112c3e, 84);
+        int color = h < eye || lit ? b.color : mix(b.color, 0x112c3e, 84);
         for (int row = Math.min(a, c); row < limit; row++) {
-            double d = focal * (EYE - h) / (row + .5 - horizon);
+            double d = focal * (eye - h) / (row + .5 - horizon);
             if (d >= near && d <= far) span(row * W + px(left, d), row * W + px(right, d), 1, d, color);
         }
     }

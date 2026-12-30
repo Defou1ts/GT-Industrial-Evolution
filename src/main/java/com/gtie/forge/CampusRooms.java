@@ -74,7 +74,7 @@ final class CampusRooms {
         final int rack;
         // Propagation bed on the east terraces. Zero leaves the existing room untouched.
         final int bed;
-        // Recessed cascade beside the entrance. 0 absent, 1 north, 2 south.
+        // A cascade faces north (1) or south (2). Adding 2 selects the stepped lookout.
         final int terrace;
         final boolean tall;
 
@@ -167,8 +167,17 @@ final class CampusRooms {
             return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, bed, side);
         }
 
+        boolean stepped() {
+            return terrace > 2;
+        }
+
+        int cascade() {
+            return stepped() ? terrace - 2 : terrace;
+        }
+
         Room landing(int q) {
-            return new Room((q & 1) == 0 ? x + w : x - 4, z + d / 2 - 4, 4, 8, 0, 0);
+            int start = z + d / 2 - (terrace == 4 ? 5 : 4);
+            return new Room((q & 1) == 0 ? x + w : x - 4, start, 4, stepped() ? 9 : 8, 0, 0);
         }
 
         boolean planted() {
@@ -222,7 +231,7 @@ final class CampusRooms {
                 && trim >= 0
                 && trim < 8
                 && (rack == 0 || rack >= 1 && rack <= 2 && alongX() && CampusRack.fits(w, d))
-                && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 2)
+                && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 4)
                 && (bed == 0 || bed >= 1 && bed <= 2 && w >= 8 && d >= 8 && panes == 0 && benches == 0 && rack == 0)
                 && benches >= 0
                 && benches < 4
@@ -551,7 +560,7 @@ final class CampusRooms {
                 if (!r.fits() || r.tall && setback() == 0 || r.panes != 0 && !frontage() || conflict(r, r) != null)
                     return false;
                 Room door = entrance(slot);
-                if (r.terrace != 0 && (!landingFits(slot, r) || !CampusTerrace.headroom(levels))) return false;
+                if (r.terrace != 0 && (!landingFits(slot, r) || !CampusTerrace.headroom(levels, this, r))) return false;
                 if (r.bed != 0 && (!CampusBed.terrace(id) || part(levels, slot, false).height < 4
                     || !CampusBed.headroom(levels)
                     || door.pinned() && !CampusBed.central(door))) return false;
@@ -596,14 +605,15 @@ final class CampusRooms {
         }
 
         Change terrace(int slot, int bedSide, int side, boolean raise) {
-            if (side < 0 || side > 2 || bedSide < 1 || bedSide > 2) return new Change("edge");
+            if (side < 0 || side > 4 || bedSide < 1 || bedSide > 2) return new Change("edge");
             Change fitted = bed(slot, bedSide, raise);
             if (fitted.error != null) return fitted;
             Room next = fitted.bay.room(slot)
                 .withTerrace(side);
             if (side != 0 && !landingFits(slot, next)) {
                 // A full-width hybrid shed may give up its front strip. Never shift a saved planter.
-                if (room(slot).bed != 0 || next.trim != 0) return new Change("terraceSpace");
+                if (room(slot).bed != 0 || next.trim != 0)
+                    return new Change(next.stepped() ? "stairSpace" : "terraceSpace");
                 for (int inset = 1; inset <= 4 && next.w - inset >= 8; inset++) {
                     Room cut = new Room(
                         next.x + ((q & 1) == 0 ? 0 : inset),
@@ -622,7 +632,7 @@ final class CampusRooms {
                         side);
                     if (geometryConflict(slot, cut) == null) return reshape(slot, cut);
                 }
-                return new Change("terraceSpace");
+                return new Change(next.stepped() ? "stairSpace" : "terraceSpace");
             }
             return decorate(slot, next);
         }
@@ -1045,8 +1055,9 @@ final class CampusRooms {
                 out.writeByte(r.d | tag << 5);
                 // Old readers reject a tagged pose. Require both halves of the extension on read.
                 out.writeByte(
-                    r.pose | ((r.bed != 0 ? r.bed | r.terrace << 2 : r.panes) << 3) | (r.benches == 0 ? 0 : 128));
-                out.writeByte((r.access + (r.rack == 0 ? 0 : 40)) | (r.benches << 6));
+                    r.pose | ((r.bed != 0 ? r.bed | r.cascade() << 2 : r.panes) << 3) | (r.benches == 0 ? 0 : 128));
+                // Only X doors are valid with a bed. Its access tag is disjoint from the rack depth tags.
+                out.writeByte((r.access + (r.rack != 0 || r.stepped() ? 40 : 0)) | (r.benches << 6));
                 out.writeByte(r.finish);
             }
         }
@@ -1099,7 +1110,12 @@ final class CampusRooms {
                     bed = (pose >>> 3) & 3;
                     terrace = pose >>> 5;
                     if (terrace > 2) return null;
-                    if (!CampusBed.terrace(id) || windows || bed < 1 || bed > 2 || access >= 40) return null;
+                    if (!CampusBed.terrace(id) || windows || bed < 1 || bed > 2) return null;
+                    if (access >= 40) {
+                        if (terrace == 0 || access > 59) return null;
+                        terrace += 2;
+                        access -= 40;
+                    }
                     pose &= 7;
                 }
                 if (pose >= (windows ? 128 : 8) || !trimmed && width >= 32) return null;
