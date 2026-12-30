@@ -28,7 +28,8 @@ final class CampusFacade {
         ROOF(3, "roof"),
         TRIM(5, "trim"),
         DESK(6, "desk"),
-        DESKS(7, "desks");
+        DESKS(7, "desks"),
+        RACK(8, "rack");
 
         final int code;
         final String key;
@@ -85,7 +86,7 @@ final class CampusFacade {
                 && phase < 16
                 && phase * band() < CampusFloors.MAX_HEIGHT - 1
                 && (section != Section.ROOF || phase == 0)
-                && (section != Section.DESK || phase < 2)
+                && (section != Section.DESK && section != Section.RACK || phase < 2)
                 && (section != Section.DESKS || phase == 0)
                 && material != null;
         }
@@ -128,8 +129,10 @@ final class CampusFacade {
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
-        if (choice.section == Section.DESK || choice.section == Section.DESKS) {
-            if (!bay.valid(plan.floors) || !CampusDesk.available(room, choice.phase)
+        if (choice.section == Section.DESK || choice.section == Section.DESKS || choice.section == Section.RACK) {
+            if (!bay.valid(plan.floors)
+                || !(choice.section == Section.RACK ? CampusRack.available(room, choice.phase)
+                    : CampusDesk.available(room, choice.phase))
                 || choice.section == Section.DESKS && !CampusDesk.available(room, 1)
                 || choice.material != finish(bay, choice.slot)) return null;
             return new CampusFacade(plan, page, choice, room);
@@ -176,7 +179,7 @@ final class CampusFacade {
         this.page = page;
         this.room = room;
         x = plan.west + CampusAvenue.insideX(room);
-        if (choice.section == Section.DESK || choice.section == Section.DESKS) {
+        if (choice.section == Section.DESK || choice.section == Section.DESKS || choice.section == Section.RACK) {
             y = room.y + 1;
             z = plan.north + room.z;
             height = Math.min(BAND, room.height - 1);

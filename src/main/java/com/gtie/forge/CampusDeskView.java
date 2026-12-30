@@ -44,7 +44,7 @@ final class CampusDeskView {
         if (lane < 0) return label("walkMap") + " 1";
         if (lane == 0) return label("walkLane") + " 2";
         if (wall.desk.both && lane < 3) return label("deskRear") + " " + lane;
-        return label("benchTable");
+        return label(wall.desk.rack ? "rack" : "benchTable");
     }
 
     boolean toggleList() {
@@ -168,7 +168,8 @@ final class CampusDeskView {
             108,
             Scada.GOOD);
         line(coords(selected), 121, Scada.TEXT);
-        if (!desk.both && wall.room.roomData().benches != 3) line(label("deskFloor"), 142, Scada.MUTED);
+        if (!desk.both && wall.room.roomData().benches != 3)
+            line(label(desk.rack ? "rackFloor" : "deskFloor"), 142, Scada.MUTED);
     }
 
     private static String label(String key) {
@@ -226,6 +227,15 @@ final class CampusDeskView {
         return "X " + p.x + "  Y " + p.y + "  Z " + p.z;
     }
 
+    private boolean rackLink() {
+        return list && !bounds && lane < 0 && wall.desk.stages.size() <= 3 && wall.room.roomData().rack != 0;
+    }
+
+    boolean rackHit(double u, double v) {
+        int y = 19 + 20 * wall.desk.stages.size();
+        return rackLink() && u >= 4 && u < 192 && v >= y && v < y + 18;
+    }
+
     private void breakdown(Bill bill, boolean clear) {
         int y = 19;
         for (Stage stage : wall.desk.stages) {
@@ -239,6 +249,11 @@ final class CampusDeskView {
             Scada.alignRight((clear ? Integer.toString(total - missing) : "?") + "/" + total, 145, y + 5, Scada.TEXT);
             if (clear) Scada.alignRight("+" + missing, 184, y + 5, missing == 0 ? Scada.GOOD : Scada.INCOMING);
             y += 20;
+        }
+        if (rackLink()) {
+            GuiDraw.drawRect(4, y, 188, 18, Scada.RULE);
+            GuiDraw.drawRect(6, y + 2, 184, 14, Scada.CANVAS);
+            Scada.text(label("rackOpen") + "  >", 10, y + 5, Scada.ACTION);
         }
     }
 
@@ -277,7 +292,7 @@ final class CampusDeskView {
         if (!clear) lane = -1;
         String title = list || bounds && desk.both ? "deskBoth"
             : lane >= 2 ? "deskRear" : side() == 0 ? "benchNorth" : "benchSouth";
-        line("#" + wall.room.number + "   " + label(title), 3, Scada.TEXT);
+        line("#" + wall.room.number + "   " + (desk.rack ? label("rack") + "   " : "") + label(title), 3, Scada.TEXT);
         materials(bill, clear);
         if (bounds) {
             int volume = (desk.east - desk.west + 1) * (desk.top - wall.room.y + 1) * (wall.room.depth + 2);
@@ -287,7 +302,7 @@ final class CampusDeskView {
             line("Z   " + (wall.z - 1) + " … " + (wall.z + wall.room.depth), 75, Scada.TEXT);
             line(marked ? label("paneRescan") : label("deskMark"), 107, Scada.WARN);
             line(
-                marked ? label(desk.both ? "deskBothReturn" : "deskReturn")
+                marked ? label(desk.rack ? "rackReturn" : desk.both ? "deskBothReturn" : "deskReturn")
                     : wall.frame == null ? deck("margin") : deck("manual"),
                 121,
                 Scada.MUTED);
@@ -302,7 +317,8 @@ final class CampusDeskView {
         if (waiting || bill == null) {
             line(waiting ? label("checkWait") : deck("unverified"), 107, Scada.WARN);
             line(
-                wall.frame == null ? deck("margin") : label(desk.both ? "deskCheckBoth" : "deskCheck"),
+                wall.frame == null ? deck("margin")
+                    : label(desk.rack ? "rackCheck" : desk.both ? "deskCheckBoth" : "deskCheck"),
                 121,
                 Scada.MUTED);
         } else if (!clear) {

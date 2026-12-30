@@ -58,16 +58,16 @@ final class DistrictTapScene {
         return new DistrictTapScene(room, null, room.bay.interior(room.slot), mask, true);
     }
 
-    static DistrictTapScene doorway(Part room, int benches) {
-        return new DistrictTapScene(room, null, room.bay.interior(room.slot), -1, true, true, benches);
+    static DistrictTapScene doorway(Part room, int benches, int rack) {
+        return new DistrictTapScene(room, null, room.bay.interior(room.slot), -1, true, true, benches, rack);
     }
 
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street) {
-        this(room, linked, fittings, mask, street, false, room.roomData().benches);
+        this(room, linked, fittings, mask, street, false, room.roomData().benches, room.roomData().rack);
     }
 
     private DistrictTapScene(Part room, Boolean linked, CampusStyle fittings, int mask, boolean street, boolean doorway,
-        int benches) {
+        int benches, int rack) {
         cut = mask;
         w = room.width;
         d = room.depth;
@@ -197,8 +197,52 @@ final class DistrictTapScene {
         if (fittings != null && top >= 3) furnish(room, face, fittings);
         if (linked == null) {
             ledge(room);
+            if (rack != 0) toolRack(room, rack - 1);
             for (int side = 0; side < 2; side++) if ((benches & (1 << side)) != 0) workstation(room, side);
         }
+    }
+
+    // The lamps and case are buildable. The tool silhouettes and labels belong only to the preview.
+    private void toolRack(Part room, int side) {
+        int start = CampusRack.left(room), span = CampusRack.span(room), row = CampusRack.row(room, side);
+        int accent = room.bay.interior(room.slot) == CampusStyle.TERRACES ? LIME : GOLD;
+        for (int i = 0; i < span; i++) {
+            double x = start + i;
+            boolean end = i == 0 || i == span - 1;
+            rackBox(side, row, DARK, x, .03, 1, .12, .04, 1.97);
+            rackBox(side, row, STEEL, x + .06, .15, .88, .045, .12, 1.84);
+            for (int k = 0; k < 2; k++) rackBox(side, row, IVORY, x + k * .95, .04, .05, .79, .03, 1.98);
+            for (int k = 0; k < 3; k++) {
+                double y = .06 + .46 * k;
+                rackBox(side, row, DARK, x, .05, 1, .88, y, y + .065);
+                rackBox(side, row, accent, x + .08, .93, .84, .025, y + .02, y + .05);
+                if (k == 2) continue;
+                for (int slot = 0; slot < 2; slot++) {
+                    double u = x + .09 + slot * .44;
+                    rackBox(side, row, slot == k ? COPPER : STEEL, u, .28, .38, .53, y + .08, y + .38);
+                    rackBox(side, row, DARK, u + .03, .81, .32, .025, y + .16, y + .30);
+                    rackBox(side, row, IVORY, u + .12, .84, .14, .015, y + .22, y + .26);
+                }
+            }
+            rackBox(side, row, DARK, x, .05, 1, .84, 1.86, 1.99);
+            rackBox(side, row, end ? LIGHT : CYAN, x + .07, .66, .86, .18, 1.81, 1.86);
+            // Three sizes of hanging open-ended spanner per bay, including the split jaws.
+            for (int j = 0; j < 3; j++) {
+                double u = x + .21 + .29 * j, low = 1.14 + ((i + j) % 3) * .09;
+                int metal = j == 1 ? IVORY : accent;
+                rackBox(side, row, DARK, u - .095, .20, .19, .04, low - .04, 1.75);
+                rackBox(side, row, metal, u - .036, .27, .072, .08, low, 1.57);
+                rackBox(side, row, metal, u - .081, .27, .162, .08, 1.55, 1.62);
+                rackBox(side, row, metal, u - .081, .27, .045, .08, 1.62, 1.70);
+                rackBox(side, row, metal, u + .036, .27, .045, .08, 1.62, 1.70);
+                rackBox(side, row, COPPER, u - .026, .22, .052, .19, 1.64, 1.69);
+            }
+        }
+    }
+
+    private void rackBox(int side, int row, int color, double x, double depth, double width, double thickness,
+        double low, double high) {
+        box(color, x, row + (side == 0 ? depth : 1 - depth - thickness), width, thickness, low, high);
     }
 
     // A one-block-deep service console. Keep every surface within its own reserved row and two-block height.

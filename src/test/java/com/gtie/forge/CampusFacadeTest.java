@@ -114,6 +114,167 @@ public final class CampusFacadeTest {
         return new Choice(one.bay, one.slot, 0, one.material, Section.DESKS);
     }
 
+    private static CampusFacade workshop(int id, int rack, int benches, boolean pinned) {
+        CampusFloors floors = CampusFloors.EMPTY.edit(0, "Shop", 80, 6);
+        Bay bay = new Bay(
+            id,
+            false,
+            new CampusRooms.Room(1, 1, 18, 8, 0, pinned ? 5 : 0).withBenches(benches)
+                .withRack(rack),
+            new CampusRooms.Room(1, 11, 18, 8, 0, 15));
+        assertTrue(bay.valid(floors));
+        return wall(floors.patch(id, bay), new Choice(id, 0, 0, CampusFacade.finish(bay, 0)), new HashMap<>());
+    }
+
+    @Test
+    public void rackPlacementKeepsBothDesksAndRequiresAnUnlockedClearWall() {
+        for (int id : new int[] { 30, 31 }) {
+            CampusFacade empty = workshop(id, 0, 0, false);
+            CampusPanels source = panel(empty, 0);
+            CampusPanels entrance = panel(workshop(id, 0, 0, true), 0);
+            CampusBench kit = new CampusBench(new CampusThreshold(entrance), 0, 0, null, source, true, true);
+            assertTrue(kit.partial);
+            assertNotNull(kit.reason, kit.proposal);
+            assertTrue(
+                kit.proposal.rooms.find(id)
+                    .same(workshop(id, 1, 3, true).room.bay));
+            assertNull(kit.apply(entrance.layout));
+            CampusFacade fixed = workshop(id, 1, 3, true);
+            assertFalse(
+                CampusLayout
+                    .allowed(fixed.plan, fixed.page, SiteReservations.EMPTY, workshop(id, 2, 3, false).plan.floors));
+            CampusPanels locked = panel(fixed, 0);
+            assertNull(new CampusBench(new CampusThreshold(locked), 0, 1, null, locked, false, true).proposal);
+            CampusFacade full = aisle(fixed, new HashMap<>());
+            CampusLayout layout = new CampusLayout(full.plan, full.plan.floors, full.page, SiteReservations.EMPTY);
+            CampusLayout.Part p = full.room;
+            Pos south = new Pos(0, START.west + p.x + CampusRack.left(p), p.y + 2, START.north + p.z + p.depth - 3);
+            CampusFloors move = workshop(id, 2, 3, true).plan.floors;
+            CampusFacade free = workshop(id, 1, 3, false);
+            assertTrue(CampusLayout.allowed(free.plan, layout.page, SiteReservations.EMPTY, move));
+            for (Cell cell : new Cell[] { Cell.BLOCK, Cell.ACTIVE, Cell.PRIVATE, Cell.UNKNOWN }) {
+                Map<Pos, Cell> change = new HashMap<>();
+                change.put(south, cell);
+                Survey blocked = aisle(fixed, change).page;
+                assertFalse(CampusLayout.allowed(free.plan, blocked, SiteReservations.EMPTY, move));
+            }
+            assertEquals(3, free.room.bay.fittings(0, 3, 0, 0).bay.room(0).benches);
+            assertFalse(CampusRack.fits(15, 8));
+            assertFalse(CampusRack.fits(16, 7));
+        }
+    }
+
+    @Test
+    public void rackTagRequiresTwoMatchingFieldsAndAnExactServerRequest() {
+        CampusFacade blank = workshop(30, 0, 0, true);
+        byte[] old = blank.plan.floors.encode();
+        org.junit.Assert.assertArrayEquals(
+            old,
+            CampusFloors.decode(old)
+                .encode());
+        for (int side = 0; side < 2; side++) {
+            CampusFacade base = workshop(30, side + 1, 0, true);
+            byte[] bytes = base.plan.floors.encode();
+            assertEquals(old.length, bytes.length);
+            assertEquals(
+                side + 1,
+                CampusFloors.decode(bytes).rooms.find(30)
+                    .room(0).rack);
+            int delta = 0;
+            for (int i = 0; i < bytes.length; i++) {
+                if (bytes[i] == old[i]) continue;
+                delta++;
+                byte[] bad = bytes.clone();
+                bad[i] = old[i];
+                assertNull(CampusFloors.decode(bad));
+            }
+            assertEquals(2, delta);
+            Choice choice = new Choice(30, 0, side, base.choice.material, Section.RACK);
+            assertNull(CampusFacade.select(blank.plan, blank.page, choice));
+            assertNull(
+                CampusFacade
+                    .select(base.plan, base.page, new Choice(30, 0, 1 - side, base.choice.material, Section.RACK)));
+            assertNull(CampusFacade.select(base.plan, base.page, choice).frame);
+            CampusFacade full = aisle(base, new HashMap<>());
+            CampusThreshold door = new CampusThreshold(panel(base, 0));
+            CampusPaneBookmark mark = new CampusPaneBookmark(
+                new CampusPaneScope(base, 0),
+                80,
+                door.state(),
+                new CampusWorkshopWalk(door, 0, null),
+                side,
+                0,
+                false,
+                true);
+            assertNull(mark.resolve(blank.plan, full.page));
+            assertNull(mark.resolve(base.plan, base.page));
+            assertNotNull(mark.resolve(base.plan, full.page));
+            Request check = new Request(15, 1, null, null, choice, false);
+            PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+            try {
+                check.write(packet);
+                assertEquals(16, packet.readableBytes());
+                Request guide = CampusDeckSync.decode(8, packet);
+                assertTrue(guide.project && guide.matches(check));
+                assertFalse(guide.matches(new Request(15, 1, null, null, deskChoice(base, side), false)));
+                packet.readerIndex(0);
+                packet.setByte(14, Section.RACK.code << 4 | 2);
+                assertNull(CampusDeckSync.decode(8, packet));
+            } finally {
+                packet.release();
+            }
+        }
+    }
+
+    @Test
+    public void rackCreditsOnlyExactTargetsAndStopsForAnyOfEightPaths() {
+        for (int id : new int[] { 30, 31 }) for (int side = 0; side < 2; side++) {
+            CampusFacade base = aisle(workshop(id, side + 1, 3, true), new HashMap<>());
+            CampusFacade rack = CampusFacade
+                .select(base.plan, base.page, new Choice(id, 0, side, base.choice.material, Section.RACK));
+            Map<Pos, Integer> reads = new HashMap<>();
+            Bill bill = rack.review(SiteReservations.EMPTY, p -> {
+                assertNull(reads.put(p, 1));
+                return rack.snapshot(p);
+            });
+            assertEquals(Issue.CLEAR, bill.issue);
+            assertTrue(reads.size() <= 1024);
+            assertEquals(8, bill.missing.size());
+            assertEquals(2, bill.glass);
+            assertEquals(2, bill.lamps);
+            CampusFacade pair = CampusFacade.select(base.plan, base.page, both(base));
+            for (Point point : pair.points) for (Point item : rack.points) assertFalse(item.pos.equals(point.pos));
+            rack.desk.first = 1;
+            Pos glass = rack.points.get(1).pos;
+            Bill live = rack.inspect(p -> p.equals(glass) ? Cell.GLASS.ordinal() : rack.snapshot(p), false);
+            assertEquals(1, live.done);
+            assertEquals(7, live.missing.size());
+            assertEquals(rack.points.get(2), live.missing.get(0));
+            assertEquals(
+                Issue.LOCK,
+                rack.review(
+                    SiteReservations.EMPTY.with(rack.frame, false),
+                    p -> { throw new AssertionError(); }).issue);
+            for (int route = 0; route < 8; route++) {
+                Pos end = rack.desk.floor(route, rack.desk.steps(route));
+                Pos high = new Pos(0, end.x, end.y + 2, end.z);
+                assertEquals(
+                    Issue.RESCAN,
+                    rack.review(
+                        SiteReservations.EMPTY,
+                        p -> p.equals(high) ? Cell.BLOCK.ordinal() : rack.snapshot(p)).issue);
+                Bill stop = rack.inspect(p -> p.equals(high) ? Cell.BLOCK.ordinal() : rack.snapshot(p), false);
+                assertEquals(Issue.HEIGHT, stop.issue);
+                assertTrue(stop.missing.isEmpty());
+            }
+            for (Cell danger : new Cell[] { Cell.UNKNOWN, Cell.ACTIVE, Cell.PRIVATE }) {
+                assertEquals(
+                    Issue.LOCK,
+                    rack.inspect(p -> p.equals(glass) ? danger.ordinal() : rack.snapshot(p), false).issue);
+            }
+        }
+    }
+
     @Test
     public void twoDeskApprovalRequiresBothSavedWallsAndAnExactRequest() {
         CampusFacade base = paired(30);

@@ -7,7 +7,7 @@ final class CampusPaneBookmark {
 
     final int section, start, doorway, bearing, deskSide, deskLane;
     final Pos step;
-    final boolean bothDesks;
+    final boolean bothDesks, rack;
     private final int minX, maxX;
     private final int dimension, west, north, revision;
     private final int x, y, z, height, depth;
@@ -31,6 +31,12 @@ final class CampusPaneBookmark {
 
     CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk, int side, int lane,
         boolean bothDesks) {
+        this(scope, tick, doorway, walk, side, lane, bothDesks, false);
+    }
+
+    CampusPaneBookmark(CampusPaneScope scope, int tick, int doorway, CampusWorkshopWalk walk, int side, int lane,
+        boolean bothDesks, boolean rack) {
+        this.rack = rack;
         this.bothDesks = bothDesks;
         deskSide = side;
         deskLane = lane;
@@ -72,8 +78,9 @@ final class CampusPaneBookmark {
     boolean matches(CampusFacade wall, int panel) {
         return wall != null && section == panel
             && choice.same(wall.choice)
-            && (deskSide < 0 || CampusDesk.available(wall.room, deskSide))
-            && (!bothDesks || wall.room.roomData().benches == 3)
+            && (deskSide < 0
+                || (rack ? CampusRack.available(wall.room, deskSide) : CampusDesk.available(wall.room, deskSide)))
+            && (!bothDesks || !rack && wall.room.roomData().benches == 3)
             && wall.plan.revision == revision
             && wall.plan.west == west
             && wall.plan.north == north

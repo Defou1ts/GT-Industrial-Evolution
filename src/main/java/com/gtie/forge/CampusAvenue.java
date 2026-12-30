@@ -175,6 +175,7 @@ final class CampusAvenue {
             rooms[i] = new Room(old.x, z, old.w, d, old.pose, z + d / 2, old.finish).windows(old.panes)
                 .withTrim(old.trim)
                 .withBenches(old.benches)
+                .withRack(old.rack)
                 .fullHeight(old.tall);
         }
         return frontages(bay, rooms);
@@ -199,6 +200,7 @@ final class CampusAvenue {
                 r = new Room(x, z, r.d, r.w, r.transform(CampusRooms.Action.TURN).pose, 0, r.finish).windows(r.panes)
                     .withTrim(r.trim)
                     .withBenches(r.benches)
+                    .withRack(r.rack)
                     .fullHeight(r.tall);
             }
             rooms[i] = r.withAccess(r.z + r.d / 2);

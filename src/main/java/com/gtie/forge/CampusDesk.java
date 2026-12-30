@@ -24,7 +24,7 @@ final class CampusDesk {
     private static final int MARGIN = -1, SUPPORT = -2, CLEARANCE = -3;
     private final Map<Pos, Integer> checks = new LinkedHashMap<>();
     private final List<List<Pos>> paths = new ArrayList<>();
-    final boolean both;
+    final boolean both, rack;
     final List<Stage> stages = new ArrayList<>(4);
 
     // A table spans at most two chunks. Keep the two walls separate even in the same chunk.
@@ -71,13 +71,15 @@ final class CampusDesk {
         east = Math.max(street, rear);
         int z = plan.north + room.z;
         top = room.y + Math.min(room.height - 1, CampusFacade.BAND);
-        span = CampusBench.span(room);
-        int left = plan.west + room.x + CampusBench.left(room);
+        rack = choice.section == CampusFacade.Section.RACK;
+        span = rack ? CampusRack.span(room) : CampusBench.span(room);
+        int left = plan.west + room.x + (rack ? CampusRack.left(room) : CampusBench.left(room));
         both = choice.section == CampusFacade.Section.DESKS;
         for (int side = choice.phase; side <= (both ? 1 : choice.phase); side++) {
             int row = z + (side == 0 ? 2 : room.depth - 3);
             for (int rise = 1; rise <= 2; rise++) for (int i = 0; i < span; i++) {
-                Cell target = rise == 1 ? choice.material.cell : i == 0 || i == span - 1 ? Cell.GLOW : Cell.GLASS;
+                Cell target = rack ? CampusRack.target(choice.material, span, i, rise)
+                    : rise == 1 ? choice.material.cell : i == 0 || i == span - 1 ? Cell.GLOW : Cell.GLASS;
                 Point point = new Point(new Pos(plan.dimension, left + i, room.y + rise, row), target, Issue.FLOOR);
                 points.add(point);
                 int sector = plan.sector(point.pos.x, row);
@@ -108,14 +110,23 @@ final class CampusDesk {
                 return;
             }
             CampusThreshold door = new CampusThreshold(new CampusPanels(layout, p, 0));
-            for (int route = 0; route < (both ? 6 : 2); route++) {
-                int destination = !both ? choice.phase : route < REAR ? route / 2 : -1;
+            // Routes 0 and 1 always go to the selected piece. Also check the rear
+            // aisle and retained stations when shelving is being built.
+            for (int route = 0; route < (rack ? 8 : both ? 6 : 2); route++) {
+                boolean toRack = rack && route < 2;
+                int destination;
+                if (rack && !toRack) {
+                    destination = route < 4 ? -1 : (route - 4) / 2;
+                    if (destination >= 0 && (p.roomData().benches & (1 << destination)) == 0) continue;
+                } else destination = !both ? choice.phase : route < REAR ? route / 2 : -1;
                 CampusWorkshopWalk walk = new CampusWorkshopWalk(
                     door,
                     route % 2,
                     null,
                     p.roomData().benches,
-                    destination);
+                    destination,
+                    p.roomData().rack,
+                    toRack);
                 List<Pos> path = new ArrayList<>(walk.path.size());
                 for (Step step : walk.path) {
                     if (step.issue != Issue.CLEAR) {

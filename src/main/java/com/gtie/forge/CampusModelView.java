@@ -1196,7 +1196,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private boolean deskShortcut() {
         if (avenue == null || avenue.stairs != null || avenue.interior != null) return false;
         Part room = avenue.current();
-        return room != null && room.roomData().benches != 0
+        return room != null && (room.roomData().benches != 0 || room.roomData().rack != 0)
             && CampusThreshold.available(room)
             && avenue.available(room, avenue.section)
             && panes.saved();
@@ -1205,7 +1205,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private void streetControls(ModularPanel panel) {
         button(panel, 6, 2, 78, () -> {
             Part room = avenue.current();
-            String key = room.roomData().benches == 3 ? "desks" : "desk";
+            String key = room.roomData().benches == 0 ? "rack" : room.roomData().benches == 3 ? "desks" : "desk";
             return Scada.fit(I18n.format("gtie.facade." + key) + " #" + room.number + " >", 72);
         }, sync::ready, () -> deskShortcut() && panes.desks(avenue), this::deskShortcut);
         entryControls(panel);

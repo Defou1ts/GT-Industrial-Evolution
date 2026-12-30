@@ -35,7 +35,7 @@ final class CampusWorkshopWalk {
 
     final CampusThreshold door;
     final Bill bill;
-    final int lane, width, depth, benches;
+    final int lane, width, depth, benches, rack;
     final List<Step> path = new ArrayList<>();
     final Step[] grid;
     final Pos desk;
@@ -76,6 +76,11 @@ final class CampusWorkshopWalk {
     }
 
     CampusWorkshopWalk(CampusThreshold door, int lane, Bill bill, int benches, int side) {
+        this(door, lane, bill, benches, side, door.sheet.room.roomData().rack, false);
+    }
+
+    CampusWorkshopWalk(CampusThreshold door, int lane, Bill bill, int benches, int side, int rack, boolean toRack) {
+        this.rack = rack;
         this.benches = benches;
         this.door = door;
         this.lane = lane;
@@ -91,7 +96,10 @@ final class CampusWorkshopWalk {
         // Keep one block between the standing position and the fitted rear wall.
         int start = door.column(lane);
         int end = (width - 2) * depth + (depth - 1 + lane) / 2;
-        if (side >= 0) end = index(width / 2, side == 0 ? 3 : depth - 4);
+        if (side >= 0) {
+            int center = toRack ? CampusRack.left(room) + CampusRack.span(room) / 2 : width / 2;
+            end = index(center, side == 0 ? 3 : depth - 4);
+        }
         for (int row = 0; row <= width - 2; row++) {
             for (int j = 0; j < depth; j++) {
                 if (row < 2 && j != start) continue;
@@ -108,7 +116,8 @@ final class CampusWorkshopWalk {
                 if (!step.blocked() && ceiling[n] > 0) step = new Step(floor, Issue.HEIGHT, ceiling[n], false);
                 if (!step.blocked() && trim.count[CampusTrim.ALL] > 0 && trim.side(i, j) >= 0)
                     step = new Step(floor, Issue.FLOOR, 1, false);
-                if (!step.blocked() && CampusBench.occupied(room, benches, i, j))
+                if (!step.blocked()
+                    && (CampusBench.occupied(room, benches, i, j) || CampusRack.occupied(room, rack, i, j)))
                     step = new Step(floor, Issue.FLOOR, 1, false);
                 grid[n] = step;
             }

@@ -26,8 +26,12 @@ final class CampusThresholdView {
     }
 
     CampusThresholdView(CampusThreshold door, int benches) {
+        this(door, benches, door.sheet.room.roomData().rack);
+    }
+
+    CampusThresholdView(CampusThreshold door, int benches, int rack) {
         this.door = door;
-        scene = new ThresholdScene(door, benches);
+        scene = new ThresholdScene(door, benches, rack);
         renderer = new GalleryRenderer(scene);
     }
 
@@ -114,7 +118,9 @@ final class CampusThresholdView {
             map();
             Part room = door.sheet.room;
             int z = door.sheet.z + (bench.side == 0 ? 2 : room.depth - 3);
-            for (int i = CampusBench.left(room); i < CampusBench.left(room) + CampusBench.span(room); i++) {
+            int start = bench.shelving ? CampusRack.left(room) : CampusBench.left(room);
+            int count = bench.shelving ? CampusRack.span(room) : CampusBench.span(room);
+            for (int i = start; i < start + count; i++) {
                 Pos floor = walk.grid[walk.index(i, z - door.sheet.z)].floor;
                 GuiDraw.drawRect(left(floor), top(floor), tileSize() - 1, 2, Scada.ACTION);
             }
@@ -122,24 +128,34 @@ final class CampusThresholdView {
         String side = label(bench.side == 0 ? "benchNorth" : "benchSouth");
         String state = label(bench.preview ? "trimAfter" : "trimBefore");
         ribbon("#" + door.sheet.room.number + "   " + side + "   " + state, 3, Scada.TEXT);
-        boolean deployed = (walk.benches & (1 << bench.side)) != 0;
+        boolean deployed = bench.shelving ? walk.rack == bench.side + 1 : (walk.benches & (1 << bench.side)) != 0;
         Scada.text(
-            Scada.fit(label(walk.benches == 3 ? "deskBoth" : deployed ? "benchTable" : "benchEmpty"), 92),
+            Scada.fit(
+                label(
+                    bench.shelving ? (deployed ? "rack" : "rackEmpty")
+                        : walk.benches == 3 ? "deskBoth" : deployed ? "benchTable" : "benchEmpty"),
+                92),
             203,
             2,
             Scada.TEXT);
         String progress = label(
             "walkLane") + " " + (bench.lane + 1) + "   " + walk.index + "/" + (walk.path.size() - 1);
-        if (door.sheet.room.roomData().benches == 0 && (bench.newDoor || !door.sheet.room.roomData()
-            .pinned())) ribbon(progress, 30, Scada.MUTED);
+        if (CampusRack.fits(door.sheet.room)
+            || door.sheet.room.roomData().benches == 0 && (bench.newDoor || !door.sheet.room.roomData()
+                .pinned()))
+            ribbon(progress, 30, Scada.MUTED);
         else Scada.text(Scada.fit(progress, 92), 203, 135, Scada.MUTED);
         int old = door.sheet.room.roomData().benches;
         String width = label("benchWidth") + " " + bench.width(old) + " > " + bench.width(bench.mask);
+        if (bench.shelving) {
+            width = label("rack") + " " + (deployed ? CampusRack.span(door.sheet.room) * 2 : 0);
+            if (bench.both) width += " + " + label("deskBoth");
+        }
         String steps = label("benchRoute") + " "
             + length(bench.before[bench.lane])
             + " > "
             + length(bench.after[bench.lane]);
-        ribbon(width + "   " + steps, 117, Scada.TEXT);
+        ribbon(bench.shelving && bench.both ? width : width + "   " + steps, 117, Scada.TEXT);
         CampusWorkshopWalk.Step focus = bench.conflict != null && bench.preview ? bench.conflict : walk.here();
         Pos p = focus.floor;
         ribbon(
@@ -151,8 +167,13 @@ final class CampusThresholdView {
                 : !bench.preview ? "paneReview" : bench.partial ? "walkDraft" : "walkSample";
         ribbon(label(hint), 141, bench.reason != null ? Scada.WARN : Scada.INCOMING);
         if (focus.blocked()) ribbon(CampusDeckView.problem(focus.issue), 17, Scada.BLOCKED);
+        else if (bench.shelving && bench.preview && !bench.newDoor) ribbon(
+            label(bench.rack == 0 ? "rackRemove" : door.sheet.room.roomData().rack == 0 ? "rackTools" : "rackMove"),
+            17,
+            Scada.MUTED);
         else if (bench.newDoor) ribbon(label("benchNewDoor"), 17, Scada.WARN);
-        else if (!bench.map && walk.here() == walk.last()) ribbon(label("benchStation"), 17, Scada.MUTED);
+        else if (!bench.map && walk.here() == walk.last())
+            ribbon(label(bench.shelving ? "rackTools" : "benchStation"), 17, Scada.MUTED);
     }
 
     private void survey(boolean marked, boolean saved) {

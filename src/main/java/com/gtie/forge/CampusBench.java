@@ -11,7 +11,8 @@ final class CampusBench {
 
     final CampusThreshold door;
     final CampusPanels source;
-    final boolean newDoor, both;
+    final boolean newDoor, both, shelving;
+    final int rack;
     final int side, mask;
     final CampusWorkshopWalk[] before = new CampusWorkshopWalk[2], after = new CampusWorkshopWalk[2];
     final Step conflict;
@@ -47,6 +48,12 @@ final class CampusBench {
     }
 
     CampusBench(CampusThreshold door, int lane, int side, Bill bill, CampusPanels source, boolean both) {
+        this(door, lane, side, bill, source, both, false);
+    }
+
+    CampusBench(CampusThreshold door, int lane, int side, Bill bill, CampusPanels source, boolean both,
+        boolean shelving) {
+        this.shelving = shelving;
         this.door = door;
         this.source = source;
         newDoor = source != door.sheet;
@@ -57,18 +64,24 @@ final class CampusBench {
         int original = room.roomData().benches;
         this.both = both;
         if (both && original != 0) throw new IllegalArgumentException("Expected two empty walls");
-        mask = both ? 3 : original ^ (1 << side);
+        if (shelving && !CampusRack.fits(room)) throw new IllegalArgumentException("No rack space");
+        int prior = room.roomData().rack;
+        rack = both && shelving ? side + 1 : shelving ? (prior == side + 1 ? 0 : side + 1) : prior;
+        mask = both ? 3 : shelving ? original : original ^ (1 << side);
         boolean connected = true;
         boolean unseen = false;
         for (int row = 0; row < 2; row++) {
-            before[row] = approach(row, original, side, bill);
-            after[row] = approach(row, mask, side, bill);
-            // A new table must leave both the rear desk and any existing side station reachable.
-            CampusWorkshopWalk rear = new CampusWorkshopWalk(door, row, bill, mask, -1);
+            before[row] = approach(row, original, side, bill, prior, shelving);
+            after[row] = approach(row, mask, side, bill, rack, shelving);
+            CampusWorkshopWalk rear = new CampusWorkshopWalk(door, row, bill, mask, -1, rack, false);
             connected &= after[row].reached() && rear.reached();
             unseen |= draft(after[row]) || draft(rear);
-            if ((mask & (1 << (1 - side))) != 0) {
-                CampusWorkshopWalk other = approach(row, mask, 1 - side, bill);
+            // Moving the rack must leave every saved desk reachable and vice versa.
+            for (int station = 0; station < 3; station++) {
+                boolean tools = station == 2;
+                if (tools ? shelving || rack == 0 : (mask & (1 << station)) == 0 || !shelving && station == side)
+                    continue;
+                CampusWorkshopWalk other = approach(row, mask, tools ? rack - 1 : station, bill, rack, tools);
                 connected &= other.reached();
                 unseen |= draft(other);
             }
@@ -83,11 +96,19 @@ final class CampusBench {
                 unseen |= cell.issue == Issue.MARGIN;
             }
         }
+        if (rack != 0 && rack != prior) {
+            int j = CampusRack.row(room, rack - 1);
+            for (int i = CampusRack.left(room); i < CampusRack.left(room) + CampusRack.span(room); i++) {
+                Step cell = before[0].grid[before[0].index(i, j)];
+                if (cell.blocked() && obstruction == null) obstruction = cell;
+                unseen |= cell.issue == Issue.MARGIN;
+            }
+        }
         partial = unseen;
         conflict = obstruction;
         CampusLayout layout = source.layout;
         int entry = newDoor ? room.roomData().access : 0;
-        Bay bay = source.room.bay.benches(source.room.slot, mask, entry).bay;
+        Bay bay = source.room.bay.fittings(source.room.slot, mask, entry, rack).bay;
         CampusFloors next = bay == null ? null
             : layout.floors.patch(bay.id, bay.same(CampusRooms.generated(layout.floors, bay.id)) ? null : bay);
         Bay saved = layout.plan.floors.rooms.find(room.bay.id);
@@ -95,7 +116,7 @@ final class CampusBench {
             .pinned()
                 ? "benchPinned"
                 : saved != null && !saved.preservesBenches(bay) ? "benchRelease"
-                    : conflict != null ? "benchClash"
+                    : conflict != null ? (shelving ? "rackClash" : "benchClash")
                         : !connected && (adding() || newDoor) ? "benchNoWay"
                             : next == null || !layout.canEdit(next) ? "benchLocked" : null;
         proposal = reason == null ? next : null;
@@ -106,15 +127,15 @@ final class CampusBench {
         return false;
     }
 
-    private CampusWorkshopWalk approach(int row, int tables, int wall, Bill bill) {
-        CampusWorkshopWalk walk = new CampusWorkshopWalk(door, row, bill, tables, wall);
+    private CampusWorkshopWalk approach(int row, int tables, int wall, Bill bill, int tools, boolean toRack) {
+        CampusWorkshopWalk walk = new CampusWorkshopWalk(door, row, bill, tables, wall, tools, toRack);
         walk.move(walk.path.size() - 1);
         if (walk.reached()) walk.bearing = wall == 0 ? 0 : 4;
         return walk;
     }
 
     boolean adding() {
-        return (mask & (1 << side)) != 0;
+        return both || (shelving ? rack != 0 : (mask & (1 << side)) != 0);
     }
 
     CampusWorkshopWalk path() {

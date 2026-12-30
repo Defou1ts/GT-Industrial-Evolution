@@ -58,6 +58,7 @@ final class CampusPaneReview {
             && owner.get() == player
             && bookmark.active(player.ticksExisted)
             && bookmark.deskSide == (desk == null ? -1 : desk.side())
+            && bookmark.rack == (desk != null && desk.wall.desk.rack)
             && bookmark.bothDesks == (desk != null && desk.wall.desk.both)
             && (desk == null || bookmark.deskLane == bench.lane)
             && bookmark.doorway == (eye == null ? -1 : eye.door.state())
@@ -81,7 +82,8 @@ final class CampusPaneReview {
                 walk(),
                 desk == null ? -1 : desk.side(),
                 desk == null ? 0 : bench.lane,
-                desk != null && desk.wall.desk.both);
+                desk != null && desk.wall.desk.both,
+                desk != null && desk.wall.desk.rack);
             if (desk != null) desk.bounds = true;
             if (walk() == null) bounds = true;
         }
@@ -247,7 +249,8 @@ final class CampusPaneReview {
     }
 
     boolean pick(double u, double v) {
-        if (desk != null) return !sync.waiting() && desk.pick(u, v, sync.result(desk.wall));
+        if (desk != null) return !sync.waiting()
+            && (desk.rackHit(u, v) ? openDesk(false, true) : desk.pick(u, v, sync.result(desk.wall)));
         if (fitting()) {
             if (!bench.map) return false;
             comparison.scene.walk = bench.path();
@@ -259,7 +262,7 @@ final class CampusPaneReview {
             if (walk().map) return eye.pickStep(u, v);
             if (walk().bounds || !canFit.getAsBoolean() || !CampusBench.fits(sheet.room)) return false;
             int side = eye.scene.pickWall(u, v);
-            return side >= 0 && fit(side, walk().lane);
+            return side >= 0 && fit(side & 1, walk().lane, false, side >= 2);
         }
         if (atDoor()) return pickDoor(u, v);
         if (bounds || u < 6 || u >= 190 || v < 23 || v >= 96 || sync.waiting()) return false;
@@ -306,7 +309,8 @@ final class CampusPaneReview {
         if (target.step != null) {
             startWalk();
             walk().restore(target.step, target.bearing);
-            if (target.deskSide >= 0) return fit(target.deskSide, target.deskLane) && openDesk(target.bothDesks);
+            if (target.deskSide >= 0)
+                return fit(target.deskSide, target.deskLane, false, target.rack) && openDesk(target.bothDesks);
         }
         return true;
     }
@@ -362,6 +366,7 @@ final class CampusPaneReview {
 
     // The existing model owns the undo stack. Re-enter only the replaced room, never carry a quote forward.
     void rebound(CampusPanels source, boolean undo) {
+        boolean shelving = bench.shelving;
         int count = benchEdits;
         int state = eye.door.state(), side = bench.side, lane = bench.lane;
         Pos position = walk().here().floor;
@@ -371,23 +376,40 @@ final class CampusPaneReview {
         startWalk();
         walk().restore(position, bearing);
         benchEdits = undo ? count - 1 : Math.min(32, count + 1);
-        fit(side, lane);
+        fit(side, lane, false, shelving);
         bench.preview = false;
     }
 
     private boolean fit(int side, int lane) {
-        return fit(side, lane, false);
+        return fit(side, lane, false, false);
     }
 
-    private boolean fit(int side, int lane, boolean both) {
-        bench = new CampusBench(eye.door, lane, side, full, unpinned == null ? sheet : unpinned, both);
-        comparison = new CampusThresholdView(eye.door, bench.mask);
+    private boolean fit(int side, int lane, boolean both, boolean shelving) {
+        bench = new CampusBench(eye.door, lane, side, full, unpinned == null ? sheet : unpinned, both, shelving);
+        comparison = new CampusThresholdView(eye.door, bench.mask, bench.rack);
         return true;
     }
 
     private void benchButton(ModularPanel panel, int x, int y, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action) {
         control(panel, x, y, 96, title, enabled, () -> false, action, () -> fitting() && desk == null);
+    }
+
+    private boolean canPair() {
+        return sheet.room.roomData().benches == 0 && (bench.newDoor || !sheet.room.roomData()
+            .pinned());
+    }
+
+    private String nextFitting() {
+        if (bench.shelving) return bench.both ? "rackOnly" : "benchTable";
+        if (bench.both) return CampusRack.fits(sheet.room) ? "rackAdd" : "deskSingle";
+        return canPair() ? "deskBoth" : "rack";
+    }
+
+    private boolean cycleFitting() {
+        boolean both = !bench.shelving && canPair();
+        boolean rack = CampusRack.fits(sheet.room) && (bench.both || !bench.shelving && !both);
+        return fit(bench.side, bench.lane, both, rack);
     }
 
     private void benchControls(ModularPanel panel, BooleanSupplier ready, BooleanSupplier apply, BooleanSupplier undo) {
@@ -404,20 +426,17 @@ final class CampusPaneReview {
             20,
             () -> label(bench.side == 0 ? "benchSouth" : "benchNorth"),
             () -> true,
-            () -> fit(1 - bench.side, bench.lane, bench.both));
+            () -> fit(1 - bench.side, bench.lane, bench.both, bench.shelving));
         control(
             panel,
             206,
             153,
             96,
-            () -> label(bench.both ? "deskSingle" : "deskBoth"),
+            () -> label(nextFitting()),
             ready,
             () -> false,
-            () -> fit(bench.side, bench.lane, !bench.both),
-            () -> fitting() && desk == null
-                && sheet.room.roomData().benches == 0
-                && (bench.newDoor || !sheet.room.roomData()
-                    .pinned()));
+            this::cycleFitting,
+            () -> fitting() && desk == null && (canPair() || CampusRack.fits(sheet.room)));
         benchButton(panel, 206, 39, () -> label(bench.preview ? "trimBefore" : "trimAfter"), () -> true, () -> {
             bench.preview = !bench.preview;
             return true;
@@ -475,7 +494,7 @@ final class CampusPaneReview {
             panel,
             6,
             193,
-            () -> label(canOpenDesk() ? "deskOpen" : "cutUndo"),
+            () -> label(canOpenDesk() ? (bench.shelving ? "rackOpen" : "deskOpen") : "cutUndo"),
             () -> canOpenDesk() || ready.getAsBoolean() && benchEdits > 0,
             () -> canOpenDesk() ? openDesk(false) : undo.getAsBoolean());
         control(
@@ -501,27 +520,37 @@ final class CampusPaneReview {
     // Use the same saved wall and movement context as the longer threshold walk.
     boolean desks(CampusPanels source, BooleanSupplier back) {
         int mask = source.room.roomData().benches;
-        if (mask == 0 || !saved() || !enter(source, -1)) return false;
+        int rack = source.room.roomData().rack;
+        if (mask == 0 && rack == 0 || !saved() || !enter(source, -1)) return false;
         startWalk();
-        fit(mask == 2 ? 1 : 0, walk().lane);
+        fit(mask == 0 ? rack - 1 : mask == 2 ? 1 : 0, walk().lane, false, mask == 0);
         if (!openDesk(mask == 3)) return false;
         backToStreet = back;
         return true;
     }
 
     private boolean canOpenDesk() {
-        return benchEdits == 0 && unpinned == null && canCheck() && CampusDesk.available(sheet.room, bench.side);
+        return benchEdits == 0 && unpinned == null
+            && canCheck()
+            && (bench.shelving ? CampusRack.available(sheet.room, bench.side)
+                : CampusDesk.available(sheet.room, bench.side));
     }
 
     private boolean openDesk(boolean both) {
+        return openDesk(both, bench.shelving);
+    }
+
+    private boolean openDesk(boolean both, boolean shelving) {
         if (!canOpenDesk()) return false;
-        int side = desk == null ? bench.side : desk.side();
+        int side = shelving ? sheet.room.roomData().rack - 1
+            : desk == null ? bench.side
+                : desk.wall.desk.rack ? (sheet.room.roomData().benches == 2 ? 1 : 0) : desk.side();
         CampusFacade.Choice choice = new CampusFacade.Choice(
             sheet.room.bay.id,
             sheet.room.slot,
             both ? 0 : side,
             sheet.material,
-            both ? CampusFacade.Section.DESKS : CampusFacade.Section.DESK);
+            shelving ? CampusFacade.Section.RACK : both ? CampusFacade.Section.DESKS : CampusFacade.Section.DESK);
         CampusFacade selected = CampusFacade.select(sheet.layout.plan, page, choice);
         if (selected == null) return false;
         if (desk != null && sync.result(desk.wall) != null) sync.cancel();
@@ -535,6 +564,7 @@ final class CampusPaneReview {
         if (backToStreet != null) return backToStreet.getAsBoolean();
         if (sync.result(desk.wall) != null) sync.cancel();
         int side = desk.side();
+        boolean shelving = desk.wall.desk.rack;
         desk = null;
         // A new construction quote replaces the entrance check, including any verified waypoints.
         result();
@@ -544,7 +574,7 @@ final class CampusPaneReview {
             startWalk();
             walk().restore(position, bearing);
         }
-        fit(side, bench.lane);
+        fit(side, bench.lane, false, shelving);
         bench.preview = false;
         return true;
     }
@@ -559,8 +589,21 @@ final class CampusPaneReview {
             () -> label(desk.wall.desk.both ? "deskSingle" : "deskBoth"),
             () -> saved(),
             () -> false,
-            () -> openDesk(!desk.wall.desk.both),
-            () -> desk != null && sheet.room.roomData().benches == 3);
+            () -> openDesk(!desk.wall.desk.both, false),
+            () -> desk != null && !desk.wall.desk.rack && sheet.room.roomData().benches == 3);
+        control(
+            panel,
+            104,
+            153,
+            96,
+            () -> label(
+                desk.wall.desk.rack ? (sheet.room.roomData().benches == 3 ? "deskBoth" : "deskOpen") : "rackOpen"),
+            this::saved,
+            () -> false,
+            () -> desk.wall.desk.rack ? openDesk(sheet.room.roomData().benches == 3, false) : openDesk(false, true),
+            () -> desk != null && !desk.wall.desk.both
+                && sheet.room.roomData().rack != 0
+                && sheet.room.roomData().benches != 0);
         control(
             panel,
             104,

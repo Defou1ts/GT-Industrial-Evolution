@@ -42,10 +42,14 @@ final class ThresholdScene {
     }
 
     ThresholdScene(CampusThreshold door, int benches) {
+        this(door, benches, door.sheet.room.roomData().rack);
+    }
+
+    ThresholdScene(CampusThreshold door, int benches, int rack) {
         this.door = door;
         Part p = door.sheet.room;
         face = CampusAvenue.wall(p) - p.x;
-        room = DistrictTapScene.doorway(p, benches);
+        room = DistrictTapScene.doorway(p, benches, rack);
         Part peer = null;
         for (Part other : new CampusPair(door.sheet.layout, p).neighbours) {
             if (other.bay.id == p.bay.id || !CampusPanels.eligible(other)) continue;
@@ -240,6 +244,7 @@ final class ThresholdScene {
         if (x < 1 || x >= part.width - 1) return -1;
         if (z >= 0 && z <= 1) return 0;
         if (z <= part.depth && z >= part.depth - 1) return 1;
+        if (CampusRack.occupied(part, walk.rack, (int) x, (int) z)) return walk.rack + 1;
         if (CampusBench.occupied(part, walk.benches, (int) x, (int) z)) return z < part.depth * .5 ? 0 : 1;
         return -1;
     }
