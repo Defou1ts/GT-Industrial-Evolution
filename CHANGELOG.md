@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Plan and build both workshop desks](docs/demo-ru.md#два-стола-в-мастерской). Fit them with the entrance in one undoable edit. Open the saved pair from the street, check materials by wall and sector, inspect both routes to each desk and the rear aisle, then choose which side to build first. The manual guide switches sectors as you finish them.
 - [Build a saved workshop desk by hand](docs/demo-ru.md#смета-стола). Return to its wall after a survey, check installed masonry, glass and lights, inspect both paths from the street and start a 1:1 guide at a selected gap. A blocked path stops the guide. The instruments remain decorative.
 - [Fit a desk against either workshop wall](docs/demo-ru.md#столы-у-стен) from eye level. Compare aisle width and routes from both sides of the entrance. Try a new street door with the desk in a hybrid room, apply or undo them together and save the draft. Back up first. Older readers reject plans with fitted desks.
 - [Walk from a workshop door to the bench](docs/demo-ru.md#от-улицы-до-рабочего-места). Inspect a step overhead or at eye level, compare the two lanes, locate an obstruction and return to the same position after surveying the aisle. The preview distinguishes checked entry blocks, survey data and unsurveyed proposals.
