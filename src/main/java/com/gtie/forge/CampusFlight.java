@@ -33,8 +33,19 @@ final class CampusFlight {
         final Pos pos;
         final Cell target;
         final Issue conflict;
+        // A GT lead has a six-face survey code, distinct from the GTIE data cable cell.
+        final boolean copper;
+
+        static Point copper(Pos pos) {
+            return new Point(pos, null, Issue.FLOOR, true);
+        }
 
         Point(Pos pos, Cell target, Issue conflict) {
+            this(pos, target, conflict, false);
+        }
+
+        private Point(Pos pos, Cell target, Issue conflict, boolean copper) {
+            this.copper = copper;
             this.pos = pos;
             this.target = target;
             this.conflict = conflict;
@@ -48,7 +59,7 @@ final class CampusFlight {
     static final class Bill {
 
         final List<Point> missing = new ArrayList<>();
-        int done, glass, steps, lamps;
+        int done, glass, steps, lamps, copper;
         Issue issue = Issue.CLEAR;
         Pos problem;
 
@@ -56,12 +67,12 @@ final class CampusFlight {
             issue = why;
             problem = where;
             missing.clear();
-            done = glass = steps = lamps = 0;
+            done = glass = steps = lamps = copper = 0;
             return this;
         }
 
         int solids() {
-            return missing.size() - glass - steps - lamps;
+            return missing.size() - glass - steps - lamps - copper;
         }
     }
 

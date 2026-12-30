@@ -6,12 +6,14 @@ import net.minecraft.client.resources.I18n;
 
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Change;
+import com.gtie.forge.GantryBranch.Slot;
 import com.gtie.forge.Survey.Cell;
 
 import cpw.mods.fml.relauncher.Side;
@@ -26,7 +28,10 @@ final class GantryView {
     private CampusGantry crane;
     private GalleryRenderer renderer;
     private CampusFacade wall;
-    private int at, setting;
+    private int at, setting, branch;
+    private boolean sideView, compare;
+    private GantryBranch[] runs;
+    private Pos conflict;
     private boolean service, reverse, measure;
     private String error;
     CampusFloors proposal;
@@ -54,7 +59,8 @@ final class GantryView {
     boolean show(CampusWalk source) {
         walk = source;
         at = 0;
-        reverse = service = measure = false;
+        reverse = service = measure = sideView = compare = false;
+        branch = walk.foundry.roomData().branch;
         return preview(Math.max(1, walk.foundry.roomData().gantry));
     }
 
@@ -65,6 +71,8 @@ final class GantryView {
     }
 
     private boolean preview(int value) {
+        guide.cancel();
+        conflict = null;
         setting = value;
         proposal = null;
         wall = null;
@@ -72,21 +80,23 @@ final class GantryView {
         crane = null;
         Part shop = walk.foundry;
         CampusLayout layout = walk.layout;
-        if (shop.roomData().gantry != 0) {
+        if (shop.roomData().gantry != 0 && branch == shop.roomData().branch) {
             if (saved.getAsBoolean()) wall = CampusFacade.select(
                 layout.plan,
                 layout.page,
                 new CampusFacade.Choice(
                     shop.bay.id,
                     0,
-                    setting - 1,
+                    shop.roomData()
+                        .cranePhase(),
                     CampusFacade.finish(shop.bay, 0),
                     CampusFacade.Section.GANTRY));
-        } else if (shop.roomData()
+        } else if (shop.roomData().gantry == 0 && shop.roomData()
             .pinned()) error = "craneUnlock";
         else if (!CampusGantry.level(layout.floors, walk.level)) error = "craneHeight";
         else {
-            Change fit = walk.entrance.crane(value);
+            Change fit = shop.roomData().gantry == 0 ? walk.entrance.crane(value) : shop.bay.branch(branch);
+            if (fit.error == null && fit.bay.room(0).branch != branch) fit = fit.bay.branch(branch);
             if (fit.error != null) error = fit.error;
             else {
                 shop = fit.bay.part(layout.floors, 0, false);
@@ -97,9 +107,17 @@ final class GantryView {
                 else proposal = draft;
             }
         }
-        if (shop.roomData().gantry != 0) crane = new CampusGantry(shop);
+        if (shop.roomData().gantry != 0) {
+            crane = new CampusGantry(shop);
+            runs = new GantryBranch[] { new GantryBranch(crane, 1), new GantryBranch(crane, 2) };
+            conflict = crane.conflict(layout.plan, layout.page);
+        }
         renderer = new GalleryRenderer(walk, shop);
         return true;
+    }
+
+    boolean editingBranch() {
+        return open() && proposal != null && walk.arrived() && walk.foundry.roomData().gantry != 0;
     }
 
     private static String label(String key) {
@@ -119,6 +137,39 @@ final class GantryView {
         host.viewButton(
             panel,
             206,
+            193,
+            96,
+            () -> label(compare ? "eyeView" : "branchCompare"),
+            () -> !guide.waiting(),
+            () -> {
+                measure = false;
+                compare = !compare;
+                if (compare) at = Math.max(2, Math.min(crane.length - 2, at));
+                return true;
+            },
+            () -> open() && crane != null);
+        host.viewButton(panel, 105, 174, 97, () -> label("branch" + branch) + " >", () -> !guide.waiting(), () -> {
+            branch = (branch + 1) % 3;
+            measure = false;
+            return preview(setting);
+        }, () -> open() && crane != null);
+        host.viewButton(
+            panel,
+            6,
+            174,
+            96,
+            () -> label(!compare && sideView ? "branchFront" : "branchSide"),
+            () -> true,
+            () -> {
+                sideView = compare || !sideView;
+                compare = false;
+                if (sideView && (at < 2 || at >= crane.length - 1)) at = crane.length / 2;
+                return true;
+            },
+            eye);
+        host.viewButton(
+            panel,
+            206,
             25,
             96,
             () -> label(setting == 1 ? "craneNear" : "craneFar") + " >",
@@ -127,10 +178,12 @@ final class GantryView {
             () -> preview(3 - setting),
             this::open);
         host.viewButton(panel, 206, 45, 96, () -> label(service ? "craneAisle" : "craneService"), () -> true, () -> {
+            compare = false;
             service = !service;
             return true;
         }, eye);
         host.viewButton(panel, 206, 65, 96, () -> label("turnBack"), () -> true, () -> {
+            compare = sideView = false;
             reverse = !reverse;
             return true;
         }, eye);
@@ -142,6 +195,7 @@ final class GantryView {
             () -> label(measure ? "eyeView" : "doorBounds"),
             () -> crane != null,
             () -> {
+                compare = false;
                 measure = !measure;
                 return true;
             },
@@ -152,14 +206,15 @@ final class GantryView {
             206,
             105,
             96,
-            () -> label("craneFit"),
+            () -> label(walk.foundry.roomData().gantry == 0 ? "craneFit" : "branchFit"),
             apply,
             () -> host.editGallery(Action.PIN),
-            () -> open() && walk.foundry.roomData().gantry == 0,
+            () -> open() && (walk.foundry.roomData().gantry == 0 || branch != walk.foundry.roomData().branch),
             apply);
         BooleanSupplier quote = () -> ready()
             && (guide.result(wall) == null || guide.result(wall).issue != Issue.CLEAR);
         host.viewButton(panel, 206, 125, 96, () -> deck("quote"), quote, () -> {
+            compare = false;
             measure = true;
             return guide.request(wall, false);
         }, this::open, quote);
@@ -191,7 +246,7 @@ final class GantryView {
                 193,
                 64,
                 () -> d < 0 ? "-1" : "+1",
-                () -> at + d >= 0 && at + d < crane.length,
+                () -> compare ? at + d >= 2 && at + d <= crane.length - 2 : at + d >= 0 && at + d < crane.length,
                 () -> {
                     at += d;
                     return true;
@@ -219,7 +274,7 @@ final class GantryView {
         if (wall == null) return;
         boolean valid = bill != null && bill.issue == Issue.CLEAR;
         line(deck("done") + "   " + (valid ? bill.done : "?") + " / " + wall.points.size(), 65, Scada.ACTION);
-        int row = 81;
+        int row = 79;
         for (Cell cell : new Cell[] { crane.masonry, Cell.GLASS, Cell.GLOW }) {
             int total = 0, need = 0;
             for (Point p : wall.points) if (p.target == cell) total++;
@@ -230,34 +285,87 @@ final class GantryView {
                 row,
                 WorkshopBay.color(cell));
             Scada.alignRight(valid ? (total - need) + "/" + total + "  +" + need : "?/" + total, 191, row, Scada.TEXT);
-            row += 14;
+            row += 11;
         }
+        int count = crane.branch.size;
+        if (count > 0) {
+            Scada.text(Scada.fit(I18n.format("gtie.cable.copper"), 116), 4, row, Scada.INCOMING);
+            Scada.alignRight(
+                valid ? (count - bill.copper) + "/" + count + "  +" + bill.copper : "?/" + count,
+                191,
+                row,
+                Scada.TEXT);
+        }
+    }
+
+    private void profiles(Bill bill) {
+        boolean checked = bill != null && bill.issue == Issue.CLEAR;
+        int x = walk.layout.plan.west + crane.room.x + crane.x(GantryBranch.WALL, at);
+        int z = walk.layout.plan.north + crane.room.z + crane.z(GantryBranch.WALL, at);
+        line(CampusPlan.label(walk.layout.plan.sector(x, z)) + "    X " + x + "    Z " + z, 4, Scada.ACTION);
+        int pitch = Math.min(32, 150 / (crane.length - 3));
+        for (GantryBranch run : runs) {
+            boolean selected = run.height == branch;
+            int top = 17 + 47 * (run.height - 1);
+            line(
+                (selected ? "> " : "") + label("branch" + run.height) + "   × " + run.size,
+                top,
+                selected ? Scada.ACTION : Scada.TEXT);
+            for (int k = 2; k >= 1; k--) {
+                int y = top + 12 + 15 * (2 - k);
+                Scada.text("Y " + (walk.y + k), 4, y + 2, Scada.MUTED);
+                for (int b = 2; b <= crane.length - 2; b++) {
+                    int left = 42 + (b - 2) * pitch;
+                    Slot slot = run.slot(walk.layout.plan, walk.layout.page, b, k);
+                    GuiDraw.drawRect(left, y, pitch - 1, 14, at == b ? Scada.ACTION : Scada.RULE);
+                    GuiDraw
+                        .drawRect(left + 1, y + 1, pitch - 3, 12, slot == Slot.UNUSED ? Scada.CANVAS : Scada.SURFACE);
+                    if (slot == Slot.UNUSED) continue;
+                    boolean verified = selected && checked;
+                    String mark = slot == Slot.BLOCKED ? "!"
+                        : slot == Slot.UNSEEN ? "?" : !verified ? "·" : slot == Slot.COPPER ? "=" : "+";
+                    int color = slot == Slot.BLOCKED ? Scada.BLOCKED
+                        : slot == Slot.UNSEEN ? Scada.WARN : verified && slot == Slot.COPPER ? Scada.GOOD : Scada.TEXT;
+                    Scada.text(mark, left + (pitch - Scada.width(mark)) / 2, y + 3, color);
+                }
+            }
+        }
+        line(label(checked ? "branchVerified" : "branchLegend"), 112, Scada.MUTED);
     }
 
     void draw() {
         Bill bill = guide.result(wall);
-        if (measure && crane != null) bounds(bill);
+        if (compare && crane != null) profiles(bill);
+        else if (measure && crane != null) bounds(bill);
         else if (crane == null) renderer.render(walk);
         else {
             double across = crane.offset + (service ? 4.5 : 3), ahead = at + .5;
             int heading = crane.west ? CampusWalk.EAST : CampusWalk.SOUTH;
+            int facing = sideView ? (crane.west ? CampusWalk.SOUTH : CampusWalk.EAST)
+                : (heading + (reverse ? 2 : 0)) % 4;
             renderer.render(
                 crane.room.x + (crane.west ? ahead : across),
                 crane.room.z + (crane.west ? across : ahead),
-                (heading + (reverse ? 2 : 0)) % 4);
+                facing);
             line(
                 label(service ? "craneService" : "craneAisle") + "   "
                     + (at + 1)
                     + "/"
                     + crane.length
                     + "   "
-                    + label(GalleryView.DIRECTIONS[(heading + (reverse ? 2 : 0)) % 4]),
+                    + label(GalleryView.DIRECTIONS[facing]),
                 4,
                 Scada.ACTION);
         }
-        line(label("craneStatic"), 126, Scada.MUTED);
+        if (crane != null && !measure && !compare && branch != 0) {
+            line(I18n.format("gtie.model.branchPlan", crane.branch.size, crane.branch.clearance()), 112, Scada.ACTION);
+        }
+        Pos problem = bill != null && bill.problem != null ? bill.problem : conflict;
+        if (problem != null) line("!  " + problem.x + " / " + problem.y + " / " + problem.z, 126, Scada.WARN);
+        else line(label(branch == 0 ? "craneStatic" : "branchStatic"), 126, Scada.MUTED);
         String hint = error;
-        if (hint == null) hint = proposal != null ? "cranePin" : !saved.getAsBoolean() ? "savePath" : null;
+        if (hint == null) hint = proposal != null ? (editingBranch() ? "branchPin" : "cranePin")
+            : !saved.getAsBoolean() ? "savePath" : null;
         String status = hint != null ? label(hint)
             : guide.waiting() ? I18n.format("gtie.campus.checking")
                 : !ready() ? deck("margin")

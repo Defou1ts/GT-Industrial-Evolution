@@ -649,6 +649,7 @@ public final class ArchitectOverlay {
         final int[][] tint;
         int[][][] structure;
         final GalleryCopper.Observation copper;
+        private GalleryCopper.Observation branch;
         CampusDeck deck;
         CampusFlight flight;
         CampusFacade facade;
@@ -711,8 +712,11 @@ public final class ArchitectOverlay {
             if (facade == null || pane == null && garden == null && facade.trim == null && facade.crane == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
-                if (facade.crane != null) cranePass = facade.crane.next(facade, progress, cranePass);
-                else if (garden != null) {
+                if (facade.crane != null) {
+                    if (GuiScreen.isCtrlKeyDown() && facade.crane.branch.size > 0)
+                        cranePass = cranePass == 5 ? 0 : facade.crane.next(facade, progress, 4);
+                    else cranePass = facade.crane.next(facade, progress, cranePass);
+                } else if (garden != null) {
                     if (garden.hasParts()
                         && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
                         garden.nextPart(progress);
@@ -892,13 +896,28 @@ public final class ArchitectOverlay {
                 + I18n.format("gtie.plan.guide");
         }
 
-        // WorldClient supplies EmptyChunk for missing chunks. Never query tiles.
+        // WorldClient supplies EmptyChunk for missing chunks. Never instantiate tiles.
         private int surface(Pos pos) {
             Chunk chunk = world.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4);
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return Cell.UNKNOWN.ordinal();
             int x = pos.x & 15, z = pos.z & 15;
             Block block = chunk.getBlock(x, pos.y, z);
             int meta = chunk.getBlockMetadata(x, pos.y, z);
+            if (facade != null && facade.crane != null && facade.crane.branch.size > 0) {
+                int code = facade.snapshot(pos);
+                if (GalleryCopper.present(code)) {
+                    // Only corroborate the server's previously accepted cable. A new tile needs a fresh survey.
+                    Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
+                    if (block != GregTechAPI.sBlockMachines || !(tile instanceof BaseMetaPipeEntity))
+                        return Cell.UNSUPPORTED.ordinal();
+                    BaseMetaPipeEntity pipe = (BaseMetaPipeEntity) tile;
+                    if (branch == null) branch = new GalleryCopper.Observation(facade.crane.length);
+                    int b = facade.crane.west ? pos.x - facade.x : pos.z - facade.z;
+                    return !pipe.isInvalid() && pipe.getMetaTileID() == GalleryCopper.ID
+                        && branch.stable(b, pos.y - facade.room.y, pipe.getConnections(), code) ? code
+                            : Cell.UNSUPPORTED.ordinal();
+                }
+            }
             if (facade != null && block.hasTileEntity(meta)) return Cell.UNSUPPORTED.ordinal();
             return Survey.surface(block, meta)
                 .ordinal();
@@ -1038,16 +1057,19 @@ public final class ArchitectOverlay {
         else if (active.stopped) next = CampusDeckView.problem(b.issue);
         else if (b.missing.isEmpty()) next = active.progress.missing.isEmpty() ? I18n.format("gtie.deck.complete")
             : I18n.format(
-                active.scope == null && active.pane == null && active.garden == null ? "gtie.model.trimPassDone"
-                    : "gtie.model.pairDone",
+                active.scope == null && active.pane == null
+                    && active.garden == null
+                    && (active.facade == null || active.facade.crane == null) ? "gtie.model.trimPassDone"
+                        : "gtie.model.pairDone",
                 active.progress.missing.size());
         else {
             CampusFlight.Point point = b.missing.get(0);
             pos = point.pos;
-            next = point.stair()
-                ? I18n.format("gtie.flight.steps") + "  "
-                    + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
-                : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
+            next = point.copper ? I18n.format("gtie.cable.copper")
+                : point.stair()
+                    ? I18n.format("gtie.flight.steps") + "  "
+                        + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
+                    : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
         }
         if (active.facade != null && active.facade.desk != null
             && active.facade.desk.both
@@ -1067,6 +1089,8 @@ public final class ArchitectOverlay {
                 Scada.INCOMING);
         }
         if (active.facade != null && active.facade.crane != null && !active.stopped) {
+            if (active.facade.crane.branch.size > 0)
+                routeLine(I18n.format("gtie.model.branchSurvey"), center, y - 52, Scada.MUTED);
             routeLine(
                 "H  " + I18n.format("gtie.model.cranePass" + active.cranePass)
                     + "    "
@@ -1139,7 +1163,7 @@ public final class ArchitectOverlay {
                 x,
                 y,
                 z,
-                p.target == Cell.GLASS ? 0x7daeff : p.target == Cell.GLOW ? LOW : ADD,
+                p.copper ? 0xf59852 : p.target == Cell.GLASS ? 0x7daeff : p.target == Cell.GLOW ? LOW : ADD,
                 true,
                 p == first);
         }

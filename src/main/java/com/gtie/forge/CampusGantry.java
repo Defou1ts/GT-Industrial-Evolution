@@ -18,6 +18,7 @@ final class CampusGantry {
     final int offset, length, beam;
     final Part room;
     final Cell masonry;
+    final GantryBranch branch;
 
     static boolean fits(Room r) {
         int across = r.alongX() ? r.d : r.w;
@@ -43,6 +44,7 @@ final class CampusGantry {
         length = Math.min(11, (west ? r.w : r.d) - 1);
         beam = r.gantry == 1 ? 2 : length - 2;
         masonry = CampusFacade.finish(room.bay, room.slot).cell;
+        branch = new GantryBranch(this);
     }
 
     int x(int a, int b) {
@@ -79,6 +81,7 @@ final class CampusGantry {
         for (int a = 1; a < SPAN - 1; a++) add(wall, a, beam, 3);
         add(wall, 1, beam, 2);
         add(wall, 1, beam, 1);
+        branch.generate(wall);
     }
 
     private void add(CampusFacade wall, int a, int b, int k) {
@@ -89,6 +92,7 @@ final class CampusGantry {
     }
 
     private int phase(CampusFacade wall, Point p) {
+        if (p.copper) return 5;
         int i = p.pos.x - wall.x, j = p.pos.z - wall.z;
         int a = (west ? j : i) - offset, b = west ? i : j;
         if (a == 0 || a == SPAN - 1) return b == 1 || b == length - 1 ? 1 : 2;
@@ -97,12 +101,12 @@ final class CampusGantry {
 
     int next(CampusFacade wall, Bill full, int pass) {
         if (full == null || full.issue != Issue.CLEAR) return pass;
-        int best = 5;
+        int best = 6;
         for (Point p : full.missing) {
             int step = phase(wall, p);
             if (step > pass && step < best) best = step;
         }
-        return best == 5 ? 0 : best;
+        return best == 6 ? 0 : best;
     }
 
     Bill visible(CampusFacade wall, Bill full, int pass) {
@@ -112,6 +116,7 @@ final class CampusGantry {
         for (Point p : full.missing) if (phase(wall, p) == pass) {
             result.missing.add(p);
             result.done--;
+            if (p.copper) result.copper++;
             if (p.target == Cell.GLASS) result.glass++;
             if (p.target == Cell.GLOW) result.lamps++;
         }
@@ -119,6 +124,11 @@ final class CampusGantry {
     }
 
     boolean clear(CampusPlan plan, Survey page) {
+        return conflict(plan, page) == null;
+    }
+
+    // Intersect only the current page. A partial preview never supplies a verified count.
+    Pos conflict(CampusPlan plan, Survey page) {
         Pos o = page.origin;
         for (int a = 0; a < SPAN; a++) for (int b = 0; b < length; b++) {
             int i = plan.west + room.x + x(a, b) - o.x, j = plan.north + room.z + z(a, b) - o.z;
@@ -126,12 +136,15 @@ final class CampusGantry {
             for (int k = 0; k <= 3; k++) {
                 int y = room.y + k - o.y;
                 if (y < 0 || y >= page.height) continue;
-                Cell actual = page.at(i, y, j);
+                int code = page.code(i, y, j);
+                Cell actual = Survey.type(code);
+                if (branch.installed(a, b, k, code)) continue;
+                if (branch.channel(a, b, k) && !branch.wants(a, b, k) && !CampusLayout.protectedCell(actual)) continue;
                 if (k == 0 ? !CampusDeck.support(actual) : actual != Cell.AIR && actual != target(a, b, k))
-                    return false;
+                    return new Pos(o.dimension, o.x + i, o.y + y, o.z + j);
             }
         }
-        return true;
+        return null;
     }
 
     // At most 8 x 13 x 4 = 416 distinct reads including the margin. An incomplete survey never reaches this pass.
@@ -144,6 +157,11 @@ final class CampusGantry {
                 Pos p = new Pos(wall.plan.dimension, wall.x + x(a, b), room.y + k, wall.z + z(a, b));
                 int code = read.applyAsInt(p);
                 if (compare && code != wall.snapshot(p)) return result.fail(Issue.RESCAN, p);
+                if (!compare && branch.wants(a, b, k) && code != wall.snapshot(p)) return result.fail(Issue.RESCAN, p);
+                if (branch.installed(a, b, k, code)) {
+                    installed[(a * length + b) * 4 + k] = true;
+                    continue;
+                }
                 Cell cell = Survey.type(code);
                 if (CampusLayout.protectedCell(cell)) return result.fail(Issue.LOCK, p);
                 if (outside && !(b == -1 && (a == 2 || a == 3))) continue;
@@ -152,6 +170,12 @@ final class CampusGantry {
                     continue;
                 }
                 if (outside && k == 3) continue;
+                // A bypass can leave an existing plain block in the unused wall slot.
+                // Once projected, even that hidden obstacle must remain as surveyed.
+                if (branch.channel(a, b, k) && !branch.wants(a, b, k)) {
+                    if (!compare && code != wall.snapshot(p)) return result.fail(Issue.RESCAN, p);
+                    continue;
+                }
                 Cell want = outside ? Cell.AIR : target(a, b, k);
                 if (cell == Cell.AIR) continue;
                 if (want == Cell.AIR) return result.fail(Issue.HEIGHT, p);
@@ -165,6 +189,7 @@ final class CampusGantry {
                 result.done++;
             else {
                 result.missing.add(point);
+                if (point.copper) result.copper++;
                 if (point.target == Cell.GLASS) result.glass++;
                 if (point.target == Cell.GLOW) result.lamps++;
             }

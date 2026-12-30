@@ -383,8 +383,13 @@ final class CampusLayout {
     }
 
     static boolean hidden(Part room, CampusPlan plan, Survey page, SiteReservations sites) {
+        return hidden(room, plan, page, sites, null);
+    }
+
+    static boolean hidden(Part room, CampusPlan plan, Survey page, SiteReservations sites, CampusGantry crane) {
         int[] rows = new int[page.depth];
         protect(plan, page, sites, rows);
+        if (crane != null) rows = crane.branch.forReview(plan, page, rows);
         Part lane = room.bay.part(plan.floors, room.slot, true);
         return excluded(room, plan, page, sites, rows)
             || room.roomData().terrace != 0 && excluded(CampusTerrace.footprint(room), plan, page, sites, rows)
@@ -494,6 +499,17 @@ final class CampusLayout {
                 Part approach = bay.part(floors, slot, true);
                 if (approach != null && (excluded(approach, plan, page, sites, protectedRows)
                     || excluded(room, plan, page, sites, protectedRows))) {
+                    CampusRooms.Bay saved = plan.floors.rooms.find(bay.id);
+                    if (room.roomData().branch != 0 && saved != null && saved.same(bay)) {
+                        int[] review = new CampusGantry(room).branch.forReview(plan, page, protectedRows);
+                        if (!excluded(approach, plan, page, sites, review)
+                            && !excluded(room, plan, page, sites, review)) {
+                            rooms++;
+                            parts.add(room);
+                            parts.add(approach);
+                            continue;
+                        }
+                    }
                     skipped += 2;
                     continue;
                 }

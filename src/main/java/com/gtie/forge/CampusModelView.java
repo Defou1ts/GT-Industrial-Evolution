@@ -1067,7 +1067,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         CampusWalk walk = gallery.walk;
         if (walk == null || !sync.ready() || walk.terrace) return false;
         boolean restore = action == null;
-        if (restore ? undo.isEmpty() || !gallery.canUndo() : !walk.canPin()) return false;
+        if (restore ? undo.isEmpty() || !gallery.canUndo()
+            : !walk.canPin() && !(action == Action.PIN && gallery.crane.editingBranch())) return false;
         CampusFloors next;
         if (restore) next = undo.peek().floors;
         else if (action == Action.PIN) next = gallery.crane.open() ? gallery.crane.proposal

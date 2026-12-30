@@ -395,9 +395,29 @@ final class GalleryScene {
             detail(g, STEEL, x, 1, .76, n - 1, 2.54, 2.98);
             detail(g, IVORY, x - .05, 1, .86, n - 1, 2.59, 2.67);
         }
-        // Exposed branches are a wall reference outside the spare service lane.
-        for (int r = 0; r < 3; r++) detail(g, r == 2 ? CYAN : COPPER, 5.45, 2, .23, n - 3, .6 + r * .38, .82 + r * .38);
-        for (int row = 2; row < n - 1; row += 2) detail(g, STEEL, 5.38, row, .38, .12, .5, 1.72);
+        if (g.branch.size == 0) {
+            // Unfitted wall reference, excluded from the bill.
+            for (int r = 0; r < 3; r++)
+                detail(g, r == 2 ? CYAN : COPPER, 5.45, 2, .23, n - 3, .6 + r * .38, .82 + r * .38);
+            for (int row = 2; row < n - 1; row += 2) detail(g, STEEL, 5.38, row, .38, .12, .5, 1.72);
+        } else {
+            double y = g.branch.height - .5;
+            detail(g, DARK, 5.21, 2.4, .43, n - 3.8, y - .21, y + .21);
+            detail(g, COPPER, 5.18, 2.4, .12, n - 3.8, y - .09, y + .09);
+            for (int b = 2; b <= n - 2; b++) {
+                detail(g, STEEL, 5.16, b + .41, .54, .18, y - .26, y + .26);
+                detail(g, GOLD, 5.15, b + .44, .1, .12, y - .18, y + .18);
+            }
+            for (int b : new int[] { 2, n - 2 }) {
+                if (g.branch.height == 2) {
+                    detail(g, DARK, 5.21, b + .29, .43, .42, .5, y);
+                    detail(g, COPPER, 5.18, b + .4, .12, .2, .5, y);
+                }
+                detail(g, COPPER, 5.12, b + .21, .61, .58, .21, .79);
+                detail(g, DARK, 5.1, b + .28, .1, .44, .28, .72);
+                detail(g, CYAN, 5.08, b + .38, .1, .24, .38, .62);
+            }
+        }
         for (int row = 0; row < n; row++) {
             for (double x : new double[] { 2, 3.94 })
                 detail(g, row % 2 == 0 ? IVORY : GOLD, x, row, .06, .85, .005, .018);

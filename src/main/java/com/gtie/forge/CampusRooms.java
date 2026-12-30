@@ -79,6 +79,8 @@ final class CampusRooms {
         final int terrace;
         // A pinned crane at the near (1) or far (2) end of the west foundry.
         final int gantry;
+        // 0 no cable, 1 low, 2 raised between the same two wall taps.
+        final int branch;
         final boolean tall;
 
         Room(int x, int z, int w, int d, int pose, int access) {
@@ -100,11 +102,12 @@ final class CampusRooms {
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall,
             int benches, int rack, int bed, int terrace) {
-            this(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, bed, terrace, 0);
+            this(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, bed, terrace, 0, 0);
         }
 
         private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes, int trim, boolean tall,
-            int benches, int rack, int bed, int terrace, int gantry) {
+            int benches, int rack, int bed, int terrace, int gantry, int branch) {
+            this.branch = branch;
             this.gantry = gantry;
             this.terrace = terrace;
             this.bed = bed;
@@ -123,7 +126,51 @@ final class CampusRooms {
         }
 
         Room crane(int setting) {
-            return new Room(x, z, w, d, pose, access, finish, panes, trim, tall, benches, rack, bed, terrace, setting);
+            return new Room(
+                x,
+                z,
+                w,
+                d,
+                pose,
+                access,
+                finish,
+                panes,
+                trim,
+                tall,
+                benches,
+                rack,
+                bed,
+                terrace,
+                setting,
+                0);
+        }
+
+        Room withBranch(int route) {
+            return new Room(
+                x,
+                z,
+                w,
+                d,
+                pose,
+                access,
+                finish,
+                panes,
+                trim,
+                tall,
+                benches,
+                rack,
+                bed,
+                terrace,
+                gantry,
+                route);
+        }
+
+        int craneTag() {
+            return gantry + 2 * branch;
+        }
+
+        int cranePhase() {
+            return gantry - 1 | branch << 2;
         }
 
         int wall() {
@@ -237,6 +284,7 @@ final class CampusRooms {
                 && rack == other.rack
                 && bed == other.bed
                 && gantry == other.gantry
+                && branch == other.branch
                 && terrace == other.terrace
                 && trim == other.trim
                 && tall == other.tall;
@@ -260,13 +308,16 @@ final class CampusRooms {
                 && panes < 16
                 && trim >= 0
                 && trim < 8
-                && (gantry == 0 || gantry >= 1 && gantry <= 2
-                    && CampusGantry.fits(this)
-                    && trim == 0
-                    && panes == 0
-                    && benches == 0
-                    && rack == 0
-                    && bed == 0)
+                && (gantry == 0 ? branch == 0
+                    : branch >= 0 && branch <= 2
+                        && gantry >= 1
+                        && gantry <= 2
+                        && CampusGantry.fits(this)
+                        && trim == 0
+                        && panes == 0
+                        && benches == 0
+                        && rack == 0
+                        && bed == 0)
                 && (rack == 0 || rack >= 1 && rack <= 2 && alongX() && CampusRack.fits(w, d))
                 && (terrace == 0 || bed != 0 && terrace >= 1 && terrace <= 8)
                 && (bed == 0 || bed >= 1 && bed <= 2 && w >= 8 && d >= 8 && panes == 0 && benches == 0 && rack == 0)
@@ -315,7 +366,8 @@ final class CampusRooms {
                 rack,
                 bed,
                 terrace,
-                edge == 0 ? 0 : gantry);
+                edge == 0 ? 0 : gantry,
+                edge == 0 ? 0 : branch);
         }
 
         Room transform(Action action) {
@@ -503,8 +555,10 @@ final class CampusRooms {
                 Room old = room(0);
                 // Releasing a fitted crane clears its door and attachment in one dedicated edit.
                 Room next = updated == null ? null : updated.room(0);
-                if (old.gantry != 0) return old.same(next) || old.withAccess(0)
-                    .same(next);
+                // A service run can change without releasing the pinned beam or touching the room.
+                if (old.gantry != 0) return next != null && old.withBranch(next.branch)
+                    .same(next) || old.withAccess(0)
+                        .same(next);
                 return next == null || next.gantry == 0 || !old.pinned();
             }
             if (!frontage() && !CampusBed.terrace(id)) return true;
@@ -701,6 +755,12 @@ final class CampusRooms {
 
         Change bed(int slot, int side) {
             return bed(slot, side, false);
+        }
+
+        Change branch(int route) {
+            Room r = room(0);
+            if (id % 36 != 15 || r == null || r.gantry == 0 || route < 0 || route > 2) return new Change("craneSpace");
+            return decorate(0, r.withBranch(route));
         }
 
         Change crane(int setting) {
@@ -1130,13 +1190,13 @@ final class CampusRooms {
                 if (r.bed != 0) tag = r.tall ? 4 : 3;
                 if (r.bridged()) tag = (r.tall ? 4 : 0) | (r.through() ? 2 : 1);
                 if (r.rack != 0) tag = r.rack | (r.tall ? 4 : 0);
-                if (r.gantry != 0) tag = r.gantry;
+                if (r.gantry != 0) tag = r.craneTag();
                 out.writeByte(r.d | tag << 5);
                 // Use the reserved bed code 3 on a through walk, cascade code 3 on a short bridge.
                 // Both use the X door offset for direction. All other rooms keep their original bytes.
                 int detail = r.bed == 0 ? r.panes : r.bed | r.cascade() << 2;
                 if (r.bridged()) detail = r.through() ? 3 | r.bed << 2 : r.bed | 3 << 2;
-                if (r.gantry != 0) detail = 8 + r.gantry;
+                if (r.gantry != 0) detail = 8 + tag;
                 int offset = r.bridged() ? 20 * r.cascade() : r.rack != 0 || r.stepped() ? 40 : 0;
                 out.writeByte(r.pose | detail << 3 | (r.benches == 0 ? 0 : 128));
                 out.writeByte((r.access + offset) | (r.benches << 6));
@@ -1187,11 +1247,13 @@ final class CampusRooms {
                 if (((pose & 128) != 0) != (benches != 0) || benches != 0 && id != 30 && id != 31) return null;
                 pose &= 127;
                 int tag = depth >>> 5;
-                int gantry = 0;
+                int gantry = 0, branch = 0;
                 // In the foundry both the depth and otherwise illegal pose must name the same bridge.
-                if (id % 36 == 15 && j == 0 && (tag == 1 || tag == 2)) {
+                // 1/2 retain the original bytes. 3/4 and 5/6 require the matching cable detail.
+                if (id % 36 == 15 && j == 0 && tag >= 1 && tag <= 6) {
                     if (windows || pose >>> 3 != 8 + tag || access == 0 || access >= 40) return null;
-                    gantry = tag;
+                    gantry = 1 + ((tag - 1) & 1);
+                    branch = (tag - 1) / 2;
                     tag = 0;
                     pose &= 7;
                 }
@@ -1247,7 +1309,8 @@ final class CampusRooms {
                     rack,
                     bed,
                     terrace,
-                    gantry);
+                    gantry,
+                    branch);
             }
             bays[i] = new Bay(id, (flags & 128) != 0, template, shape, rooms, numbers);
             if (pins != bays[i].taggedPins() || trimmed != bays[i].hasTrim() || treatment != bays[i].treatment())

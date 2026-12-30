@@ -95,7 +95,9 @@ final class CampusFacade {
             if (section == Section.GANTRY) return bay >= 0 && bay < CampusFloors.LIMIT * 36
                 && bay % 36 == 15
                 && slot == 0
-                && (phase == 0 || phase == 1)
+                && phase >= 0
+                && phase <= 9
+                && (phase & 2) == 0
                 && material != null;
             if (garden()) return CampusBed.terrace(bay) && slot >= 0
                 && slot < CampusRooms.CAPACITY
@@ -160,8 +162,9 @@ final class CampusFacade {
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
         if (choice.section == Section.GANTRY) {
-            if (room.roomData().gantry != choice.phase + 1 || !bay.valid(plan.floors)
-                || choice.material != finish(bay, choice.slot)) return null;
+            if (room.roomData().gantry == 0 || room.roomData()
+                .cranePhase() != choice.phase || !bay.valid(plan.floors) || choice.material != finish(bay, choice.slot))
+                return null;
             return new CampusFacade(plan, page, choice, room);
         }
         if (choice.garden()) {
@@ -402,7 +405,8 @@ final class CampusFacade {
 
     Bill review(SiteReservations sites, ToIntFunction<Pos> read) {
         if (frame == null) return new Bill().fail(Issue.MARGIN, null);
-        if (sites == null || CampusLayout.hidden(room, plan, page, sites)) return new Bill().fail(Issue.LOCK, null);
+        if (sites == null || CampusLayout.hidden(room, plan, page, sites, crane))
+            return new Bill().fail(Issue.LOCK, null);
         if (crane != null) {
             for (int i = minX(); i <= maxX(); i++) for (int j = minZ(); j <= maxZ(); j++)
                 if (sites.contains(plan.dimension, i, j)) return new Bill().fail(Issue.LOCK, null);
