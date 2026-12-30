@@ -407,7 +407,7 @@ final class CampusPaneReview {
     }
 
     private boolean cycleFitting() {
-        boolean both = !bench.shelving && canPair();
+        boolean both = !bench.shelving && canPair() && (!bench.both || CampusRack.fits(sheet.room));
         boolean rack = CampusRack.fits(sheet.room) && (bench.both || !bench.shelving && !both);
         return fit(bench.side, bench.lane, both, rack);
     }
@@ -639,7 +639,8 @@ final class CampusPaneReview {
             104,
             174,
             96,
-            () -> label(!desk.bounds ? "doorBounds" : desk.list ? "deskList" : "benchTable"),
+            () -> label(
+                !desk.bounds ? "doorBounds" : desk.list ? "deskList" : desk.wall.desk.rack ? "rack" : "benchTable"),
             () -> true,
             () -> false,
             () -> {
