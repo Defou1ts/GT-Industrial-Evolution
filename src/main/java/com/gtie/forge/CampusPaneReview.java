@@ -51,7 +51,7 @@ final class CampusPaneReview {
         return match && target != null && target.active(player.ticksExisted) && target.fits(page) ? target : null;
     }
 
-    static boolean bedMarked(CampusFacade wall) {
+    static boolean fixtureMarked(CampusFacade wall) {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
         return player != null && owner != null
             && owner.get() == player
@@ -60,10 +60,10 @@ final class CampusPaneReview {
             && bookmark.matches(wall, -1);
     }
 
-    static boolean markBed(CampusFacade wall) {
+    static boolean markFixture(CampusFacade wall) {
         EntityPlayer player = Minecraft.getMinecraft().thePlayer;
-        if (player == null || wall == null || wall.bed == null) return false;
-        if (bedMarked(wall)) {
+        if (player == null || wall == null || wall.bed == null && wall.crane == null) return false;
+        if (fixtureMarked(wall)) {
             bookmark = null;
             owner = null;
         } else {

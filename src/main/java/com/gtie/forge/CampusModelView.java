@@ -61,7 +61,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private CampusCamera camera;
     private CampusInterior interior;
     private CampusAvenue avenue;
-    private final GalleryView gallery = new GalleryView();
+    private final GalleryView gallery;
     private int originalSector;
     private boolean editing, arranging;
     private String warning;
@@ -74,6 +74,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             && sync.plan().revision > 0
             && !changed()
             && !floors.changed();
+        gallery = new GalleryView(new GantryView(guide, saved, canLeave));
         panes = new CampusPaneView(new CampusPaneReview(guide, page, saved, canLeave));
         pair = new CampusPairView(new CampusPairLedger(guide, saved, canLeave), panes);
         bed = new CampusBedView(guide, saved, canLeave);
@@ -309,6 +310,16 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     boolean resume(CampusPaneBookmark target) {
         CampusFacade wall = target.resolve(sync.plan(), page);
         if (wall == null || floors.changed() || !show(wall.plan.sector(wall.x, wall.z), wall.y)) return false;
+        if (wall.crane != null) {
+            gallery.open(camera.layout, wall.room.level, null);
+            CampusWalk walk = gallery.walk;
+            walk.go(walk.route.end());
+            if (walk.arrived() && walk.entrance != null
+                && walk.foundry.bay.id == wall.choice.bay
+                && gallery.crane.resume(walk, wall)) return true;
+            close();
+            return false;
+        }
         if (wall.bed != null) {
             Part selected = room(camera, wall.choice.bay, wall.choice.slot);
             if (selected != null && editAddress(selected)
@@ -1060,7 +1071,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (restore ? undo.isEmpty() || !gallery.canUndo() : !walk.canPin()) return false;
         CampusFloors next;
         if (restore) next = undo.peek().floors;
-        else if (action == Action.PIN) next = camera.layout.floors.patch(walk.entrance.id, walk.entrance);
+        else if (action == Action.PIN) next = gallery.crane.open() ? gallery.crane.proposal
+            : camera.layout.floors.patch(walk.entrance.id, walk.entrance);
         else {
             Part shop = walk.foundry;
             Change finish = shop.bay.edit(shop.slot, action);

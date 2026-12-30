@@ -38,6 +38,10 @@ final class GalleryScene {
     private final int ceiling;
 
     GalleryScene(CampusWalk walk) {
+        this(walk, null);
+    }
+
+    GalleryScene(CampusWalk walk, Part shop) {
         this.walk = walk;
         ceiling = walk.clearance;
         ring();
@@ -46,7 +50,7 @@ final class GalleryScene {
             if (p.level != walk.level) continue;
             if (p.kind == Kind.CORE) tower(p);
             if (p.district != 3 && p.district != 5) continue;
-            if (p == walk.foundry) foundry(p);
+            if (p == walk.foundry) foundry(shop == null ? p : shop);
             else if (p == walk.garden) greenhouse(p);
             else if (p.kind == Kind.GARDEN) terraces(p);
             else if (p.room()) workshop(p);
@@ -285,6 +289,11 @@ final class GalleryScene {
                 else box(light, a, z - .04, .12, .4, 0, 2.6);
             }
         }
+        if (p.roomData().gantry != 0) {
+            finishShop(p, wall, light);
+            gantry(new CampusGantry(p));
+            return;
+        }
         if (h < 3 || p.width < 8 || p.depth < 8) return;
         finishShop(p, wall, light);
         // Lift beam above the door and outside the two clear walking cells.
@@ -350,6 +359,7 @@ final class GalleryScene {
             box(light, x, end - .55, p.width, .25, h - .64, h - .46);
             box(light, far - .55, z, .25, p.depth, h - .64, h - .46);
         }
+        if (room.gantry != 0) return;
         for (int a = 1; a < p.depth - 1; a++) {
             int paint = a % 3 == 0 ? DARK : GOLD;
             for (double i : new double[] { x + 2.86, far - 3 }) box(paint, i, z + a, .14, 1, .01, .03);
@@ -362,6 +372,49 @@ final class GalleryScene {
             box(LEAF, i + .08, end - 1.78, 1.5, .75, .6, 1);
             box(LIME, i + .37, end - 1.66, .79, .48, 1, 1.39);
         }
+    }
+
+    // Work in local coordinates facing into the shop. The rails, cab and posts follow the same cells as the bill.
+    private void detail(CampusGantry g, int color, double a, double b, double w, double d, double lo, double hi) {
+        double u = g.offset + a;
+        box(color, g.room.x + (g.west ? b : u), g.room.z + (g.west ? u : b), g.west ? d : w, g.west ? w : d, lo, hi);
+    }
+
+    private void gantry(CampusGantry g) {
+        int skin = CampusRenderer.color(g.room);
+        int n = g.length;
+        for (int side : new int[] { 0, 5 }) {
+            double x = side + .12;
+            for (int row : new int[] { 1, n - 1 }) {
+                detail(g, STEEL, x, row + .08, .76, .84, 0, 2.6);
+                detail(g, skin, x + .08, row + .04, .60, .92, .28, 2.1);
+                detail(g, DARK, x - .04, row, .84, 1, 0, .28);
+                for (double dy : new double[] { .24, .56, 1.93 }) detail(g, GOLD, x - .04, row, .84, 1, dy, dy + .11);
+                detail(g, LIGHT, x, row, .76, 1, 2.17, 2.53);
+            }
+            detail(g, STEEL, x, 1, .76, n - 1, 2.54, 2.98);
+            detail(g, IVORY, x - .05, 1, .86, n - 1, 2.59, 2.67);
+        }
+        // Exposed branches are a wall reference outside the spare service lane.
+        for (int r = 0; r < 3; r++) detail(g, r == 2 ? CYAN : COPPER, 5.45, 2, .23, n - 3, .6 + r * .38, .82 + r * .38);
+        for (int row = 2; row < n - 1; row += 2) detail(g, STEEL, 5.38, row, .38, .12, .5, 1.72);
+        for (int row = 0; row < n; row++) {
+            for (double x : new double[] { 2, 3.94 })
+                detail(g, row % 2 == 0 ? IVORY : GOLD, x, row, .06, .85, .005, .018);
+            detail(g, CYAN, 4.5, row, .065, .56, .005, .018);
+        }
+        double line = g.beam;
+        detail(g, GOLD, .16, line + .04, 5.68, .92, 2.12, 2.63);
+        detail(g, DARK, .16, line + .02, 5.68, .96, 2.63, 2.78);
+        for (int k = 0; k < 11; k++) detail(g, STEEL, .3 + k * .5, line, .23, 1, 2.18, 2.43);
+        detail(g, STEEL, 1, line, 1, 1, 2, 2.9);
+        detail(g, LIGHT, 1.06, line - .01, .88, 1.02, 2.1, 2.26);
+        detail(g, GLASS, 1.1, line + .1, .8, .8, 1.15, 2);
+        for (double a : new double[] { 1.05, 1.82 }) detail(g, IVORY, a, line + .04, .13, .92, 1.1, 2);
+        detail(g, GOLD, 1.04, line + .04, .92, .92, .85, 1.18);
+        detail(g, LIGHT, 1.13, line + .13, .74, .74, .63, .85);
+        detail(g, DARK, 1.39, line + .39, .22, .22, .27, .64);
+        detail(g, COPPER, 1.39, line + .39, .46, .22, .18, .35);
     }
 
     private void terraces(Part p) {

@@ -119,8 +119,9 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     private static CampusFacade.Choice readWall(PacketBuffer in) {
         int bay = in.readUnsignedByte(), slot = in.readUnsignedByte(), phase = in.readUnsignedByte();
-        // Only the inset course addresses all eight floors. Slot bits 0..1 are unchanged.
-        if (phase >>> 4 == CampusFacade.Section.TRIM.code && (slot & 4) != 0) {
+        // Inset courses and cranes address all eight floors. Slot bits 0..1 are unchanged.
+        if ((phase >>> 4 == CampusFacade.Section.TRIM.code || phase >>> 4 == CampusFacade.Section.GANTRY.code)
+            && (slot & 4) != 0) {
             bay |= 256;
             slot &= ~4;
         }

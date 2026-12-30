@@ -57,6 +57,12 @@ final class GalleryRenderer {
         horizon = focal = 0;
     }
 
+    GalleryRenderer(CampusWalk walk, CampusLayout.Part shop) {
+        boxes = new GalleryScene(walk, shop).boxes;
+        horizon = 95;
+        focal = 127;
+    }
+
     GalleryRenderer(CampusWalk walk) {
         boxes = new GalleryScene(walk).boxes;
         horizon = H / 2;

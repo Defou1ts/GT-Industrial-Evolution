@@ -373,13 +373,13 @@ final class CampusBedView {
             206,
             191,
             96,
-            () -> label(CampusPaneReview.bedMarked(wall) ? "paneForget" : "paneRemember"),
+            () -> label(CampusPaneReview.fixtureMarked(wall) ? "paneForget" : "paneRemember"),
             () -> wall != null && saved.getAsBoolean(),
-            () -> wall != null && !ready() && !CampusPaneReview.bedMarked(wall),
+            () -> wall != null && !ready() && !CampusPaneReview.fixtureMarked(wall),
             () -> {
                 leaveWalk();
                 sheet = true;
-                return CampusPaneReview.markBed(wall);
+                return CampusPaneReview.markFixture(wall);
             });
         button(
             panel,
@@ -551,7 +551,7 @@ final class CampusBedView {
                             : cascade > 4 ? "bridgePin" : cascade > 2 ? "flightPin" : "terracePin")
                     : side == 0 ? "bedKeep" : "bedPin");
         else if (!saved.getAsBoolean()) hint = label("savePath");
-        else if (sheet && bill == null && CampusPaneReview.bedMarked(wall)) hint = label("paneRescan");
+        else if (sheet && bill == null && CampusPaneReview.fixtureMarked(wall)) hint = label("paneRescan");
         else if (!ready()) hint = deck("margin");
         else if (bill == null) hint = deck("unverified");
         else if (bill.issue != Issue.CLEAR) hint = CampusDeckView.problem(bill.issue);

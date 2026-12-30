@@ -655,6 +655,7 @@ public final class ArchitectOverlay {
         CampusTrimScope scope;
         CampusPaneScope pane;
         CampusGardenScope garden;
+        int cranePass;
         CampusFlight.Bill progress, visible;
         CampusTrim.Pass pass = CampusTrim.Pass.ALL;
         boolean held;
@@ -699,6 +700,7 @@ public final class ArchitectOverlay {
         }
 
         private CampusFlight.Bill filtered() {
+            if (facade.crane != null) return facade.crane.visible(facade, progress, cranePass);
             if (garden != null) return garden.visible(progress);
             if (pane != null) return pane.visible(progress);
             return scope == null ? facade.trim.visible(progress, facade.choice.phase, pass)
@@ -706,10 +708,11 @@ public final class ArchitectOverlay {
         }
 
         void filter(Minecraft mc) {
-            if (facade == null || pane == null && garden == null && facade.trim == null) return;
+            if (facade == null || pane == null && garden == null && facade.trim == null && facade.crane == null) return;
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             if (key && !held && mc.currentScreen == null && !stopped && progress != null) {
-                if (garden != null) {
+                if (facade.crane != null) cranePass = facade.crane.next(facade, progress, cranePass);
+                else if (garden != null) {
                     if (garden.hasParts()
                         && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)))
                         garden.nextPart(progress);
@@ -733,7 +736,10 @@ public final class ArchitectOverlay {
                     : facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
                 visible = facade != null && facade.desk != null ? facade.desk.visible(progress)
-                    : garden != null || pane != null || scope != null || canFilter() ? filtered() : progress;
+                    : facade != null && facade.crane != null || garden != null
+                        || pane != null
+                        || scope != null
+                        || canFilter() ? filtered() : progress;
                 done = progress.done;
                 add = progress.missing.size();
                 return;
@@ -1056,6 +1062,17 @@ public final class ArchitectOverlay {
                     + active.facade.points.size()
                     + "    +"
                     + active.progress.missing.size(),
+                center,
+                y - 39,
+                Scada.INCOMING);
+        }
+        if (active.facade != null && active.facade.crane != null && !active.stopped) {
+            routeLine(
+                "H  " + I18n.format("gtie.model.cranePass" + active.cranePass)
+                    + "    "
+                    + active.progress.done
+                    + "/"
+                    + active.facade.points.size(),
                 center,
                 y - 39,
                 Scada.INCOMING);

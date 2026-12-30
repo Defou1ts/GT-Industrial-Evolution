@@ -41,7 +41,7 @@ final class CampusPaneBookmark {
 
     CampusPaneBookmark(CampusFacade bed, int tick) {
         this(bed, -1, tick, -1, null, -1, 0, false, false);
-        if (bed.bed == null) throw new IllegalArgumentException("Expected a propagation bed");
+        if (bed.bed == null && bed.crane == null) throw new IllegalArgumentException("Expected a bed or crane");
     }
 
     private CampusPaneBookmark(CampusFacade wall, int section, int tick, int doorway, CampusWorkshopWalk walk, int side,
@@ -61,8 +61,8 @@ final class CampusPaneBookmark {
         north = wall.plan.north;
         revision = wall.plan.revision;
         x = wall.x;
-        minX = wall.bed != null ? wall.minX() : walk == null ? x - 1 : walk.west();
-        maxX = wall.bed != null ? wall.maxX() : walk == null ? x + 1 : walk.east();
+        minX = wall.bed != null || wall.crane != null ? wall.minX() : walk == null ? x - 1 : walk.west();
+        maxX = wall.bed != null || wall.crane != null ? wall.maxX() : walk == null ? x + 1 : walk.east();
         y = wall.y;
         z = wall.z;
         minZ = wall.minZ();

@@ -35,6 +35,7 @@ final class CampusTrim {
     }
 
     final Part room;
+    private final CampusGantry crane;
     final Finish material;
     final int[] lamps = new int[ALL + 1];
     final int[] count = new int[ALL + 1];
@@ -42,6 +43,7 @@ final class CampusTrim {
 
     CampusTrim(Part room) {
         this.room = room;
+        crane = room.roomData().gantry == 0 ? null : new CampusGantry(room);
         int code = room.roomData().trim & 3;
         material = code == 0 ? CampusFacade.finish(room.bay, room.slot)
             : code == 1 ? Finish.BRICK : code == 2 ? Finish.QUARTZ : Finish.COBBLE;
@@ -73,6 +75,7 @@ final class CampusTrim {
     }
 
     int side(int i, int j) {
+        if (crane != null && crane.contains(i, j)) return -1;
         if (i < 1 || j < 1 || i >= room.width - 1 || j >= room.depth - 1 || threshold(i, j)) return -1;
         // At a corner entrance leave room to turn into the central aisle.
         if (threshold(i - 1, j) || threshold(i + 1, j) || threshold(i, j - 1) || threshold(i, j + 1)) return -1;
