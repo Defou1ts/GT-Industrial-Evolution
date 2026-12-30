@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Fit a bridge crane in the west foundry](docs/demo-ru.md#кран-литейной). Compare two beam positions, inspect the aisle and service lane, then survey and build the saved model by hand in four stages. Back up first. Older versions reject the new room option.
 - [Add a second stair to the greenhouse bridge](docs/demo-ru.md#круговой-мост-теплицы). Walk the full loop, jump to either entrance in the preview and start the guide under the chosen tread. Alt + H isolates either stair, the glass span or the cascade. Back up before saving. Older readers reject rooms with two stairs.
 - [Extend the greenhouse stair](docs/demo-ru.md#мост-теплицы) to a second garden landing. Walk both ways over the glass bridge, start the hand-building guide underfoot and focus it by sector and height. Back up before saving. Older versions reject rooms with a bridge.
 - [Add a garden stair](docs/demo-ru.md#лестница-теплицы) to the greenhouse. Walk up either side, turn at the planted landing and start the checked 1:1 guide with the support under a chosen tread. Back up before saving. Older builds reject stepped terraces.
